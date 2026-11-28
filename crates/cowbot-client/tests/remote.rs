@@ -10,6 +10,7 @@ use cowbot_bus::EventBus;
 use cowbot_client::{Client, RemoteClient};
 use cowbot_core::agent::{AgentId, AgentProfile};
 use cowbot_core::channel::ChannelId;
+use cowbot_core::event::EventPayload;
 use cowbot_core::identity::WorkspaceId;
 use cowbot_server::auth::AuthService;
 use cowbot_server::config::ServerConfig;
@@ -75,6 +76,41 @@ impl Server {
 }
 
 async fn start_server() -> Server {
+    serve(prepare_store().await).await
+}
+
+/// The same server, with the executor that answers channel turns.
+///
+/// The mock provider streams its answer word by word, so the socket sees real
+/// deltas rather than one settled message.
+async fn start_server_with_turns() -> Server {
+    let (store, auth, workspace, agent) = prepare_store().await;
+    let state = AppState::new(store.clone(), auth, EventBus::default_bus());
+    let executor = cowbot_server::TurnExecutor::new(
+        store.clone(),
+        state.bus.clone(),
+        &cowbot_server::config::ServerLlmConfig {
+            protocol: cowbot_server::config::ServerLlmProtocol::Mock,
+            base_url: None,
+            api_key: None,
+            model: "mock".into(),
+            context_window: None,
+            max_output_tokens: None,
+        },
+        &tempfile::tempdir().unwrap().keep(),
+    )
+    .await
+    .unwrap();
+    serve_with(store, state.with_turns(executor), workspace, agent).await
+}
+
+/// A migrated in-memory database, an owner, a workspace, and one agent.
+async fn prepare_store() -> (
+    Store,
+    Arc<AuthService>,
+    cowbot_core::identity::Workspace,
+    AgentProfile,
+) {
     let store = Store::connect_in_memory().await.unwrap();
     store.migrate().await.unwrap();
     let config = ServerConfig {
@@ -83,12 +119,31 @@ async fn start_server() -> Server {
     };
     let auth = Arc::new(AuthService::new(store.clone(), config));
     auth.bootstrap(PASSWORD).await.unwrap();
-    store.list_users().await.unwrap();
     let workspace = store.list_workspaces().await.unwrap().remove(0);
     let agent = AgentProfile::new("Coder", "Engineer", "Ship", "Careful");
     store.upsert_agent(&workspace.id, &agent).await.unwrap();
+    (store, auth, workspace, agent)
+}
 
+async fn serve(
+    prepared: (
+        Store,
+        Arc<AuthService>,
+        cowbot_core::identity::Workspace,
+        AgentProfile,
+    ),
+) -> Server {
+    let (store, auth, workspace, agent) = prepared;
     let state = AppState::new(store.clone(), auth, EventBus::default_bus());
+    serve_with(store, state, workspace, agent).await
+}
+
+async fn serve_with(
+    store: Store,
+    state: AppState,
+    workspace: cowbot_core::identity::Workspace,
+    agent: AgentProfile,
+) -> Server {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let (shutdown, shutdown_rx) = tokio::sync::oneshot::channel::<()>();
@@ -473,6 +528,96 @@ async fn the_event_stream_keeps_trying_until_the_server_returns() {
         delivered.is_some(),
         "events should flow once the server is reachable again"
     );
+}
+
+/// A turn's events carry the turn id and nothing else, so the socket has to
+/// remember which turns it placed. Without that the terminal event — the only
+/// one that closes the bubble the client opened — never arrives, and a server
+/// run leaves a spinner on screen for good.
+#[tokio::test]
+async fn a_server_turn_streams_its_deltas_and_ends() {
+    let server = start_server_with_turns().await;
+    let client = client(&server).await;
+    let channel = client.create_channel("turn", "").await.unwrap();
+    let mut events = client.subscribe();
+
+    // The bootstrap agent answers a mention of its name.
+    client
+        .post_message(&channel.id, "@Coder hello")
+        .await
+        .unwrap();
+
+    let mut saw_start = false;
+    let mut saw_text = false;
+    let mut saw_done = false;
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(60);
+    while !saw_done {
+        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+        assert!(
+            !remaining.is_zero(),
+            "the turn never ended: start={saw_start} text={saw_text}"
+        );
+        let Ok(Some(event)) = tokio::time::timeout(remaining, events.recv()).await else {
+            panic!("the stream closed before the turn ended: start={saw_start} text={saw_text}");
+        };
+        let EventPayload::Turn(turn) = &event.payload else {
+            continue;
+        };
+        let encoded = serde_json::to_value(turn).unwrap();
+        match encoded.get("type").and_then(|value| value.as_str()) {
+            Some("turn_started") => saw_start = true,
+            Some("text_delta") => saw_text = true,
+            Some("turn_done") | Some("turn_error") => saw_done = true,
+            _ => {}
+        }
+    }
+    assert!(saw_start, "the turn should open on the socket");
+    assert!(
+        saw_text,
+        "the deltas of an open turn should reach the socket"
+    );
+}
+
+/// A conversation reply is a turn too, and its terminal event is what closes
+/// the bubble the client opened. It goes through the same socket filter, so it
+/// is covered here for the case the channel path does not exercise: the reply
+/// is addressed to a conversation rather than fetched by a mention.
+#[tokio::test]
+async fn a_conversation_turn_ends_on_the_socket() {
+    let server = start_server_with_turns().await;
+    let client = client(&server).await;
+    let channel = client
+        .create_conversation(&cowbot_client::NewConversation::single(
+            Some("one on one".into()),
+            server.agent_id.clone(),
+            None,
+            "mock",
+        ))
+        .await
+        .unwrap();
+    let mut events = client.subscribe();
+    client.post_message(&channel.id, "hello").await.unwrap();
+
+    let mut saw_start = false;
+    let mut saw_done = false;
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(60);
+    while !saw_done {
+        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+        assert!(!remaining.is_zero(), "the reply never ended");
+        let Ok(Some(event)) = tokio::time::timeout(remaining, events.recv()).await else {
+            panic!("the stream closed before the reply ended: start={saw_start}");
+        };
+        let EventPayload::Turn(turn) = &event.payload else {
+            continue;
+        };
+        let encoded = serde_json::to_value(turn).unwrap();
+        match encoded.get("type").and_then(|value| value.as_str()) {
+            Some("turn_started") => saw_start = true,
+            Some("turn_done") | Some("turn_error") => saw_done = true,
+            _ => {}
+        }
+    }
+    assert!(saw_start, "the reply should open on the socket");
 }
 
 /// One event of the named payload type, or `None` after a bounded wait.

@@ -188,9 +188,11 @@ Delivered:
 > channel turns in the server process, with no desktop running. One provider per
 > deployment, a narrow tool set rooted at `COWBOT_SERVER_WORKSPACE_DIR`, and the
 > reply delivered as an ordinary `MessagePosted` event
-> ([ADR-0055](ADR/0055-server-side-turn-execution.md)). Streaming a live turn
-> over the socket, cancelling one through the API, and a per-workspace provider
-> table remain open.
+> ([ADR-0055](ADR/0055-server-side-turn-execution.md)). The socket streams such a
+> turn as it is written and closes the client's bubble when it ends: a turn is
+> placed by the id the socket admitted at `TurnStarted`, so its deltas and its
+> terminal event both reach the client. Cancelling a live turn through the API
+> and a per-workspace provider table remain open.
 
 > **IM integrations** (workstream 3.3): the `cowbot-integrations` crate defines
 > the adapter contract, the inbound pipeline (dedupe, echo suppression, mention

@@ -113,6 +113,19 @@ struct Scope {
     workspace_id: WorkspaceId,
     channels: std::collections::HashSet<String>,
     tasks: std::collections::HashSet<String>,
+    /// Turns this socket has already placed in this workspace.
+    ///
+    /// Only `TurnStarted` names a channel or a task; every later event in the
+    /// turn carries the turn id alone. So the id is remembered when the turn
+    /// opens and looked up afterwards, and forgotten when the turn ends. A turn
+    /// that belongs to another workspace never enters the set, which is what
+    /// keeps its deltas off this socket.
+    ///
+    /// Deliberately bounded by the turns that are live: a turn removed on its
+    /// terminal event leaves nothing behind, and one whose terminal event this
+    /// socket never saw is dropped with the `Scope` when the socket
+    /// reconnects.
+    turns: std::collections::HashSet<String>,
 }
 
 async fn load_scope(state: &AppState, workspace_id: &WorkspaceId) -> Result<Scope, ApiError> {
@@ -134,6 +147,12 @@ async fn load_scope(state: &AppState, workspace_id: &WorkspaceId) -> Result<Scop
         workspace_id: workspace_id.clone(),
         channels,
         tasks,
+        // A turn that was already running when this socket subscribed is not
+        // adopted: its `TurnStarted` is in the past, so the only event this
+        // socket will see for it is the terminal one, which it cannot place.
+        // The client learns the outcome from the stored message instead, which
+        // is what a reload would show anyway.
+        turns: std::collections::HashSet::new(),
     })
 }
 
@@ -181,16 +200,39 @@ impl Scope {
                 self.task_admitted(state, &approval.task_id.0).await
             }
             EventPayload::Turn(turn) => match turn {
-                TurnEvent::TurnStarted { target, .. } => match target {
-                    TurnTarget::Conversation { channel_id, .. } => {
-                        self.channel_admitted(state, &channel_id.0).await
+                TurnEvent::TurnStarted {
+                    turn_id, target, ..
+                } => {
+                    let admitted = match target {
+                        TurnTarget::Conversation { channel_id, .. } => {
+                            self.channel_admitted(state, &channel_id.0).await
+                        }
+                        TurnTarget::Task { task_id, .. } => {
+                            self.task_admitted(state, &task_id.0).await
+                        }
+                    };
+                    if admitted {
+                        self.turns.insert(turn_id.0.clone());
                     }
-                    TurnTarget::Task { task_id, .. } => self.task_admitted(state, &task_id.0).await,
-                },
-                // Every later event in a turn is placed by its turn; it carries
-                // no channel or task, so the socket cannot place it on its own.
-                // The UI learns the target from `TurnStarted`.
-                _ => false,
+                    admitted
+                }
+                // Every later event in a turn carries the turn id and nothing
+                // else, so it is placed by the turn this socket already
+                // admitted. Without this a server-run turn opens a bubble on
+                // the client and never closes it: the client drops the bubble
+                // on the terminal event, and that event is one of these.
+                //
+                // Only the terminal event forgets the turn. Removing on every
+                // event would let the first delta consume the id, so the
+                // terminal one — the only event the client cannot do without —
+                // would arrive unplaceable.
+                later => {
+                    let admitted = self.turns.contains(&later.turn_id().0);
+                    if later.is_terminal() {
+                        self.turns.remove(&later.turn_id().0);
+                    }
+                    admitted
+                }
             },
             // These name no channel or task, so there is nowhere to place them.
             EventPayload::AgentUpdated(_)
@@ -255,7 +297,7 @@ impl Scope {
 mod tests {
     use super::*;
     use cowbot_bus::EventBus;
-    use cowbot_core::agent::AgentProfile;
+    use cowbot_core::agent::{AgentId, AgentProfile};
     use cowbot_core::event::EventPayload;
     use cowbot_core::identity::Workspace;
     use cowbot_core::task::Task;
@@ -337,5 +379,85 @@ mod tests {
         let agent = AgentProfile::new("A", "B", "C", "D");
         let event = Event::new(EventPayload::AgentUpdated(agent));
         assert!(!scope.admit(&state, &event).await);
+    }
+
+    /// A turn's deltas carry only its id, so the socket has to remember the
+    /// turn it placed. Without this a server-run turn opens a bubble on the
+    /// client and never closes it.
+    #[tokio::test]
+    async fn a_turn_keeps_its_events_until_it_ends() {
+        let (state, mine, other) = state().await;
+        let mine_channel = state
+            .channels()
+            .create_channel(&mine.id, "mine", "")
+            .await
+            .unwrap();
+        let other_channel = state
+            .channels()
+            .create_channel(&other.id, "other", "")
+            .await
+            .unwrap();
+        let mut scope = load_scope(&state, &mine.id).await.unwrap();
+        let turn = cowbot_core::conversation::TurnId::random();
+
+        let started = Event::new(EventPayload::Turn(TurnEvent::TurnStarted {
+            turn_id: turn.clone(),
+            target: TurnTarget::Conversation {
+                channel_id: mine_channel.id.clone(),
+                agent_id: AgentId::new("a"),
+                message_id: "m".into(),
+            },
+            agent_ids: vec![AgentId::new("a")],
+        }));
+        assert!(scope.admit(&state, &started).await);
+
+        // A delta names the turn alone, and every one of them must be placed:
+        // the client drops the bubble on the terminal event, which is one of
+        // these and would otherwise arrive after the id was already consumed.
+        for text in ["one ", "two ", "three"] {
+            let delta = Event::new(EventPayload::Turn(TurnEvent::TextDelta {
+                turn_id: turn.clone(),
+                text: text.into(),
+            }));
+            assert!(
+                scope.admit(&state, &delta).await,
+                "a delta of an open turn must reach the socket"
+            );
+        }
+
+        let done = Event::new(EventPayload::Turn(TurnEvent::TurnDone {
+            turn_id: turn.clone(),
+            message: "one two three".into(),
+            stopped: false,
+        }));
+        assert!(
+            scope.admit(&state, &done).await,
+            "the terminal event must reach the socket"
+        );
+
+        // The turn is spent: a late event with the same id belongs to nobody.
+        let late = Event::new(EventPayload::Turn(TurnEvent::TextDelta {
+            turn_id: turn.clone(),
+            text: "late".into(),
+        }));
+        assert!(!scope.admit(&state, &late).await);
+
+        // And a turn opened in another workspace never enters this scope, so
+        // its deltas cannot leak here even with the same shape.
+        let mut other_scope = load_scope(&state, &other.id).await.unwrap();
+        let foreign = Event::new(EventPayload::Turn(TurnEvent::TurnStarted {
+            turn_id: turn.clone(),
+            target: TurnTarget::Conversation {
+                channel_id: other_channel.id.clone(),
+                agent_id: AgentId::new("a"),
+                message_id: "m".into(),
+            },
+            agent_ids: vec![AgentId::new("a")],
+        }));
+        assert!(other_scope.admit(&state, &foreign).await);
+        assert!(
+            !scope.admit(&state, &foreign).await,
+            "another workspace's turn must not be adopted"
+        );
     }
 }
