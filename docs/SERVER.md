@@ -83,9 +83,10 @@ registered. Approvals still apply: a risky tool call in a server turn creates
 the same pending approval the API lists at
 `GET /api/v1/workspaces/{id}/approvals`.
 
-Two limits are worth knowing before deploying this: the server cannot stream a
-turn into a remote client's timeline while it runs (the answer appears when the
-turn settles), and a turn cannot be cancelled through the API.
+Two limits are worth knowing before deploying this: a turn cannot be cancelled
+through the API, and a turn running inside someone's desktop process is not
+streamed to another device. A turn the server runs itself is streamed as it is
+written.
 
 ### IM integrations
 
@@ -330,7 +331,9 @@ them narrows their tokens immediately. Revoke with
 ## The event stream
 
 `GET /api/v1/workspaces/{ws}/stream?token=…` upgrades to a WebSocket and sends
-each workspace event as JSON. A client that falls behind receives
+each workspace event as JSON. A turn is placed by the id the socket admitted at
+`TurnStarted`, so a server-run turn streams its deltas and its terminal event to
+every connected client. A client that falls behind receives
 `{"type":"Resync"}` and should reload the affected view.
 
 ## Connecting the desktop
