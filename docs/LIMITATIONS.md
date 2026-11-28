@@ -74,15 +74,14 @@ tracked.
   and a workspace-scoped WebSocket, and `RemoteClient` implements the `Client`
   trait, but there is no public API reference or SDK beyond that Rust client. A
   local-mode workspace still lives in one SQLite file on one machine.
-- **No local-turn transport, and a server turn cannot be stopped.** A remote
-  client streams a *server-run* turn as it is written and the bubble closes when
-  it ends, because the socket places a turn by the id it admitted when the turn
-  started. Two gaps remain. A turn running in someone else's desktop process is
-  not streamed to this device. And no remote client can stop a turn at all:
-  `cancel_turn` reports server mode plainly, so the desktop's stop control is
-  shown and then refuses. Interrupting a server-run turn means cancelling the
-  task behind it, which exists only for a task run. A dropped stream reconnects
-  on its own and the window reloads what it missed.
+- **A turn running in another device's process is not streamed here.** A
+  *server-run* turn streams as it is written, its bubble closes when it ends, and
+  the composer's stop control reaches it through the API (ADR-0067). What does
+  not cross the network is a turn a desktop runs itself: the socket carries the
+  stored message, not the deltas, because the turn lives in that process and not
+  on the server. So a remote viewer of a desktop turn sees the answer when it
+  lands, and cannot stop it. A dropped stream reconnects on its own and the
+  window reloads what it missed.
 - **A server turn has no spending ceiling.** A deployment that answers turns
   itself spends on a model with nobody present. The approval gate bounds which
   tools run, not how many tokens a turn uses, and there is no per-workspace

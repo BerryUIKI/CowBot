@@ -191,8 +191,10 @@ Delivered:
 > ([ADR-0055](ADR/0055-server-side-turn-execution.md)). The socket streams such a
 > turn as it is written and closes the client's bubble when it ends: a turn is
 > placed by the id the socket admitted at `TurnStarted`, so its deltas and its
-> terminal event both reach the client. Cancelling a live turn through the API
-> and a per-workspace provider table remain open.
+> terminal event both reach the client. A live turn can also be stopped through
+> the API — the id the socket admitted is all a client needs
+> ([ADR-0067](ADR/0067-stopping-a-live-turn.md)). A per-workspace provider table
+> remains open.
 
 > **IM integrations** (workstream 3.3): the `cowbot-integrations` crate defines
 > the adapter contract, the inbound pipeline (dedupe, echo suppression, mention
