@@ -594,6 +594,7 @@ export const zhTW: Catalog = {
       "waitingApproval": "等待核准",
       "waitingApprovalTool": "等待核准：{tool}…",
       "working": "處理中",
+      "nothingToStop": "這則回覆已經結束了。",
       "thinking": "思考中",
       "contextFull": "此對話的上下文已滿。傳送前請壓縮、清除上下文或建立對話。",
       "compact": "壓縮",

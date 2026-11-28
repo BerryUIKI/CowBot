@@ -626,6 +626,7 @@ export const ptBR: Catalog = {
       waitingApproval: "Aguardando aprovação",
       waitingApprovalTool: "Aguardando aprovação: {tool}…",
       working: "Trabalhando",
+      nothingToStop: "Essa resposta já terminou.",
       thinking: "Pensando",
       contextFull:
         "O contexto desta conversa está cheio. Compacte-o, limpe-o ou inicie uma nova conversa antes de enviar.",
