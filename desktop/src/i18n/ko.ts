@@ -619,6 +619,7 @@ export const ko: Catalog = {
       waitingApproval: "승인 대기 중",
       waitingApprovalTool: "승인 대기 중: {tool}…",
       working: "작업 중",
+      nothingToStop: "해당 답변은 이미 끝났습니다.",
       thinking: "생각 중",
       contextFull:
         "이 대화의 컨텍스트가 가득 찼습니다. 보내기 전에 압축하거나, 지우거나, 새 대화를 시작하세요.",

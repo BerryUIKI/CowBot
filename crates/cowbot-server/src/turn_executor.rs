@@ -17,6 +17,7 @@ use std::sync::{Arc, Mutex};
 use cowbot_bus::EventBus;
 use cowbot_core::agent::AgentId;
 use cowbot_core::channel::{ChannelId, ChannelMessage};
+use cowbot_core::conversation::TurnId;
 use cowbot_core::error::CowResult;
 use cowbot_core::identity::WorkspaceId;
 use cowbot_llm::{token_counter_for_model, LlmProvider};
@@ -110,6 +111,36 @@ impl TurnExecutor {
         workspace_dir: &Path,
         approval_timeout: std::time::Duration,
     ) -> std::io::Result<Arc<Self>> {
+        Self::with_provider(
+            store,
+            bus,
+            config.provider(),
+            config.model.clone(),
+            config.context_window,
+            config.max_output_tokens,
+            workspace_dir,
+            approval_timeout,
+        )
+        .await
+    }
+
+    /// Build an executor over a provider the caller supplies.
+    ///
+    /// A test needs a provider it scripted — a turn that pauses mid-stream so a
+    /// stop can land on it — and a deployment's provider comes from
+    /// configuration. Everything else is identical, so the constructor takes
+    /// both instead of a second copy of the wiring.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn with_provider(
+        store: Store,
+        bus: EventBus,
+        llm: Arc<dyn LlmProvider>,
+        model: String,
+        context_window: Option<u32>,
+        max_output_tokens: Option<u32>,
+        workspace_dir: &Path,
+        approval_timeout: std::time::Duration,
+    ) -> std::io::Result<Arc<Self>> {
         std::fs::create_dir_all(workspace_dir)?;
         let root = workspace_dir.to_path_buf();
 
@@ -122,11 +153,11 @@ impl TurnExecutor {
         Ok(Arc::new(Self {
             store,
             bus,
-            llm: config.provider(),
-            model: config.model.clone(),
+            llm,
+            model,
             usable_window: cowbot_core::conversation::usable_window(
-                config.context_window,
-                config.max_output_tokens,
+                context_window,
+                max_output_tokens,
             ),
             tools,
             session_decisions: SessionDecisions::new(),
@@ -285,6 +316,16 @@ impl TurnExecutor {
             warn!(channel = %channel_id.0, agent = %agent.0, "An agent was skipped: its context is full");
         }
         Ok(())
+    }
+
+    /// Stop one live turn this process started.
+    ///
+    /// Looks the turn up in the workspace's shared service, the same object the
+    /// turn registered with, so a stop reaches the turn instead of a copy of
+    /// its registry. Returns `false` for an unknown or already finished turn —
+    /// the client treats that as "nothing to stop", not as a failure.
+    pub fn cancel_turn(&self, workspace_id: &WorkspaceId, turn_id: &TurnId) -> bool {
+        self.service(workspace_id).cancel_turn(turn_id)
     }
 
     /// Start [`Self::reply`] in the background and return at once.

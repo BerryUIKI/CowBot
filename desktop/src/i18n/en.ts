@@ -638,6 +638,7 @@ export const en = {
       waitingApproval: "Waiting for approval",
       waitingApprovalTool: "Waiting for approval: {tool}…",
       working: "Working",
+      nothingToStop: "That reply already finished.",
       thinking: "Thinking",
       contextFull:
         "This conversation's context is full. Compact it, clear it, or start a new conversation before sending.",

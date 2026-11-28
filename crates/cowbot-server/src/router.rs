@@ -316,6 +316,12 @@ pub fn app(state: AppState) -> Router {
             "/api/v1/workspaces/{workspace_id}/conversations/{channel_id}/turns",
             get(conversation_list::list_turns),
         )
+        // Stopping a live turn. The id comes from `TurnStarted` on the stream,
+        // so a client that saw the turn open can stop it (ADR-0067).
+        .route(
+            "/api/v1/workspaces/{workspace_id}/turns/{turn_id}/cancel",
+            post(crate::turns::cancel_turn),
+        )
         // Conversation settings, context, and previews (milestone 2.5)
         .route(
             "/api/v1/workspaces/{workspace_id}/conversations/{channel_id}",

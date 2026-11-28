@@ -626,6 +626,7 @@ export const es419: Catalog = {
       waitingApproval: "Esperando aprobación",
       waitingApprovalTool: "Esperando aprobación: {tool}…",
       working: "Trabajando",
+      nothingToStop: "Esa respuesta ya terminó.",
       thinking: "Pensando",
       contextFull:
         "El contexto de esta conversación está lleno. Compáctalo, bórralo o inicia una nueva conversación antes de enviar.",

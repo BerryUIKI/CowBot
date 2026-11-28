@@ -10,6 +10,7 @@ use cowbot_bus::EventBus;
 use cowbot_client::{Client, RemoteClient};
 use cowbot_core::agent::{AgentId, AgentProfile};
 use cowbot_core::channel::ChannelId;
+use cowbot_core::conversation::TurnId;
 use cowbot_core::event::EventPayload;
 use cowbot_core::identity::WorkspaceId;
 use cowbot_server::auth::AuthService;
@@ -89,19 +90,56 @@ async fn start_server_with_turns() -> Server {
     let executor = cowbot_server::TurnExecutor::new(
         store.clone(),
         state.bus.clone(),
-        &cowbot_server::config::ServerLlmConfig {
-            protocol: cowbot_server::config::ServerLlmProtocol::Mock,
-            base_url: None,
-            api_key: None,
-            model: "mock".into(),
-            context_window: None,
-            max_output_tokens: None,
-        },
+        &mock_llm_config(),
         &tempfile::tempdir().unwrap().keep(),
     )
     .await
     .unwrap();
     serve_with(store, state.with_turns(executor), workspace, agent).await
+}
+
+/// A server whose model streams in slow chunks, so a test can stop the turn
+/// while it is genuinely still running.
+///
+/// The delay has to be long enough to beat two round trips (the post, then the
+/// stop) on a loaded CI machine, and short enough that the test is not slow when
+/// nothing stops it. Three seconds between chunks of a five-chunk script is the
+/// compromise; the test only waits for the second chunk.
+async fn start_server_with_a_slow_turn() -> Server {
+    let (store, auth, workspace, agent) = prepare_store().await;
+    let state = AppState::new(store.clone(), auth, EventBus::default_bus());
+    let script = cowbot_llm::MockLlmProvider::with_turns(vec![cowbot_llm::MockTurn {
+        chunks: (1..=5)
+            .map(|index| cowbot_llm::StreamChunk::Text(format!("part{index} ")))
+            .collect(),
+        finish_reason: Some("stop".to_string()),
+        chunk_delay: Some(std::time::Duration::from_millis(3_000)),
+        error_after_chunks: None,
+    }]);
+    let executor = cowbot_server::TurnExecutor::with_provider(
+        store.clone(),
+        state.bus.clone(),
+        Arc::new(script),
+        "mock".into(),
+        None,
+        None,
+        &tempfile::tempdir().unwrap().keep(),
+        std::time::Duration::from_secs(300),
+    )
+    .await
+    .unwrap();
+    serve_with(store, state.with_turns(executor), workspace, agent).await
+}
+
+fn mock_llm_config() -> cowbot_server::config::ServerLlmConfig {
+    cowbot_server::config::ServerLlmConfig {
+        protocol: cowbot_server::config::ServerLlmProtocol::Mock,
+        base_url: None,
+        api_key: None,
+        model: "mock".into(),
+        context_window: None,
+        max_output_tokens: None,
+    }
 }
 
 /// A migrated in-memory database, an owner, a workspace, and one agent.
@@ -467,11 +505,6 @@ async fn a_local_only_operation_reports_server_mode_clearly() {
         .await
         .unwrap_err();
     assert!(error.to_string().contains("server mode"), "got {error}");
-    let error = client
-        .cancel_turn(&cowbot_core::conversation::TurnId::random())
-        .await
-        .unwrap_err();
-    assert!(error.to_string().contains("server mode"), "got {error}");
     let _ = WorkspaceId::new(server.workspace_id);
     let _ = &server.store;
 }
@@ -618,6 +651,117 @@ async fn a_conversation_turn_ends_on_the_socket() {
         }
     }
     assert!(saw_start, "the reply should open on the socket");
+}
+
+/// Stopping a server-run turn: the id from `TurnStarted` is all a client has,
+/// and it must be enough.
+#[tokio::test]
+async fn a_server_turn_can_be_stopped_while_it_runs() {
+    let server = start_server_with_a_slow_turn().await;
+    let client = client(&server).await;
+    let channel = client.create_channel("stop-me", "").await.unwrap();
+    let mut events = client.subscribe();
+    client
+        .post_message(&channel.id, "@Coder take your time")
+        .await
+        .unwrap();
+
+    // Wait for the first delta, so the stop lands mid-stream rather than on a
+    // turn that has not started yet.
+    let turn_id = wait_for_first_delta(&mut events).await;
+
+    let stopped = client
+        .cancel_turn(&turn_id)
+        .await
+        .expect("the stop request should reach the server");
+    assert!(stopped, "the turn was running, so it can be stopped");
+
+    // The turn ends as stopped, not as an error, and it says so on the stream.
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(30);
+    loop {
+        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+        assert!(
+            !remaining.is_zero(),
+            "the stopped turn never published an end"
+        );
+        let Ok(Some(event)) = tokio::time::timeout(remaining, events.recv()).await else {
+            panic!("the stream closed before the stopped turn ended");
+        };
+        let EventPayload::Turn(turn) = &event.payload else {
+            continue;
+        };
+        if let cowbot_core::turn::TurnEvent::TurnDone { stopped, .. } = turn {
+            assert!(*stopped, "the turn ended for another reason than the stop");
+            break;
+        }
+        assert!(
+            !matches!(turn, cowbot_core::turn::TurnEvent::TurnError { .. }),
+            "a stopped turn must not be reported as a failure: {turn:?}"
+        );
+    }
+
+    // The turn is not left dangling: the task behind it settles as cancelled
+    // rather than running on after the socket went quiet.
+    let task = client
+        .list_tasks()
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|task| task.channel_id.as_ref() == Some(&channel.id))
+        .expect("the turn created a task");
+    assert!(
+        matches!(task.status, cowbot_core::task::TaskStatus::Cancelled),
+        "a stopped turn's task is cancelled, not still running: {:?}",
+        task.status
+    );
+}
+
+/// A stop for a turn that already ended reports "nothing to stop" rather than
+/// failing: two people watching one channel, or one click too late.
+#[tokio::test]
+async fn stopping_a_finished_turn_is_not_an_error() {
+    let server = start_server_with_turns().await;
+    let client = client(&server).await;
+    assert!(
+        !client
+            .cancel_turn(&cowbot_core::conversation::TurnId::random())
+            .await
+            .unwrap(),
+        "an unknown turn is nothing to stop"
+    );
+}
+
+/// A deployment with no model provider runs no turns, so a stop is a plain
+/// refusal rather than a silent `false` that reads as "already finished".
+#[tokio::test]
+async fn a_server_without_a_provider_says_it_runs_no_turns() {
+    let server = start_server().await;
+    let client = client(&server).await;
+    let error = client
+        .cancel_turn(&cowbot_core::conversation::TurnId::random())
+        .await
+        .unwrap_err();
+    assert!(
+        error.to_string().contains("does not run turns"),
+        "got {error}"
+    );
+}
+
+/// Wait for the first `text_delta` and return the turn it belongs to.
+async fn wait_for_first_delta(events: &mut cowbot_client::EventStream) -> TurnId {
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(30);
+    loop {
+        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+        assert!(!remaining.is_zero(), "the turn never started");
+        let Ok(Some(event)) = tokio::time::timeout(remaining, events.recv()).await else {
+            panic!("the stream closed before the turn started");
+        };
+        if let EventPayload::Turn(cowbot_core::turn::TurnEvent::TextDelta { turn_id, .. }) =
+            &event.payload
+        {
+            return turn_id.clone();
+        }
+    }
 }
 
 /// One event of the named payload type, or `None` after a bounded wait.

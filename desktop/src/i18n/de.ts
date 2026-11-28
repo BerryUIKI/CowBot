@@ -641,6 +641,7 @@ export const de: Catalog = {
       waitingApproval: "Warten auf Genehmigung",
       waitingApprovalTool: "Warten auf Genehmigung: {tool}…",
       working: "Arbeitet",
+      nothingToStop: "Diese Antwort ist bereits fertig.",
       thinking: "Denkt nach",
       contextFull:
         "Der Kontext dieser Unterhaltung ist voll. Komprimieren oder löschen Sie ihn, oder starten Sie eine neue Unterhaltung, bevor Sie senden.",

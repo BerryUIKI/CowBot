@@ -2379,9 +2379,14 @@ export default function App() {
   }
 
   /// Stop one live turn by id (ADR-0041).
+  ///
+  /// `false` means the turn was already over — two people watching a channel,
+  /// or a click that landed after the answer. That is not an error; the bubble
+  /// closes on its own terminal event.
   async function stopTurn(turnId: string) {
     try {
-      await cancelTurn(turnId);
+      const stopped = await cancelTurn(turnId);
+      if (!stopped) setNotice(t("app.chat.nothingToStop"));
     } catch (err) {
       setError(errorMessage(err));
     }

@@ -1248,8 +1248,18 @@ impl Client for RemoteClient {
             .await
     }
 
-    async fn cancel_turn(&self, _turn_id: &TurnId) -> CowResult<bool> {
-        Err(local_only("stopping a live turn"))
+    async fn cancel_turn(&self, turn_id: &TurnId) -> CowResult<bool> {
+        // The server runs the turn this id names, so it holds the signal. A
+        // turn id only reaches this device on `TurnStarted` for a turn the
+        // server started; a local turn is stopped by the local runtime.
+        let body: CancelTurnBody = self
+            .request(
+                Method::POST,
+                self.workspace_path(&format!("/turns/{}/cancel", turn_id.0)),
+                None,
+            )
+            .await?;
+        Ok(body.stopped)
     }
 
     async fn archive_task(&self, task_id: &TaskId) -> CowResult<Task> {
@@ -1713,6 +1723,12 @@ struct InviteGrantBody {
     role: Role,
     expires_at: chrono::DateTime<chrono::Utc>,
     token: String,
+}
+
+/// The server's answer to a stop request.
+#[derive(Debug, serde::Deserialize)]
+struct CancelTurnBody {
+    stopped: bool,
 }
 
 /// One workspace as the server states the caller's place in it.

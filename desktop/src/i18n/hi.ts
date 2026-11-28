@@ -622,6 +622,7 @@ export const hi: Catalog = {
       waitingApproval: "स्वीकृति की प्रतीक्षा",
       waitingApprovalTool: "स्वीकृति की प्रतीक्षा: {tool}…",
       working: "काम चल रहा है",
+      nothingToStop: "वह उत्तर पहले ही पूरा हो चुका है।",
       thinking: "सोच रहे हैं",
       contextFull:
         "इस बातचीत का कॉन्टेक्स्ट भर गया है। भेजने से पहले इसे संक्षिप्त करें, साफ़ करें या नई बातचीत शुरू करें।",

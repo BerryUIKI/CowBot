@@ -611,6 +611,7 @@ export const zhCN: Catalog = {
       waitingApproval: "等待审批",
       waitingApprovalTool: "等待审批：{tool}…",
       working: "处理中",
+      nothingToStop: "这条回复已经结束了。",
       thinking: "思考中",
       contextFull: "此会话的上下文已满。发送前请压缩、清除上下文或新建会话。",
       compact: "压缩",

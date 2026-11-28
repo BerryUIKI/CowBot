@@ -635,6 +635,7 @@ export const fr: Catalog = {
       waitingApproval: "En attente d’approbation",
       waitingApprovalTool: "En attente d’approbation : {tool}…",
       working: "En cours",
+      nothingToStop: "Cette réponse est déjà terminée.",
       thinking: "Réflexion",
       contextFull:
         "Le contexte de cette conversation est plein. Compactez-le, effacez-le ou démarrez une nouvelle conversation avant d’envoyer.",

@@ -83,10 +83,10 @@ registered. Approvals still apply: a risky tool call in a server turn creates
 the same pending approval the API lists at
 `GET /api/v1/workspaces/{id}/approvals`.
 
-Two limits are worth knowing before deploying this: a turn cannot be cancelled
-through the API, and a turn running inside someone's desktop process is not
-streamed to another device. A turn the server runs itself is streamed as it is
-written.
+Two limits are worth knowing before deploying this: a turn running inside
+someone's desktop process is not streamed to another device, and only the roles
+that can write can stop a turn. A turn the server runs itself is streamed as it
+is written and can be stopped through the API.
 
 ### IM integrations
 
@@ -335,6 +335,16 @@ each workspace event as JSON. A turn is placed by the id the socket admitted at
 `TurnStarted`, so a server-run turn streams its deltas and its terminal event to
 every connected client. A client that falls behind receives
 `{"type":"Resync"}` and should reload the affected view.
+
+## Stopping a turn
+
+`POST /api/v1/workspaces/{ws}/turns/{turn_id}/cancel` stops a turn the server is
+running. The turn id comes from `TurnStarted` on the stream, so a client that saw
+a turn open has everything it needs; the desktop's stop control calls it
+directly. The answer is `{"stopped": true|false}`: `false` means the turn had
+already finished, which is not an error. Any role that can write may stop a turn
+in its own workspace, and a deployment with no model provider answers `400`
+rather than a bare `false`, because it runs no turns to stop.
 
 ## Connecting the desktop
 

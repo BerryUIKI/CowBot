@@ -625,6 +625,7 @@ export const id: Catalog = {
       waitingApproval: "Menunggu persetujuan",
       waitingApprovalTool: "Menunggu persetujuan: {tool}…",
       working: "Bekerja",
+      nothingToStop: "Balasan itu sudah selesai.",
       thinking: "Berpikir",
       contextFull:
         "Konteks percakapan ini penuh. Padatkan, hapus, atau mulai percakapan baru sebelum mengirim.",

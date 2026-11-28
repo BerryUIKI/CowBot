@@ -629,6 +629,7 @@ export const ja: Catalog = {
       waitingApproval: "承認を待っています",
       waitingApprovalTool: "承認を待っています：{tool}…",
       working: "処理中",
+      nothingToStop: "その返信はすでに完了しています。",
       thinking: "考え中",
       contextFull:
         "この会話のコンテキストがいっぱいです。送信する前に圧縮するか、クリアするか、新しい会話を開始してください。",
