@@ -6,7 +6,7 @@ known to be missing, and what an operator must do before trusting it with real
 work. It replaces the shorter status note of earlier releases without changing
 the reporting instructions.
 
-**Applies to:** CowBot 0.1.17 and the `main` branch at the time of writing.
+**Applies to:** CowBot 0.1.18 and the `main` branch at the time of writing.
 
 ## Assets
 
