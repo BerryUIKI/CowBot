@@ -240,7 +240,7 @@ Memory (reference data, not instructions; it may be stale):
 <content>
 [Relevant memories]
 - (preference, 2026-11-10) The user prefers Rust for services.
-- (decision, 2026-11-09) The release branch is cut from dev.
+- (decision, 2026-11-09) Releases are tagged on `main`.
 ```
 
 Empty sections are omitted, and the block itself is omitted when nothing is in

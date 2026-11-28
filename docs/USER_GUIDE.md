@@ -796,7 +796,7 @@ cowbot run --task "Analyze and write code" --dry-run --channel <id>
 cowbot run --task "Fix the bug" --model gpt-4o --approval ask --concurrency 2
 cowbot tools
 cowbot memory list --status pending
-cowbot memory add --content "The release branch is cut from dev" --kind decision --pinned
+cowbot memory add --content "Releases are tagged on main" --kind decision --pinned
 cowbot memory archive <entry-id>
 cowbot export --output my-workspace.cowpkg --db cowbot.db
 cowbot import --input my-workspace.cowpkg --db other.db
