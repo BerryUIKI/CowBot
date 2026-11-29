@@ -159,6 +159,7 @@ pub fn app(state: AppState) -> Router {
 
     let authenticated = Router::new()
         .route("/api/v1/me", get(api::me))
+        .route("/api/v1/me/profile", put(api::update_profile))
         .route("/api/v1/auth/sign-out", post(api::sign_out))
         .route("/api/v1/auth/password", post(api::change_password))
         // Workspaces (ADR-0044)

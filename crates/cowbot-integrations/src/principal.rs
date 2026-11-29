@@ -84,7 +84,10 @@ async fn refresh_name(
         })
         .await?;
     if let Some(user) = store.get_user(&mapped.user_id).await? {
-        store.update_user(&user.id, name, &user.email).await?;
+        // A rename from the platform keeps whatever avatar the account has.
+        store
+            .update_user(&user.id, name, &user.email, &user.avatar)
+            .await?;
     }
 
     Ok(Principal {
@@ -119,6 +122,10 @@ async fn provision(
                 name: display_name.clone(),
                 email,
                 password_hash: String::new(),
+                // A bridge account has no picture of its own: the platform's
+                // avatar is not fetched, so it reads as an initial like any
+                // other account without one.
+                avatar: String::new(),
                 created_at: chrono::Utc::now(),
             })
             .await?;

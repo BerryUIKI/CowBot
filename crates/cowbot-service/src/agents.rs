@@ -14,6 +14,8 @@ pub struct AgentUpdate {
     pub name: String,
     pub role: String,
     pub tools: Vec<String>,
+    /// `None` keeps the picture the agent has; `Some("")` removes it.
+    pub avatar: Option<String>,
 }
 
 /// Longest accepted agent name, in characters.
@@ -96,9 +98,17 @@ impl AgentService {
             }
         }
 
+        // A caller that did not mention an avatar keeps the one it has, the
+        // same rule the API applies to every other omitted field.
+        let avatar = match &update.avatar {
+            Some(value) => cowbot_core::avatar::normalize_avatar(value)?,
+            None => agent.avatar.clone(),
+        };
+
         agent.name = name.to_string();
         agent.role = update.role.trim().to_string();
         agent.tools = tools;
+        agent.avatar = avatar;
         if !self.store.upsert_agent(workspace_id, &agent).await? {
             return Err(CowError::Config(format!(
                 "agent '{}' was not found",

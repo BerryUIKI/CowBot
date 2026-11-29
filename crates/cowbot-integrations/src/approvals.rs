@@ -448,6 +448,7 @@ mod tests {
                 name: "Admin".into(),
                 email: "admin@example.test".into(),
                 password_hash: String::new(),
+                avatar: String::new(),
                 created_at: chrono::Utc::now(),
             })
             .await
