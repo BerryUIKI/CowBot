@@ -1870,6 +1870,9 @@ mod tests {
         git(&["init", "-b", "main"]);
         git(&["config", "user.email", "test@example.com"]);
         git(&["config", "user.name", "Test"]);
+        // Never sign: this repository is a throwaway, and a hardware-backed
+        // signing key is another machine's business.
+        git(&["config", "commit.gpgsign", "false"]);
         std::fs::write(repo.join("README.md"), "initial\n").unwrap();
         git(&["add", "."]);
         git(&["commit", "-m", "initial"]);

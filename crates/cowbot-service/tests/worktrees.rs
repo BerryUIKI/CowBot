@@ -37,6 +37,12 @@ fn init_repo(root: &Path) -> PathBuf {
     git(&repo, &["init", "-b", "main"]);
     git(&repo, &["config", "user.email", "test@example.com"]);
     git(&repo, &["config", "user.name", "Test"]);
+    // A developer machine may sign every commit with a hardware-backed key.
+    // This repository is a throwaway inside a temp directory, and nobody reads
+    // its signature: asking for one makes the test depend on a key that can
+    // time out or be denied, which is a failure with nothing to do with
+    // worktrees.
+    git(&repo, &["config", "commit.gpgsign", "false"]);
     fs::write(repo.join("README.md"), "initial\n").unwrap();
     git(&repo, &["add", "."]);
     git(&repo, &["commit", "-m", "initial"]);
