@@ -29,6 +29,12 @@ export const en = {
     menuAria: "Account menu",
     openMenu: "Open account menu",
     userAndWorkspace: "{name} · {workspace}",
+    profile: "Profile",
+    profileTitle: "Your profile",
+    avatar: "Photo",
+    avatarUpload: "Choose a photo",
+    avatarRemove: "Remove",
+    avatarError: "That file could not be read as an image.",
     settings: "Settings",
     language: "Language",
     models: "Model configuration",
@@ -36,6 +42,16 @@ export const en = {
     changelog: "View changelog",
     learnMore: "Learn more",
     quit: "Quit CowBot",
+  },
+  switcher: {
+    label: "Workspace",
+    title: "Switch workspace",
+    aria: "Switch workspace",
+    current: "Current",
+    local: "On this device",
+    server: "On {server}",
+    restarting: "Switching…",
+    failed: "Could not switch workspace: {error}",
   },
   tray: {
     open: "Open CowBot",
@@ -311,8 +327,6 @@ export const en = {
         "Server mode runs agent turns with the server's configuration; worktrees, in-process crew execution, and context compaction need the local runtime and are hidden here.",
       savedHint:
         "A connection is saved but not in use. Connect to open it again.",
-      profileHint:
-        "Your name and email come from the server account. The server has no profile-edit route yet.",
       sessionDecisionsHint:
         "Session approvals are remembered per CowBot process, so a server workspace does not keep them. Each decision applies to the turn it is made in.",
       roleOwner: "Owner",

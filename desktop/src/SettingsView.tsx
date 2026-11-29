@@ -3,6 +3,7 @@ import type { FormEvent } from "react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
+import AvatarPicker from "./AvatarPicker";
 import BotTag from "./BotTag";
 import ModelProviderSettings from "./ModelProviderSettings";
 import MemorySettings from "./MemorySettings";
@@ -172,6 +173,7 @@ export default function SettingsView({
   const [profileName, setProfileName] = useState("");
   const [profileEmail, setProfileEmail] = useState("");
   const [profileBusy, setProfileBusy] = useState(false);
+  const [profileAvatar, setProfileAvatar] = useState("");
   const [profileError, setProfileError] = useState<string | null>(null);
   const [sessionDecisions, setSessionDecisions] = useState<
     SessionDecisionEntry[]
@@ -503,6 +505,7 @@ export default function SettingsView({
   function startEditProfile() {
     setProfileName(session?.user.name ?? "");
     setProfileEmail(session?.user.email ?? "");
+    setProfileAvatar(session?.user.avatar ?? "");
     setProfileError(null);
     setEditingProfile(true);
   }
@@ -544,7 +547,11 @@ export default function SettingsView({
     setProfileBusy(true);
     setProfileError(null);
     try {
-      const updated = await updateUserProfile(profileName, profileEmail);
+      const updated = await updateUserProfile(
+        profileName,
+        profileEmail,
+        profileAvatar === (session?.user.avatar ?? "") ? undefined : profileAvatar,
+      );
       onSessionChange(updated);
       setEditingProfile(false);
     } catch (error) {
@@ -765,9 +772,18 @@ export default function SettingsView({
                     {agents.map((agent) => (
                       <li key={agent.id} className="settings-card">
                         <div className="settings-card-head">
-                          <span className="agent-avatar" aria-hidden="true">
-                            {agentInitials(agent.name)}
-                          </span>
+                          {agent.avatar ? (
+                            <img
+                              className="agent-avatar avatar-image"
+                              src={agent.avatar}
+                              alt=""
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <span className="agent-avatar" aria-hidden="true">
+                              {agentInitials(agent.name)}
+                            </span>
+                          )}
                           <div>
                             <span className="settings-card-title">
                               {agent.name}
@@ -1175,6 +1191,16 @@ export default function SettingsView({
                           disabled={profileBusy}
                         />
                       </label>
+                      <AvatarPicker
+                        value={profileAvatar}
+                        onChange={setProfileAvatar}
+                        label={t("profile.avatar")}
+                        name={profileName}
+                        disabled={profileBusy}
+                        uploadLabel={t("profile.avatarUpload")}
+                        removeLabel={t("profile.avatarRemove")}
+                        errorLabel={t("profile.avatarError")}
+                      />
                       <label className="field">
                         <span>{t("settings.workspace.email")}</span>
                         <input
@@ -1215,7 +1241,7 @@ export default function SettingsView({
                       </button>
                     </div>
                   </form>
-                ) : localRuntime ? (
+                ) : (
                   <div className="form-actions">
                     <button
                       type="button"
@@ -1225,10 +1251,6 @@ export default function SettingsView({
                       {t("settings.workspace.editProfile")}
                     </button>
                   </div>
-                ) : (
-                  // The server has no profile-edit route yet, so the account
-                  // name is read-only here rather than failing on save.
-                  <p className="settings-hint">{t("settings.server.profileHint")}</p>
                 )}
               </section>
 

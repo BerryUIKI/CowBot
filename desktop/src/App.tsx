@@ -11,6 +11,7 @@ import ApprovalCard from "./ApprovalCard";
 import AgentNamingPrompt from "./AgentNamingPrompt";
 import ApprovalModeMenu from "./ApprovalModeMenu";
 import Avatar from "./Avatar";
+import AvatarPicker from "./AvatarPicker";
 import BotTag from "./BotTag";
 import { TitleBar } from "./TitleBar";
 import BackgroundTaskCard from "./BackgroundTaskCard";
@@ -48,7 +49,9 @@ import TaskDetail from "./TaskDetail";
 import TaskList from "./TaskList";import type { AssignmentWithEvents, RunWithCalls } from "./TaskDetail";
 import UpdateBanner from "./UpdateBanner";
 import LanguageDialog from "./LanguageDialog";
+import ProfileDialog from "./ProfileDialog";
 import ProfileMenu from "./ProfileMenu";
+import WorkspaceSwitcher from "./WorkspaceSwitcher";
 import {
   addMemoryEntry,
   addProject,
@@ -196,6 +199,18 @@ function senderLabel(
   return senderName(message, session);
 }
 
+/// The picture beside a bubble, when the sender is an agent that has one.
+///
+/// A human's message is the reader's own, and a channel glyph has no agent row
+/// to read, so only an agent sender resolves to anything.
+function senderAvatar(
+  sender: ChannelMessage["sender"],
+  agents: AgentProfile[],
+): string | undefined {
+  if (sender.type !== "Agent") return undefined;
+  return agents.find((agent) => agent.id === sender.id)?.avatar;
+}
+
 function agentName(agents: AgentProfile[], id: string | null): string {
   if (!id) return translate("app.agent.unassigned");
   return (
@@ -333,6 +348,8 @@ export default function App() {
   const [view, setView] = useState<View>("chat");
   const [languageOpen, setLanguageOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  /// The account's own profile dialog, opened from the account menu.
+  const [profileOpen, setProfileOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>("model");
   const [session, setSession] = useState<ClientSession | null>(null);
   const [channels, setChannels] = useState<Channel[]>([]);
@@ -446,6 +463,7 @@ export default function App() {
   const [dialogTopic, setDialogTopic] = useState("");
   const [dialogRole, setDialogRole] = useState("");
   const [dialogTools, setDialogTools] = useState<string[]>([]);
+  const [dialogAvatar, setDialogAvatar] = useState<string>("");
   const [availableTools, setAvailableTools] = useState<ToolDefinition[]>([]);
   const [toolCallDetails, setToolCallDetails] = useState<Record<string, ToolCallDetail>>({});
   const [approvalDetails, setApprovalDetails] = useState<Record<string, ApprovalRisk>>({});
@@ -1509,6 +1527,11 @@ export default function App() {
   const conversationParticipantNames = conversationParticipants.map(
     (participant) => participant.agent_name,
   );
+  // The same order as the names above, so `GroupAvatar` can pair them.
+  const conversationParticipantAvatars = conversationParticipants.map(
+    (participant) =>
+      agents.find((agent) => agent.id === participant.agent_id)?.avatar ?? "",
+  );
   const defaultResponderName =
     conversationParticipants.find(
       (participant) =>
@@ -1976,6 +1999,7 @@ export default function App() {
     setDialogName(agent.name);
     setDialogRole(agent.role);
     setDialogTools([...agent.tools]);
+    setDialogAvatar(agent.avatar);
     setDialogError(null);
   }
 
@@ -1994,7 +2018,13 @@ export default function App() {
     setDialogBusy(true);
     setDialogError(null);
     try {
-      await updateAgent(target.id, dialogName, dialogRole, dialogTools);
+      await updateAgent(
+        target.id,
+        dialogName,
+        dialogRole,
+        dialogTools,
+        dialogAvatar === target.avatar ? undefined : dialogAvatar,
+      );
       setDialog(null);
       await refreshAgents();
       await refreshChannels();
@@ -3303,7 +3333,11 @@ export default function App() {
                                 : openMenuFromKey(event, "channel", row.channel)
                             }
                           >
-                            <Avatar name={name} kind={isAgent ? "agent" : "channel"} />
+                            <Avatar
+                              name={name}
+                              kind={isAgent ? "agent" : "channel"}
+                              src={isAgent ? row.agent.avatar : undefined}
+                            />
                             <span className="contact-text">
                               <span className="contact-top">
                                 <span className="contact-name">
@@ -3459,6 +3493,9 @@ export default function App() {
                               names={(conversationSummaries[channel.id]?.participants ?? []).map(
                                 (participant) => participant.name,
                               )}
+                              sources={(conversationSummaries[channel.id]?.participants ?? []).map(
+                                (participant) => participant.avatar,
+                              )}
                             />
                             <span className="contact-text">
                               <span className="contact-top">
@@ -3534,6 +3571,7 @@ export default function App() {
                                   name={agent.name}
                                   kind="agent"
                                   size="small"
+                                  src={agent.avatar}
                                 />
                                 <span className="participant-name">
                                   {agent.name}
@@ -3703,6 +3741,11 @@ export default function App() {
             updater={updater}
             tasksRunning={runningTasks.size > 0 || pendingReply !== null}
           />
+          <WorkspaceSwitcher
+            currentName={session?.workspace.name ?? t("app.sidebar.localWorkspace")}
+            serverMode={!localRuntime}
+            disabled={runningTasks.size > 0 || pendingReply !== null}
+          />
           <div className="profile">
             <button
               type="button"
@@ -3716,13 +3759,10 @@ export default function App() {
                 name={session?.user.name ?? t("app.sender.you")}
                 kind="user"
                 size="small"
+                src={session?.user.avatar}
               />
               <span className="profile-trigger-text">
-                {t("profile.userAndWorkspace", {
-                  name: session?.user.name ?? t("app.sender.you"),
-                  workspace:
-                    session?.workspace.name ?? t("app.sidebar.localWorkspace"),
-                })}
+                {session?.user.name ?? t("app.sender.you")}
               </span>
               <svg
                 className="profile-trigger-chevron"
@@ -3763,6 +3803,7 @@ export default function App() {
                   session?.workspace.name ?? t("app.sidebar.localWorkspace")
                 }
                 onClose={() => setProfileMenuOpen(false)}
+                onProfile={() => setProfileOpen(true)}
                 onSettings={() => setView("settings")}
                 onLanguage={() => setLanguageOpen(true)}
                 onModels={() => {
@@ -3828,12 +3869,17 @@ export default function App() {
                 <div className="chat-identity">
                   {selectedChannel.kind === "conversation" &&
                   conversationParticipants.length > 1 ? (
-                    <GroupAvatar names={conversationParticipantNames} size="large" />
+                    <GroupAvatar
+                      names={conversationParticipantNames}
+                      sources={conversationParticipantAvatars}
+                      size="large"
+                    />
                   ) : (
                     <Avatar
                       name={selectedAgent?.name ?? selectedChannel.name}
                       kind={selectedAgent ? "agent" : "channel"}
                       size="large"
+                      src={selectedAgent?.avatar}
                     />
                   )}
                   <div className="chat-heading">
@@ -3897,6 +3943,11 @@ export default function App() {
                               name={participant.agent_name}
                               kind="agent"
                               size="small"
+                              src={
+                                agents.find(
+                                  (agent) => agent.id === participant.agent_id,
+                                )?.avatar
+                              }
                             />
                             {participant.agent_name}
                             <BotTag />
@@ -3946,12 +3997,17 @@ export default function App() {
                   <div className="chat-empty">
                     {selectedChannel.kind === "conversation" &&
                     conversationParticipants.length > 1 ? (
-                      <GroupAvatar names={conversationParticipantNames} size="large" />
+                      <GroupAvatar
+                      names={conversationParticipantNames}
+                      sources={conversationParticipantAvatars}
+                      size="large"
+                    />
                     ) : (
                       <Avatar
                         name={selectedAgent?.name ?? selectedChannel.name}
                         kind={selectedAgent ? "agent" : "channel"}
                         size="large"
+                        src={selectedAgent?.avatar}
                       />
                     )}
                     <p className="empty-title">
@@ -4019,6 +4075,7 @@ export default function App() {
                                 name={senderLabel(message, session, agents)}
                                 kind="agent"
                                 size="small"
+                                src={senderAvatar(message.sender, agents)}
                               />
                             )}
                             <div className="chat-bubble-wrap">
@@ -4084,6 +4141,7 @@ export default function App() {
                               name={agent.name}
                               kind="agent"
                               size="small"
+                              src={agent.avatar}
                             />
                           ) : null}
                           <div className="chat-approval-body">
@@ -4119,7 +4177,12 @@ export default function App() {
                     ) : replyingHere ? (
                       pendingReply.agents.map((agent) => (
                         <li className="chat-row chat-row-agent" key={`typing-${agent.id}`}>
-                          <Avatar name={agent.name} kind="agent" size="small" />
+                          <Avatar
+                            name={agent.name}
+                            kind="agent"
+                            size="small"
+                            src={agent.avatar}
+                          />
                           <div className="chat-bubble-wrap">
                             <span className="chat-sender">
                               {agent.name}
@@ -4142,7 +4205,14 @@ export default function App() {
                       const name = turn.name;
                       return (
                         <li className="chat-row chat-row-agent" key={`stream-${turn.id}`}>
-                          <Avatar name={name} kind="agent" size="small" />
+                          <Avatar
+                            name={name}
+                            kind="agent"
+                            size="small"
+                            src={
+                              agents.find((agent) => agent.id === turn.agentId)?.avatar
+                            }
+                          />
                           <div className="chat-bubble-wrap">
                             <span className="chat-sender">
                               {name}
@@ -4823,6 +4893,14 @@ export default function App() {
         />
       ) : null}
 
+      {profileOpen && session ? (
+        <ProfileDialog
+          session={session}
+          onClose={() => setProfileOpen(false)}
+          onSaved={setSession}
+        />
+      ) : null}
+
       {dialog?.kind === "rename-channel" ? (
         <Modal
           title={
@@ -4992,6 +5070,16 @@ export default function App() {
           }
         >
           <form id="edit-agent-form" className="dialog-form" onSubmit={submitEditAgent}>
+            <AvatarPicker
+              value={dialogAvatar}
+              onChange={setDialogAvatar}
+              label={t("profile.avatar")}
+              name={dialogName}
+              disabled={dialogBusy}
+              uploadLabel={t("profile.avatarUpload")}
+              removeLabel={t("profile.avatarRemove")}
+              errorLabel={t("profile.avatarError")}
+            />
             <label className="field">
               <span>{t("app.dialog.name")}</span>
               <input

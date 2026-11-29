@@ -26,6 +26,12 @@ export const ptBR: Catalog = {
     menuAria: "Menu da conta",
     openMenu: "Abrir menu da conta",
     userAndWorkspace: "{name} · {workspace}",
+    profile: "Perfil",
+    profileTitle: "Seu perfil",
+    avatar: "Foto",
+    avatarUpload: "Escolher uma foto",
+    avatarRemove: "Remover",
+    avatarError: "Não foi possível ler esse arquivo como imagem.",
     settings: "Configurações",
     language: "Idioma",
     models: "Configuração de modelos",
@@ -33,6 +39,16 @@ export const ptBR: Catalog = {
     changelog: "Ver registro de alterações",
     learnMore: "Saiba mais",
     quit: "Sair do CowBot",
+  },
+  switcher: {
+    label: "Área de trabalho",
+    title: "Trocar de área de trabalho",
+    aria: "Trocar de área de trabalho",
+    current: "Atual",
+    local: "Neste dispositivo",
+    server: "Em {server}",
+    restarting: "Trocando…",
+    failed: "Não foi possível trocar de área de trabalho: {error}"
   },
   tray: {
     open: "Abrir o CowBot",
@@ -305,8 +321,6 @@ export const ptBR: Catalog = {
       sessionExpired: "A sessão salva não é mais válida. Entre novamente para reconectar.",
       localOnlyHint: "No modo servidor os turnos do agente usam a configuração do servidor; worktrees, execução da equipe no processo e compactação de contexto precisam do runtime local e ficam ocultos aqui.",
       savedHint: "Há uma conexão salva sem uso. Conecte para abri-la novamente.",
-      profileHint:
-        "Seu nome e e-mail vêm da conta do servidor. O servidor ainda não oferece edição de perfil.",
       sessionDecisionsHint:
         "As aprovações de sessão são lembradas por processo do CowBot, então um espaço de servidor não as guarda. Cada decisão vale para o turno em que foi tomada.",
       roleOwner: "Proprietário",

@@ -27,6 +27,12 @@ export const de: Catalog = {
     menuAria: "Kontomenü",
     openMenu: "Kontomenü öffnen",
     userAndWorkspace: "{name} · {workspace}",
+    profile: "Profil",
+    profileTitle: "Dein Profil",
+    avatar: "Foto",
+    avatarUpload: "Foto wählen",
+    avatarRemove: "Entfernen",
+    avatarError: "Diese Datei konnte nicht als Bild gelesen werden.",
     settings: "Einstellungen",
     language: "Sprache",
     models: "Modellkonfiguration",
@@ -34,6 +40,16 @@ export const de: Catalog = {
     changelog: "Änderungsprotokoll anzeigen",
     learnMore: "Mehr erfahren",
     quit: "CowBot beenden",
+  },
+  switcher: {
+    label: "Arbeitsbereich",
+    title: "Arbeitsbereich wechseln",
+    aria: "Arbeitsbereich wechseln",
+    current: "Aktuell",
+    local: "Auf diesem Gerät",
+    server: "Auf {server}",
+    restarting: "Wird gewechselt…",
+    failed: "Arbeitsbereich konnte nicht gewechselt werden: {error}"
   },
   tray: {
     open: "CowBot öffnen",
@@ -309,8 +325,6 @@ export const de: Catalog = {
       sessionExpired: "Die gespeicherte Sitzung ist nicht mehr gültig. Melde dich erneut an.",
       localOnlyHint: "Im Servermodus laufen Agenten-Turns mit der Konfiguration des Servers; Worktrees, Crew-Ausführung im Prozess und Kontextkompaktierung brauchen die lokale Laufzeit und werden hier ausgeblendet.",
       savedHint: "Eine Verbindung ist gespeichert, aber nicht in Gebrauch. Verbinde, um sie wieder zu öffnen.",
-      profileHint:
-        "Name und E-Mail stammen vom Serverkonto. Der Server bietet noch keine Profilbearbeitung.",
       sessionDecisionsHint:
         "Sitzungsfreigaben gelten pro CowBot-Prozess; ein Server-Arbeitsbereich speichert sie nicht. Jede Entscheidung gilt für den Turn, in dem sie getroffen wird.",
       roleOwner: "Inhaber",

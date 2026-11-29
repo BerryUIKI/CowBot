@@ -26,6 +26,12 @@ export const es419: Catalog = {
     menuAria: "Menú de la cuenta",
     openMenu: "Abrir el menú de la cuenta",
     userAndWorkspace: "{name} · {workspace}",
+    profile: "Perfil",
+    profileTitle: "Tu perfil",
+    avatar: "Foto",
+    avatarUpload: "Elegir una foto",
+    avatarRemove: "Quitar",
+    avatarError: "Ese archivo no se pudo leer como imagen.",
     settings: "Configuración",
     language: "Idioma",
     models: "Configuración de modelos",
@@ -33,6 +39,16 @@ export const es419: Catalog = {
     changelog: "Ver el registro de cambios",
     learnMore: "Más información",
     quit: "Salir de CowBot",
+  },
+  switcher: {
+    label: "Espacio de trabajo",
+    title: "Cambiar de espacio de trabajo",
+    aria: "Cambiar de espacio de trabajo",
+    current: "Actual",
+    local: "En este dispositivo",
+    server: "En {server}",
+    restarting: "Cambiando…",
+    failed: "No se pudo cambiar de espacio de trabajo: {error}"
   },
   tray: {
     open: "Abrir CowBot",
@@ -305,8 +321,6 @@ export const es419: Catalog = {
       sessionExpired: "La sesión guardada ya no es válida. Inicia sesión de nuevo para reconectarte.",
       localOnlyHint: "En modo servidor los turnos se ejecutan con la configuración del servidor; los worktrees, la ejecución de la tripulación en proceso y la compactación de contexto necesitan el entorno local y se ocultan aquí.",
       savedHint: "Hay una conexión guardada sin usar. Conéctate para abrirla de nuevo.",
-      profileHint:
-        "Tu nombre y correo vienen de la cuenta del servidor. El servidor aún no ofrece edición de perfil.",
       sessionDecisionsHint:
         "Las aprobaciones de sesión se recuerdan por proceso de CowBot, así que un espacio de servidor no las conserva. Cada decisión se aplica al turno en que se toma.",
       roleOwner: "Propietario",

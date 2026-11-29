@@ -30,9 +30,22 @@ interface AvatarProps {
   name: string;
   kind: "agent" | "channel" | "user";
   size?: "small" | "medium" | "large";
+  /** A `data:` URL. When set the picture replaces the initials. */
+  src?: string;
 }
 
-export default function Avatar({ name, kind, size = "medium" }: AvatarProps) {
+export default function Avatar({ name, kind, size = "medium", src }: AvatarProps) {
+  if (src) {
+    return (
+      <img
+        className={`avatar avatar-${kind} avatar-${size} avatar-image`}
+        src={src}
+        alt=""
+        aria-hidden="true"
+      />
+    );
+  }
+
   const color = palette[hashName(name) % palette.length];
   const label = kind === "channel" ? "#" : initials(name);
   const style = {

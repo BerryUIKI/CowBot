@@ -152,6 +152,20 @@ export interface ClientUser {
   id: string;
   name: string;
   email: string;
+  /** A `data:` URL, or empty. The backend normalises it before storing. */
+  avatar: string;
+}
+
+/** One workspace the sidebar switcher can open. */
+export interface WorkspaceChoice {
+  /** A local database name, or a server workspace id. */
+  id: string;
+  name: string;
+  /** The caller's role, on a server workspace only. */
+  role: Role | null;
+  active: boolean;
+  /** Which switch command to call. */
+  kind: "local" | "server";
 }
 
 export interface ClientSession {

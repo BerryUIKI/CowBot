@@ -27,6 +27,12 @@ export const ja: Catalog = {
     menuAria: "アカウントメニュー",
     openMenu: "アカウントメニューを開く",
     userAndWorkspace: "{name} · {workspace}",
+    profile: "プロフィール",
+    profileTitle: "あなたのプロフィール",
+    avatar: "写真",
+    avatarUpload: "写真を選択",
+    avatarRemove: "削除",
+    avatarError: "そのファイルは画像として読み取れませんでした。",
     settings: "設定",
     language: "言語",
     models: "モデル構成",
@@ -34,6 +40,16 @@ export const ja: Catalog = {
     changelog: "変更履歴を表示",
     learnMore: "詳細を見る",
     quit: "CowBot を終了",
+  },
+  switcher: {
+    label: "ワークスペース",
+    title: "ワークスペースを切り替え",
+    aria: "ワークスペースを切り替え",
+    current: "現在",
+    local: "このデバイス上",
+    server: "{server} 上",
+    restarting: "切り替え中…",
+    failed: "ワークスペースを切り替えられませんでした: {error}"
   },
   tray: {
     open: "CowBot を開く",
@@ -307,8 +323,6 @@ export const ja: Catalog = {
       sessionExpired: "保存されたセッションは無効になりました。再接続するには再度サインインしてください。",
       localOnlyHint: "サーバーモードではエージェントのターンはサーバーの設定で実行されます。ワークツリー、プロセス内のクルー実行、コンテキストの圧縮はローカルランタイムが必要なため、ここでは非表示です。",
       savedHint: "接続は保存されていますが使用されていません。接続して再度開いてください。",
-      profileHint:
-        "名前とメールアドレスはサーバーアカウントのものです。サーバーはまだプロフィール編集に対応していません。",
       sessionDecisionsHint:
         "セッション承認は CowBot のプロセスごとに記憶されるため、サーバーのワークスペースでは保持されません。各判断はそれが行われたターンにのみ適用されます。",
       roleOwner: "オーナー",
