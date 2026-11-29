@@ -93,15 +93,88 @@ pub async fn get_session(
         .map_err(|error| error.to_string())
 }
 
+/// Every workspace this device can switch to, whichever backend it is in.
+///
+/// One command rather than two, because the picker shows one list. A device is
+/// in exactly one mode (ADR-0053), so the list never mixes the two: local mode
+/// answers with the registered local databases, server mode with the account's
+/// workspaces. `kind` says which, so the caller knows how to switch.
+#[tauri::command]
+pub async fn list_workspace_choices(
+    state: State<'_, AppState>,
+) -> Result<Vec<WorkspaceChoiceView>, String> {
+    match state.backend {
+        config::BackendMode::Server => {
+            let Some(client) = state.server_client.clone() else {
+                return Err("This device is not connected to a server.".to_string());
+            };
+            let open = client.workspace_id();
+            let workspaces = client
+                .account_workspaces()
+                .await
+                .map_err(|error| error.to_string())?;
+            Ok(workspaces
+                .into_iter()
+                .map(|workspace| WorkspaceChoiceView {
+                    active: workspace.id == open,
+                    id: workspace.id,
+                    name: workspace.name,
+                    role: Some(workspace.role),
+                    kind: "server".to_string(),
+                })
+                .collect())
+        }
+        config::BackendMode::Local => {
+            let config = load_config(&state)?;
+            let active = config
+                .active_workspace_database
+                .clone()
+                .unwrap_or_else(|| config::DEFAULT_DATABASE.to_string());
+            Ok(config
+                .workspaces
+                .iter()
+                .filter(|entry| {
+                    config::resolve_database_path(&state.database_dir, &entry.database)
+                        .map(|path| path.exists())
+                        .unwrap_or(false)
+                })
+                .map(|entry| WorkspaceChoiceView {
+                    id: entry.database.clone(),
+                    name: entry.name.clone(),
+                    role: None,
+                    active: entry.database == active,
+                    kind: "local".to_string(),
+                })
+                .collect())
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct WorkspaceChoiceView {
+    /// The local database name, or the server workspace id.
+    pub id: String,
+    pub name: String,
+    /// The caller's role, on a server workspace only.
+    pub role: Option<Role>,
+    pub active: bool,
+    /// `local` or `server`, so the picker calls the matching switch command.
+    pub kind: String,
+}
+
+/// Change the account's own name, email, and avatar.
+///
+/// `avatar` is omitted to keep the current picture; an empty string removes it.
 #[tauri::command]
 pub async fn update_user_profile(
     state: State<'_, AppState>,
     name: String,
     email: String,
+    avatar: Option<String>,
 ) -> Result<cowbot_client::ClientSession, String> {
     state
         .client
-        .update_user_profile(&name, &email)
+        .update_user_profile(&name, &email, avatar.as_deref())
         .await
         .map_err(|error| error.to_string())
 }
@@ -543,6 +616,8 @@ pub async fn update_agent(
     name: String,
     role: String,
     tools: Vec<String>,
+    // Omitted keeps the agent's current picture; an empty string removes it.
+    avatar: Option<String>,
 ) -> Result<AgentProfile, String> {
     state
         .client
@@ -551,6 +626,7 @@ pub async fn update_agent(
             name,
             role,
             tools,
+            avatar,
         })
         .await
         .map_err(|error| error.to_string())

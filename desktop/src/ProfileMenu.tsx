@@ -4,6 +4,7 @@ import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useT } from "./i18n";
 
 type MenuIconName =
+  | "profile"
   | "settings"
   | "language"
   | "models"
@@ -16,6 +17,7 @@ interface ProfileMenuProps {
   userName: string;
   workspaceName: string;
   onClose: () => void;
+  onProfile: () => void;
   onSettings: () => void;
   onLanguage: () => void;
   onModels: () => void;
@@ -27,6 +29,13 @@ interface ProfileMenuProps {
 
 function MenuIcon({ name }: { name: MenuIconName }) {
   switch (name) {
+    case "profile":
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+          <circle cx="12" cy="8" r="4" />
+          <path d="M4 21a8 8 0 0 1 16 0" />
+        </svg>
+      );
     case "settings":
       return (
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
@@ -89,6 +98,7 @@ export default function ProfileMenu({
   userName,
   workspaceName,
   onClose,
+  onProfile,
   onSettings,
   onLanguage,
   onModels,
@@ -120,6 +130,7 @@ export default function ProfileMenu({
   }, []);
 
   const items: { icon: MenuIconName; label: string; onSelect: () => void }[] = [
+    { icon: "profile", label: t("profile.profile"), onSelect: onProfile },
     { icon: "settings", label: t("profile.settings"), onSelect: onSettings },
     { icon: "language", label: t("profile.language"), onSelect: onLanguage },
     { icon: "models", label: t("profile.models"), onSelect: onModels },
@@ -157,7 +168,7 @@ export default function ProfileMenu({
         <span className="profile-menu-workspace">{workspaceName}</span>
       </div>
       <div className="profile-menu-separator" role="separator" />
-      {items.slice(0, 4).map((item) => (
+      {items.slice(0, 5).map((item) => (
         <button
           key={item.label}
           type="button"
@@ -175,7 +186,7 @@ export default function ProfileMenu({
         </button>
       ))}
       <div className="profile-menu-separator" role="separator" />
-      {items.slice(4).map((item) => (
+      {items.slice(5).map((item) => (
         <button
           key={item.label}
           type="button"

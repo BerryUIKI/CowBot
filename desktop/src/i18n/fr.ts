@@ -26,6 +26,12 @@ export const fr: Catalog = {
     menuAria: "Menu du compte",
     openMenu: "Ouvrir le menu du compte",
     userAndWorkspace: "{name} · {workspace}",
+    profile: "Profil",
+    profileTitle: "Votre profil",
+    avatar: "Photo",
+    avatarUpload: "Choisir une photo",
+    avatarRemove: "Retirer",
+    avatarError: "Ce fichier n’a pas pu être lu comme une image.",
     settings: "Paramètres",
     language: "Langue",
     models: "Configuration des modèles",
@@ -33,6 +39,16 @@ export const fr: Catalog = {
     changelog: "Afficher le journal des modifications",
     learnMore: "En savoir plus",
     quit: "Quitter CowBot",
+  },
+  switcher: {
+    label: "Espace de travail",
+    title: "Changer d’espace de travail",
+    aria: "Changer d’espace de travail",
+    current: "Actuel",
+    local: "Sur cet appareil",
+    server: "Sur {server}",
+    restarting: "Changement…",
+    failed: "Impossible de changer d’espace de travail : {error}"
   },
   tray: {
     open: "Ouvrir CowBot",
@@ -308,8 +324,6 @@ export const fr: Catalog = {
       sessionExpired: "La session enregistrée n'est plus valide. Reconnectez-vous pour reprendre.",
       localOnlyHint: "En mode serveur, les tours d'agent utilisent la configuration du serveur ; les worktrees, l'exécution d'équipe en processus et la compaction du contexte nécessitent l'environnement local et sont masqués ici.",
       savedHint: "Une connexion est enregistrée mais inutilisée. Connectez-vous pour la rouvrir.",
-      profileHint:
-        "Votre nom et votre e-mail proviennent du compte serveur. Le serveur ne propose pas encore de modification du profil.",
       sessionDecisionsHint:
         "Les approbations de session sont mémorisées par processus CowBot ; un espace serveur ne les conserve donc pas. Chaque décision s'applique au tour où elle est prise.",
       roleOwner: "Propriétaire",

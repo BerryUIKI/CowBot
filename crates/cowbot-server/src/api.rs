@@ -57,6 +57,9 @@ pub struct UserBody {
     pub id: String,
     pub name: String,
     pub email: String,
+    /// A `data:` URL, or empty. Travels with every user the API returns, so a
+    /// member list carries the pictures without a second request.
+    pub avatar: String,
     pub created_at: DateTime<Utc>,
 }
 
@@ -66,6 +69,7 @@ impl From<&cowbot_core::identity::User> for UserBody {
             id: user.id.0.clone(),
             name: user.name.clone(),
             email: user.email.clone(),
+            avatar: user.avatar.clone(),
             created_at: user.created_at,
         }
     }
@@ -213,6 +217,59 @@ pub async fn sign_out(
 pub struct ChangePasswordRequest {
     pub current_password: String,
     pub new_password: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct UpdateProfileRequest {
+    pub name: String,
+    pub email: String,
+    /// `None` keeps the picture the account has; `Some("")` removes it.
+    ///
+    /// The same rule the agent route applies to every omitted field: a caller
+    /// that only renamed somebody must not clear their picture by accident.
+    #[serde(default)]
+    pub avatar: Option<String>,
+}
+
+/// Change the account's own name, email, and avatar.
+///
+/// The answer is the same shape `/api/v1/me` returns, because the name and
+/// picture are what every screen renders and the caller swaps them in without a
+/// second read. The session is not reissued: unlike a password change, nothing
+/// about the credential moved.
+pub async fn update_profile(
+    State(state): State<AppState>,
+    user: AuthenticatedUser,
+    Json(body): Json<UpdateProfileRequest>,
+) -> Result<Json<MeBody>, ApiError> {
+    let name = cowbot_core::avatar::normalize_display_name(&body.name)?;
+    let email = cowbot_core::avatar::normalize_email(&body.email)?;
+    let avatar = match &body.avatar {
+        Some(value) => cowbot_core::avatar::normalize_avatar(value)?,
+        None => user.user.avatar.clone(),
+    };
+    // An email another account already holds is the caller's to fix, and the
+    // invitation route reports the same case the same way.
+    if let Some(existing) = state.store.get_user_by_email(&email).await? {
+        if existing.id != user.user.id {
+            return Err(ApiError::conflict("that email already has an account"));
+        }
+    }
+    state
+        .store
+        .update_user(&user.user.id, &name, &email, &avatar)
+        .await?;
+    let updated = state
+        .store
+        .get_user(&user.user.id)
+        .await?
+        .ok_or_else(|| ApiError::not_found("the account was not found"))?;
+    let workspaces = workspaces_for(&state, &updated).await?;
+    Ok(Json(MeBody {
+        session_expires_at: user.expires_at,
+        user: UserBody::from(&updated),
+        workspaces,
+    }))
 }
 
 /// Change the password and re-issue this session.

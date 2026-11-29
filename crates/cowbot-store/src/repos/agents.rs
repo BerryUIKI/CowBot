@@ -19,6 +19,7 @@ struct AgentRow {
     allow_delegation: i64,
     max_iterations: i64,
     verbose: i64,
+    avatar: String,
 }
 
 impl AgentRow {
@@ -38,6 +39,7 @@ impl AgentRow {
             allow_delegation: self.allow_delegation != 0,
             max_iterations: self.max_iterations.max(0) as usize,
             verbose: self.verbose != 0,
+            avatar: self.avatar,
         })
     }
 }
@@ -100,8 +102,8 @@ impl Store {
         let result = sqlx::query(
             "INSERT INTO agent_profiles
                 (id, workspace_id, name, role, goal, backstory, model, tools,
-                 allow_delegation, max_iterations, verbose, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 allow_delegation, max_iterations, verbose, avatar, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT (id) DO UPDATE SET
                 name = excluded.name,
                 role = excluded.role,
@@ -111,7 +113,8 @@ impl Store {
                 tools = excluded.tools,
                 allow_delegation = excluded.allow_delegation,
                 max_iterations = excluded.max_iterations,
-                verbose = excluded.verbose
+                verbose = excluded.verbose,
+                avatar = excluded.avatar
              WHERE agent_profiles.workspace_id = excluded.workspace_id",
         )
         .bind(&profile.id.0)
@@ -125,6 +128,7 @@ impl Store {
         .bind(if profile.allow_delegation { 1i64 } else { 0i64 })
         .bind(profile.max_iterations as i64)
         .bind(if profile.verbose { 1i64 } else { 0i64 })
+        .bind(&profile.avatar)
         .bind(Utc::now().to_rfc3339())
         .execute(self.pool())
         .await
@@ -152,7 +156,7 @@ impl Store {
     pub async fn get_agent(&self, id: &AgentId) -> CowResult<Option<AgentProfile>> {
         let row = sqlx::query_as::<_, AgentRow>(
             "SELECT id, name, role, goal, backstory, model, tools,
-                    allow_delegation, max_iterations, verbose
+                    allow_delegation, max_iterations, verbose, avatar
              FROM agent_profiles WHERE id = ?",
         )
         .bind(&id.0)
@@ -165,7 +169,7 @@ impl Store {
     pub async fn list_agents(&self, workspace_id: &WorkspaceId) -> CowResult<Vec<AgentProfile>> {
         let rows = sqlx::query_as::<_, AgentRow>(
             "SELECT id, name, role, goal, backstory, model, tools,
-                    allow_delegation, max_iterations, verbose
+                    allow_delegation, max_iterations, verbose, avatar
              FROM agent_profiles WHERE workspace_id = ? ORDER BY name",
         )
         .bind(&workspace_id.0)

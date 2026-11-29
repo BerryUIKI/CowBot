@@ -25,6 +25,12 @@ export const zhCN: Catalog = {
     menuAria: "账户菜单",
     openMenu: "打开账户菜单",
     userAndWorkspace: "{name} · {workspace}",
+    profile: "个人资料",
+    profileTitle: "你的个人资料",
+    avatar: "头像",
+    avatarUpload: "选择图片",
+    avatarRemove: "移除",
+    avatarError: "这个文件无法作为图片读取。",
     settings: "设置",
     language: "语言",
     models: "模型配置",
@@ -32,6 +38,16 @@ export const zhCN: Catalog = {
     changelog: "查看更新记录",
     learnMore: "了解更多",
     quit: "退出 CowBot",
+  },
+  switcher: {
+    label: "工作区",
+    title: "切换工作区",
+    aria: "切换工作区",
+    current: "当前",
+    local: "在本机",
+    server: "在 {server}",
+    restarting: "正在切换…",
+    failed: "无法切换工作区:{error}"
   },
   tray: {
     open: "打开 CowBot",
@@ -295,8 +311,6 @@ export const zhCN: Catalog = {
       sessionExpired: "已保存的会话已失效。请重新登录以重新连接。",
       localOnlyHint: "服务器模式下，智能体回合使用服务器的配置运行；工作树、进程内团队执行和上下文压缩需要本地运行时，因此在此隐藏。",
       savedHint: "已保存连接但未在使用。连接后即可重新打开。",
-      profileHint:
-        "姓名和邮箱来自服务器账户。服务器暂不支持修改资料。",
       sessionDecisionsHint:
         "会话审批按 CowBot 进程记录，因此服务器工作区不会保留。每次决定只对当次回合生效。",
       roleOwner: "所有者",

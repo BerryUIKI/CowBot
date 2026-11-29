@@ -44,4 +44,12 @@ max_iterations: number,
 /**
  * Whether to emit verbose trace logs and intermediate thoughts
  */
-verbose: boolean, };
+verbose: boolean, 
+/**
+ * A `data:` URL, or empty for no avatar. `cowbot_core::avatar` decides
+ * what is acceptable.
+ *
+ * Workspace data, so it travels in a `.cowpkg` with the rest of the
+ * profile and reaches every member of a server workspace.
+ */
+avatar: string, };

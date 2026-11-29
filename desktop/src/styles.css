@@ -409,6 +409,92 @@ button {
   font-family: var(--serif);
 }
 
+/* A picture instead of initials: same circle, cropped by the element. */
+.avatar-image {
+  object-fit: cover;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+}
+
+.avatar-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.avatar-picker-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.avatar-picker-row .ghost-button {
+  cursor: pointer;
+}
+
+.avatar-picker-row .ghost-button.is-disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+/* The workspace name in the sidebar footer, when it can be switched. */
+.workspace-switcher {
+  position: relative;
+  margin-bottom: 4px;
+}
+
+.workspace-switcher-trigger {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--paper-dim);
+  font-family: inherit;
+  font-size: 11.5px;
+  text-align: left;
+}
+
+.workspace-switcher-trigger:hover:not(:disabled) {
+  background: var(--ink-hover);
+  border-color: var(--rule);
+}
+
+.workspace-switcher-trigger .profile-trigger-workspace {
+  flex: 1;
+  min-width: 0;
+}
+
+.workspace-switcher-menu {
+  bottom: calc(100% + 6px);
+  left: 0;
+  min-width: 220px;
+}
+
+.workspace-switcher-menu .profile-menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.workspace-switcher-menu .profile-menu-item.is-active {
+  opacity: 0.6;
+}
+
+.profile-trigger-workspace {
+  display: block;
+  overflow: hidden;
+  color: var(--paper-dim);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .nav-count-soft {
   color: var(--paper-faint);
   font-size: 11px;

@@ -47,6 +47,13 @@ pub struct AgentProfile {
     pub max_iterations: usize,
     /// Whether to emit verbose trace logs and intermediate thoughts
     pub verbose: bool,
+    /// A `data:` URL, or empty for no avatar. `cowbot_core::avatar` decides
+    /// what is acceptable.
+    ///
+    /// Workspace data, so it travels in a `.cowpkg` with the rest of the
+    /// profile and reaches every member of a server workspace.
+    #[serde(default)]
+    pub avatar: String,
 }
 
 impl AgentProfile {
@@ -67,6 +74,7 @@ impl AgentProfile {
             allow_delegation: false,
             max_iterations: 15,
             verbose: true,
+            avatar: String::new(),
         }
     }
 

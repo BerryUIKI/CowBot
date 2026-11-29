@@ -47,7 +47,10 @@ async fn seed(store: &Store) -> Workspace {
         .await
         .unwrap();
 
-    let agent = AgentProfile::new("Cow-Coder", "Engineer", "Ship code", "Terse.");
+    let mut agent = AgentProfile::new("Cow-Coder", "Engineer", "Ship code", "Terse.");
+    // A picture travels with the profile (ADR-0068): it is workspace data, so a
+    // package carries it to whichever machine imports it.
+    agent.avatar = "data:image/jpeg;base64,/9j/4AAQSkZJRg==".to_string();
     store.upsert_agent(&workspace.id, &agent).await.unwrap();
 
     let task = Task::new("Do the thing", "A working thing");
@@ -105,6 +108,10 @@ async fn export_then_import_round_trip() {
     let agents = target.list_agents(&summary.workspace_id).await.unwrap();
     assert_eq!(agents.len(), 1);
     assert_eq!(agents[0].name, "Cow-Coder");
+    assert_eq!(
+        agents[0].avatar, "data:image/jpeg;base64,/9j/4AAQSkZJRg==",
+        "an imported profile keeps its picture"
+    );
 
     let tasks = target.list_tasks(&summary.workspace_id).await.unwrap();
     assert_eq!(tasks.len(), 1);

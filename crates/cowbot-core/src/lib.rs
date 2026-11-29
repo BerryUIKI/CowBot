@@ -2,6 +2,7 @@ pub mod agent;
 pub mod approval;
 pub mod assignment;
 pub mod audit;
+pub mod avatar;
 pub mod cancel;
 pub mod channel;
 pub mod command;
@@ -34,6 +35,9 @@ pub use assignment::{
     AssignmentStatus, ReplyMode, MAX_ASSIGNMENT_DEPTH,
 };
 pub use audit::{AuditEvent, AuditSource};
+pub use avatar::{
+    normalize_avatar, normalize_display_name, normalize_email, MAX_AVATAR_BYTES, MAX_DISPLAY_NAME,
+};
 pub use cancel::{CancelSignal, CancelWait};
 pub use channel::{Channel, ChannelId, ChannelMessage, Sender};
 pub use command::{

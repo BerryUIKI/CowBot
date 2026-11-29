@@ -32,7 +32,7 @@ async fn local_client_updates_the_user_profile() {
     let client = LocalClient::open_in_memory().await.unwrap();
 
     let updated = client
-        .update_user_profile("  Alice  ", " ALICE@Example.com ")
+        .update_user_profile("  Alice  ", " ALICE@Example.com ", None)
         .await
         .unwrap();
     assert_eq!(updated.user.name, "Alice");
@@ -44,11 +44,11 @@ async fn local_client_updates_the_user_profile() {
     assert_eq!(session.workspace.name, "Default Workspace");
 
     assert!(client
-        .update_user_profile("", "alice@example.com")
+        .update_user_profile("", "alice@example.com", None)
         .await
         .is_err());
     assert!(client
-        .update_user_profile("Alice", "not-an-email")
+        .update_user_profile("Alice", "not-an-email", None)
         .await
         .is_err());
 }

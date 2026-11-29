@@ -179,6 +179,7 @@ impl LocalClient {
                 id: context.user.id,
                 name: context.user.name,
                 email: context.user.email,
+                avatar: context.user.avatar,
             },
             workspace: context.workspace,
             role,
@@ -559,6 +560,7 @@ impl Client for LocalClient {
                 id: user.id,
                 name: user.name,
                 email: user.email,
+                avatar: user.avatar,
             },
             workspace: self.session.workspace.clone(),
             role: self.session.role,
@@ -566,25 +568,14 @@ impl Client for LocalClient {
         })
     }
 
-    async fn update_user_profile(&self, name: &str, email: &str) -> CowResult<ClientSession> {
-        let name = name.trim();
-        if name.is_empty() {
-            return Err(CowError::Config("Display name is required.".to_string()));
-        }
-        if name.chars().count() > 80 {
-            return Err(CowError::Config(
-                "Display name is limited to 80 characters.".to_string(),
-            ));
-        }
-
-        let email = email.trim().to_lowercase();
-        let email_valid = email
-            .split_once('@')
-            .map(|(local, domain)| !local.is_empty() && !domain.is_empty())
-            .unwrap_or(false);
-        if !email_valid {
-            return Err(CowError::Config("Enter a valid email address.".to_string()));
-        }
+    async fn update_user_profile(
+        &self,
+        name: &str,
+        email: &str,
+        avatar: Option<&str>,
+    ) -> CowResult<ClientSession> {
+        let name = cowbot_core::avatar::normalize_display_name(name)?;
+        let email = cowbot_core::avatar::normalize_email(email)?;
         if let Some(existing) = self.store.get_user_by_email(&email).await? {
             if existing.id != self.session.user.id {
                 return Err(CowError::Config(
@@ -592,16 +583,23 @@ impl Client for LocalClient {
                 ));
             }
         }
+        // `None` keeps the picture the account already has, so a rename does
+        // not silently drop it.
+        let avatar = match avatar {
+            Some(value) => cowbot_core::avatar::normalize_avatar(value)?,
+            None => self.session.user.avatar.clone(),
+        };
 
         self.store
-            .update_user(&self.session.user.id, name, &email)
+            .update_user(&self.session.user.id, &name, &email, &avatar)
             .await?;
 
         Ok(ClientSession {
             user: ClientUser {
                 id: self.session.user.id.clone(),
-                name: name.to_string(),
+                name,
                 email,
+                avatar,
             },
             workspace: self.session.workspace.clone(),
             role: self.session.role,
@@ -1733,6 +1731,7 @@ mod tests {
                 name: "chief".to_string(),
                 role: "Chief of Staff".to_string(),
                 tools: vec!["read_file".to_string()],
+                avatar: None,
             })
             .await
             .unwrap();
@@ -1871,6 +1870,9 @@ mod tests {
         git(&["init", "-b", "main"]);
         git(&["config", "user.email", "test@example.com"]);
         git(&["config", "user.name", "Test"]);
+        // Never sign: this repository is a throwaway, and a hardware-backed
+        // signing key is another machine's business.
+        git(&["config", "commit.gpgsign", "false"]);
         std::fs::write(repo.join("README.md"), "initial\n").unwrap();
         git(&["add", "."]);
         git(&["commit", "-m", "initial"]);

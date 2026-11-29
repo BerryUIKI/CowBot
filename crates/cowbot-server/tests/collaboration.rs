@@ -570,3 +570,151 @@ async fn an_api_token_authenticates_a_request_as_its_owner() {
         "a token is bound to its workspace"
     );
 }
+
+/// A picture on an agent travels with the profile (ADR-0068).
+#[tokio::test]
+async fn an_agents_avatar_round_trips_and_survives_a_field_it_did_not_touch() {
+    let f = fixture().await;
+    let workspace = &f.workspace_id;
+    // The fixture seeds no agent, so this test makes its own.
+    let agent = AgentProfile::new("Coder", "Engineer", "Ship", "Careful");
+    f.store
+        .upsert_agent(&WorkspaceId::new(workspace.clone()), &agent)
+        .await
+        .unwrap();
+    let agent_id = agent.id.0.clone();
+    let avatar = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";
+
+    let updated = call(
+        f.router.clone(),
+        "PATCH",
+        &format!("/api/v1/workspaces/{workspace}/agents"),
+        Some(json!({ "id": agent_id, "name": "Renamed", "avatar": avatar })),
+        Some(&f.owner_token),
+    )
+    .await;
+    assert_eq!(updated.0, StatusCode::OK);
+    assert_eq!(updated.1["avatar"], avatar);
+    assert_eq!(updated.1["name"], "Renamed");
+
+    // Omitting `avatar` keeps it: a rename must not clear a picture.
+    let renamed = call(
+        f.router.clone(),
+        "PATCH",
+        &format!("/api/v1/workspaces/{workspace}/agents"),
+        Some(json!({ "id": agent_id, "name": "Renamed Twice" })),
+        Some(&f.owner_token),
+    )
+    .await;
+    assert_eq!(renamed.1["avatar"], avatar);
+
+    // An empty string clears it.
+    let cleared = call(
+        f.router.clone(),
+        "PATCH",
+        &format!("/api/v1/workspaces/{workspace}/agents"),
+        Some(json!({ "id": agent_id, "avatar": "" })),
+        Some(&f.owner_token),
+    )
+    .await;
+    assert_eq!(cleared.1["avatar"], "");
+}
+
+#[tokio::test]
+async fn an_avatar_that_is_not_an_image_is_refused() {
+    let f = fixture().await;
+    let agent = AgentProfile::new("Coder", "Engineer", "Ship", "Careful");
+    f.store
+        .upsert_agent(&WorkspaceId::new(f.workspace_id.clone()), &agent)
+        .await
+        .unwrap();
+    let error = call(
+        f.router.clone(),
+        "PATCH",
+        &format!("/api/v1/workspaces/{}/agents", f.workspace_id),
+        Some(json!({
+            "id": agent.id.0,
+            "avatar": "data:image/svg+xml;base64,PHN2Zz4=",
+        })),
+        Some(&f.owner_token),
+    )
+    .await;
+    assert_eq!(error.0, StatusCode::BAD_REQUEST);
+    assert!(
+        error.1["message"]
+            .as_str()
+            .unwrap()
+            .contains("must be one of"),
+        "got {}",
+        error.1
+    );
+}
+
+/// The account's own profile, including its picture.
+#[tokio::test]
+async fn the_account_profile_can_be_edited_with_or_without_a_picture() {
+    let f = fixture().await;
+    let avatar = "data:image/png;base64,iVBORw0KGgo=";
+
+    let updated = call(
+        f.router.clone(),
+        "PUT",
+        "/api/v1/me/profile",
+        Some(json!({
+            "name": "  Ada Lovelace  ",
+            "email": " Ada@Example.com ",
+            "avatar": avatar,
+        })),
+        Some(&f.owner_token),
+    )
+    .await;
+    assert_eq!(updated.0, StatusCode::OK);
+    assert_eq!(updated.1["user"]["name"], "Ada Lovelace");
+    assert_eq!(updated.1["user"]["email"], "ada@example.com");
+    assert_eq!(updated.1["user"]["avatar"], avatar);
+    assert_eq!(
+        updated.1["workspaces"].as_array().unwrap().len(),
+        1,
+        "the answer carries the workspaces a caller renders"
+    );
+
+    // Naming only the email keeps the picture.
+    let kept = call(
+        f.router.clone(),
+        "PUT",
+        "/api/v1/me/profile",
+        Some(json!({ "name": "Ada", "email": "ada@example.com" })),
+        Some(&f.owner_token),
+    )
+    .await;
+    assert_eq!(kept.1["user"]["avatar"], avatar);
+
+    // `me` agrees, so a reload after an edit shows the same thing.
+    let refreshed = call(
+        f.router.clone(),
+        "GET",
+        "/api/v1/me",
+        None,
+        Some(&f.owner_token),
+    )
+    .await;
+    assert_eq!(refreshed.1["user"]["avatar"], avatar);
+    assert_eq!(refreshed.1["user"]["name"], "Ada");
+}
+
+#[tokio::test]
+async fn a_profile_email_somebody_else_holds_is_a_conflict() {
+    let f = fixture().await;
+    let other = cowbot_core::identity::User::new("Other", "taken@example.com", "hash");
+    f.store.create_user(&other).await.unwrap();
+
+    let error = call(
+        f.router.clone(),
+        "PUT",
+        "/api/v1/me/profile",
+        Some(json!({ "name": "Ada", "email": "taken@example.com" })),
+        Some(&f.owner_token),
+    )
+    .await;
+    assert_eq!(error.0, StatusCode::CONFLICT);
+}

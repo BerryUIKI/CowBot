@@ -119,6 +119,9 @@ struct ServerUser {
     id: String,
     name: String,
     email: String,
+    /// Older servers do not return one, so an absent field reads as "none".
+    #[serde(default)]
+    avatar: String,
 }
 
 #[derive(Debug, serde::Deserialize)]
@@ -214,6 +217,7 @@ impl RemoteClient {
                 id: cowbot_core::identity::UserId(me.user.id),
                 name: me.user.name,
                 email: me.user.email,
+                avatar: me.user.avatar,
             },
         })
     }
@@ -364,6 +368,7 @@ impl RemoteClient {
                 id: cowbot_core::identity::UserId(sign_in.user.id),
                 name: sign_in.user.name,
                 email: sign_in.user.email,
+                avatar: sign_in.user.avatar,
             },
         })
     }
@@ -671,13 +676,41 @@ impl Client for RemoteClient {
         })
     }
 
-    async fn update_user_profile(&self, name: &str, email: &str) -> CowResult<ClientSession> {
-        // The server's account routes do not expose a profile edit yet; report
-        // it plainly rather than silently doing nothing.
-        let _ = (name, email);
-        Err(CowError::Config(
-            "profile editing is not available in server mode yet".into(),
-        ))
+    async fn update_user_profile(
+        &self,
+        name: &str,
+        email: &str,
+        avatar: Option<&str>,
+    ) -> CowResult<ClientSession> {
+        // The server validates the same three fields, so nothing is applied
+        // here that the route would refuse. The answer is a fresh session
+        // body, because the name and picture are what every screen renders.
+        let body: MeResponse = self
+            .request(
+                Method::PUT,
+                "/api/v1/me/profile".to_string(),
+                Some(json!({ "name": name, "email": email, "avatar": avatar })),
+            )
+            .await?;
+        let workspace = body
+            .workspaces
+            .into_iter()
+            .find(|candidate| candidate.id == self.workspace.id.0)
+            .ok_or_else(|| {
+                CowError::Storage("the server no longer lists this workspace".to_string())
+            })?;
+        let (_, role, grantable_roles) = workspace.into_workspace();
+        Ok(ClientSession {
+            user: ClientUser {
+                id: UserId(body.user.id),
+                name: body.user.name,
+                email: body.user.email,
+                avatar: body.user.avatar,
+            },
+            workspace: self.workspace.clone(),
+            role,
+            grantable_roles,
+        })
     }
 
     fn subscribe(&self) -> EventStream {
@@ -1487,17 +1520,18 @@ impl Client for RemoteClient {
 
     async fn update_agent(&self, update: &AgentUpdate) -> CowResult<AgentProfile> {
         let path = self.workspace_path("/agents");
-        self.request(
-            Method::PATCH,
-            path,
-            Some(json!({
-                "id": update.id.0,
-                "name": update.name,
-                "role": update.role,
-                "tools": update.tools,
-            })),
-        )
-        .await
+        // `avatar` is omitted rather than sent as null when the caller did not
+        // name one, because the route reads an absent field as "keep it".
+        let mut body = json!({
+            "id": update.id.0,
+            "name": update.name,
+            "role": update.role,
+            "tools": update.tools,
+        });
+        if let Some(avatar) = &update.avatar {
+            body["avatar"] = json!(avatar);
+        }
+        self.request(Method::PATCH, path, Some(body)).await
     }
 
     async fn list_members(&self) -> CowResult<Vec<MemberView>> {

@@ -43,7 +43,7 @@ serialize.
 ## Content documents
 
 - `workspace.json`: `id`, `name`, `created_at`.
-- `agents.json`: array of agent profiles.
+- `agents.json`: array of agent profiles. Since schema 22 each profile may carry an `avatar` (a `data:` URL, ADR-0068); a package written before that imports with none.
 - `templates.json`: array of template documents.
 - `channels.jsonl`: one channel per line; an optional `agent_id` marks the
   agent's direct conversation (ADR-0024), `pinned` records whether the user

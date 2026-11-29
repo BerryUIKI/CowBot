@@ -25,6 +25,12 @@ export const ko: Catalog = {
     menuAria: "계정 메뉴",
     openMenu: "계정 메뉴 열기",
     userAndWorkspace: "{name} · {workspace}",
+    profile: "프로필",
+    profileTitle: "내 프로필",
+    avatar: "사진",
+    avatarUpload: "사진 선택",
+    avatarRemove: "제거",
+    avatarError: "해당 파일을 이미지로 읽을 수 없습니다.",
     settings: "설정",
     language: "언어",
     models: "모델 구성",
@@ -32,6 +38,16 @@ export const ko: Catalog = {
     changelog: "변경 기록 보기",
     learnMore: "자세히 알아보기",
     quit: "CowBot 종료",
+  },
+  switcher: {
+    label: "워크스페이스",
+    title: "워크스페이스 전환",
+    aria: "워크스페이스 전환",
+    current: "현재",
+    local: "이 기기에서",
+    server: "{server}에서",
+    restarting: "전환 중…",
+    failed: "워크스페이스를 전환할 수 없습니다: {error}"
   },
   tray: {
     open: "CowBot 열기",
@@ -301,8 +317,6 @@ export const ko: Catalog = {
       sessionExpired: "저장된 세션이 더 이상 유효하지 않습니다. 다시 연결하려면 로그인하세요.",
       localOnlyHint: "서버 모드에서는 에이전트 턴이 서버 구성으로 실행됩니다. 워크트리, 프로세스 내 크루 실행, 컨텍스트 압축은 로컬 런타임이 필요하므로 여기서는 숨겨집니다.",
       savedHint: "저장된 연결이 있지만 사용 중이 아닙니다. 연결하여 다시 여세요.",
-      profileHint:
-        "이름과 이메일은 서버 계정에서 가져옵니다. 서버는 아직 프로필 편집을 제공하지 않습니다.",
       sessionDecisionsHint:
         "세션 승인은 CowBot 프로세스 단위로 기억되므로 서버 워크스페이스에는 유지되지 않습니다. 각 결정은 결정한 턴에만 적용됩니다.",
       roleOwner: "소유자",

@@ -25,6 +25,12 @@ export const zhTW: Catalog = {
     "menuAria": "帳戶選單",
     "openMenu": "開啟帳戶選單",
     "userAndWorkspace": "{name} · {workspace}",
+    "profile": "個人資料",
+    "profileTitle": "你的個人資料",
+    "avatar": "大頭貼",
+    "avatarUpload": "選擇圖片",
+    "avatarRemove": "移除",
+    "avatarError": "這個檔案無法作為圖片讀取。",
     "settings": "設定",
     "language": "語言",
     "models": "模型設定",
@@ -32,6 +38,16 @@ export const zhTW: Catalog = {
     "changelog": "查看版本更新記錄",
     "learnMore": "瞭解更多",
     "quit": "結束 CowBot"
+  },
+  "switcher": {
+    "label": "工作區",
+    "title": "切換工作區",
+    "aria": "切換工作區",
+    "current": "目前",
+    "local": "在本機",
+    "server": "在 {server}",
+    "restarting": "正在切換…",
+    "failed": "無法切換工作區：{error}"
   },
   "tray": {
     "open": "開啟 CowBot",
@@ -285,7 +301,6 @@ export const zhTW: Catalog = {
       "sessionExpired": "已儲存的工作階段已失效。請重新登入以重新連線。",
       "localOnlyHint": "伺服器模式下，代理回合使用伺服器的設定執行；工作樹、程序內團隊執行和內容壓縮需要本機執行環境，因此在此隱藏。",
       "savedHint": "已儲存連線但未在使用。連線後即可重新開啟。",
-      "profileHint": "姓名和電子郵件來自伺服器帳戶。伺服器暫不支援修改資料。",
       "sessionDecisionsHint": "工作階段核准依 CowBot 程序記錄，因此伺服器工作區不會保留。每次決定只對當次回合生效。",
       "roleOwner": "擁有者",
       "roleAdmin": "管理員",

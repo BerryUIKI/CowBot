@@ -1073,3 +1073,71 @@ async fn a_write_is_never_replayed() {
     let (_, writes) = stub.finish().await;
     assert_eq!(writes, 1, "a write must reach the server exactly once");
 }
+
+/// An avatar is workspace data: another device reads the same picture.
+#[tokio::test]
+async fn an_avatar_set_on_one_device_is_read_by_another() {
+    let server = start_server().await;
+    let owner = client(&server).await;
+    let avatar = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";
+
+    // The fixture already seeds one agent, so this test edits that one.
+    let agent = server
+        .store
+        .get_agent(&server.agent_id)
+        .await
+        .unwrap()
+        .expect("the fixture seeds an agent");
+    let updated = owner
+        .update_agent(&cowbot_client::AgentUpdate {
+            id: agent.id.clone(),
+            name: agent.name.clone(),
+            role: agent.role.clone(),
+            tools: agent.tools.clone(),
+            avatar: Some(avatar.to_string()),
+        })
+        .await
+        .unwrap();
+    assert_eq!(updated.avatar, avatar);
+
+    // The account itself.
+    let session = owner
+        .update_user_profile("Owner", "owner@example.com", Some(avatar))
+        .await
+        .unwrap();
+    assert_eq!(session.user.avatar, avatar);
+
+    // A second sign-in on a fresh client, which is what another device is.
+    let elsewhere = client(&server).await;
+    let seen = elsewhere.session().await.unwrap();
+    assert_eq!(
+        seen.user.avatar, avatar,
+        "the picture travels with the session"
+    );
+    let agents = elsewhere.list_agents().await.unwrap();
+    assert_eq!(
+        agents
+            .iter()
+            .find(|candidate| candidate.id == agent.id)
+            .unwrap()
+            .avatar,
+        avatar
+    );
+}
+
+/// A profile edit in server mode was refused before the route existed.
+#[tokio::test]
+async fn a_server_account_can_edit_its_profile() {
+    let server = start_server().await;
+    let client = client(&server).await;
+    let updated = client
+        .update_user_profile("Renamed", "renamed@example.com", None)
+        .await
+        .expect("the server has a profile route now");
+    assert_eq!(updated.user.name, "Renamed");
+    assert_eq!(updated.user.email, "renamed@example.com");
+    assert_eq!(
+        updated.workspace.id.0, server.workspace_id,
+        "the answer belongs to the workspace the client has open"
+    );
+}

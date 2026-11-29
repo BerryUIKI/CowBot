@@ -52,6 +52,9 @@ pub struct ClientUser {
     pub id: UserId,
     pub name: String,
     pub email: String,
+    /// A `data:` URL, or empty for no avatar. Normalised by `cowbot_core`.
+    #[serde(default)]
+    pub avatar: String,
 }
 
 /// The authenticated user and workspace a client operates in.
@@ -312,8 +315,17 @@ pub trait Client: Send + Sync {
     /// The local user and workspace this client is bound to.
     async fn session(&self) -> CowResult<ClientSession>;
 
-    /// Update the local user's display name and email.
-    async fn update_user_profile(&self, name: &str, email: &str) -> CowResult<ClientSession>;
+    /// Change the account's own name, email, and avatar.
+    ///
+    /// `avatar` is `None` to keep the picture the account has, or `Some("")` to
+    /// remove it. The same shape as an omitted field elsewhere: a caller that
+    /// only renamed somebody must not clear their picture by accident.
+    async fn update_user_profile(
+        &self,
+        name: &str,
+        email: &str,
+        avatar: Option<&str>,
+    ) -> CowResult<ClientSession>;
 
     /// Subscribe to live platform events.
     ///

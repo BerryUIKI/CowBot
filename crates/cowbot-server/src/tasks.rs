@@ -527,6 +527,8 @@ pub struct UpdateAgentRequest {
     pub name: Option<String>,
     pub role: Option<String>,
     pub tools: Option<Vec<String>>,
+    /// `None` keeps the picture the agent has; `Some("")` removes it.
+    pub avatar: Option<String>,
 }
 
 pub async fn update_agent(
@@ -568,6 +570,7 @@ pub async fn update_agent(
                 name: body.name.unwrap_or(existing.name),
                 role: body.role.unwrap_or(existing.role),
                 tools: body.tools.unwrap_or_else(|| existing.tools.clone()),
+                avatar: body.avatar,
             },
         )
         .await?;

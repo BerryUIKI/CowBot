@@ -40,6 +40,7 @@ async fn update_agent_renames_profile_and_conversation() {
                     "create_channel".to_string(),
                     "read_file".to_string(),
                 ],
+                avatar: None,
             },
         )
         .await
@@ -74,6 +75,7 @@ async fn duplicate_agent_names_are_rejected_case_insensitively() {
                 name: "MAIN".to_string(),
                 role: "Technical Writer".to_string(),
                 tools: vec![],
+                avatar: None,
             },
         )
         .await
@@ -88,6 +90,7 @@ async fn duplicate_agent_names_are_rejected_case_insensitively() {
                 name: "Writer".to_string(),
                 role: "Technical Writer".to_string(),
                 tools: vec![],
+                avatar: None,
             },
         )
         .await
@@ -109,6 +112,7 @@ async fn blank_agent_names_are_rejected() {
                 name: "   ".to_string(),
                 role: "Primary Assistant".to_string(),
                 tools: vec![],
+                avatar: None,
             },
         )
         .await
@@ -132,6 +136,7 @@ async fn an_agent_of_another_workspace_cannot_be_updated() {
                 name: "Captured".to_string(),
                 role: "Spy".to_string(),
                 tools: vec![],
+                avatar: None,
             },
         )
         .await

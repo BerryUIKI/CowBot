@@ -64,6 +64,7 @@ import type {
   ToolCallRecord,
   ToolDefinition,
   WorkspacePolicy,
+  WorkspaceChoice,
   WorkspaceSummary,
 } from "./types";
 
@@ -71,11 +72,17 @@ export function getSession(): Promise<ClientSession> {
   return invoke<ClientSession>("get_session");
 }
 
+/**
+ * Change the account's own name, email, and avatar.
+ *
+ * `avatar` is omitted to keep the current picture; an empty string removes it.
+ */
 export function updateUserProfile(
   name: string,
   email: string,
+  avatar?: string,
 ): Promise<ClientSession> {
-  return invoke<ClientSession>("update_user_profile", { name, email });
+  return invoke<ClientSession>("update_user_profile", { name, email, avatar });
 }
 
 export function listChannels(): Promise<Channel[]> {
@@ -397,8 +404,16 @@ export function updateAgent(
   name: string,
   role: string,
   tools: string[],
+  /** Omitted keeps the agent's picture; an empty string removes it. */
+  avatar?: string,
 ): Promise<AgentProfile> {
-  return invoke<AgentProfile>("update_agent", { agentId, name, role, tools });
+  return invoke<AgentProfile>("update_agent", {
+    agentId,
+    name,
+    role,
+    tools,
+    avatar,
+  });
 }
 
 export function listAvailableTools(): Promise<ToolDefinition[]> {
@@ -756,6 +771,17 @@ export function connectServer(
 
 export function listServerWorkspaces(): Promise<ServerWorkspace[]> {
   return invoke<ServerWorkspace[]>("list_server_workspaces");
+}
+
+/**
+ * Every workspace this device can open, whichever backend it is in.
+ *
+ * One list for the sidebar switcher: local mode answers with the registered
+ * databases, server mode with the account's workspaces. A device is in one mode
+ * at a time, so the two never mix.
+ */
+export function listWorkspaceChoices(): Promise<WorkspaceChoice[]> {
+  return invoke<WorkspaceChoice[]>("list_workspace_choices");
 }
 
 export function switchServerWorkspace(workspaceId: string): Promise<void> {

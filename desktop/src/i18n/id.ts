@@ -25,6 +25,12 @@ export const id: Catalog = {
     menuAria: "Menu akun",
     openMenu: "Buka menu akun",
     userAndWorkspace: "{name} · {workspace}",
+    profile: "Profil",
+    profileTitle: "Profil Anda",
+    avatar: "Foto",
+    avatarUpload: "Pilih foto",
+    avatarRemove: "Hapus",
+    avatarError: "Berkas itu tidak dapat dibaca sebagai gambar.",
     settings: "Pengaturan",
     language: "Bahasa",
     models: "Konfigurasi model",
@@ -32,6 +38,16 @@ export const id: Catalog = {
     changelog: "Lihat catatan perubahan",
     learnMore: "Pelajari lebih lanjut",
     quit: "Keluar dari CowBot",
+  },
+  switcher: {
+    label: "Ruang kerja",
+    title: "Ganti ruang kerja",
+    aria: "Ganti ruang kerja",
+    current: "Saat ini",
+    local: "Di perangkat ini",
+    server: "Di {server}",
+    restarting: "Mengganti…",
+    failed: "Tidak dapat mengganti ruang kerja: {error}"
   },
   tray: {
     open: "Buka CowBot",
@@ -303,8 +319,6 @@ export const id: Catalog = {
       sessionExpired: "Sesi tersimpan sudah tidak valid. Masuk lagi untuk menyambung ulang.",
       localOnlyHint: "Dalam mode server, giliran agen berjalan dengan konfigurasi server; worktree, eksekusi kru dalam proses, dan pemadatan konteks membutuhkan runtime lokal dan disembunyikan di sini.",
       savedHint: "Ada koneksi tersimpan yang tidak dipakai. Hubungkan untuk membukanya lagi.",
-      profileHint:
-        "Nama dan email Anda berasal dari akun server. Server belum menyediakan penyuntingan profil.",
       sessionDecisionsHint:
         "Persetujuan sesi diingat per proses CowBot, jadi ruang kerja server tidak menyimpannya. Setiap keputusan berlaku untuk giliran saat dibuat.",
       roleOwner: "Pemilik",
