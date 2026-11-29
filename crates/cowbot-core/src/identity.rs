@@ -162,6 +162,9 @@ pub struct User {
     pub name: String,
     pub email: String,
     pub password_hash: String,
+    /// A `data:` URL, or empty for no avatar. Policy lives in [`crate::avatar`].
+    #[serde(default)]
+    pub avatar: String,
     pub created_at: DateTime<Utc>,
 }
 
@@ -176,6 +179,7 @@ impl User {
             name: name.into(),
             email: email.into(),
             password_hash: password_hash.into(),
+            avatar: String::new(),
             created_at: Utc::now(),
         }
     }

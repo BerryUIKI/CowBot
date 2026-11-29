@@ -474,7 +474,7 @@ async fn update_user_changes_name_and_email() {
     let (user, _workspace) = seed_workspace(&store).await;
 
     store
-        .update_user(&user.id, "Alice Cooper", "alice.cooper@example.com")
+        .update_user(&user.id, "Alice Cooper", "alice.cooper@example.com", "")
         .await
         .unwrap();
 

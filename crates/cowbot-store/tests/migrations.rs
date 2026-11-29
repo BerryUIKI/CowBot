@@ -244,3 +244,39 @@ async fn reports_the_schema_version_without_migrating() {
         Some(MIGRATION_FILES.len() as i64)
     );
 }
+
+/// Avatars are an additive column on both tables (ADR-0068).
+///
+/// A row written before the column existed must read back as "no avatar", not
+/// as a missing column, because every query in the store selects it explicitly.
+#[tokio::test]
+async fn avatars_are_added_as_empty_columns() {
+    use cowbot_core::agent::AgentProfile;
+    use cowbot_core::identity::Workspace;
+
+    let store = Store::connect_in_memory().await.unwrap();
+    store.migrate().await.unwrap();
+
+    let workspace = Workspace::new("Avatars");
+    store.create_workspace(&workspace).await.unwrap();
+    let agent = AgentProfile::new("Coder", "Engineer", "Ship", "Careful");
+    store.upsert_agent(&workspace.id, &agent).await.unwrap();
+
+    let read_back = store.get_agent(&agent.id).await.unwrap().unwrap();
+    assert_eq!(read_back.avatar, "");
+
+    // A user starts blank too, and the column survives a profile write.
+    let user = cowbot_core::identity::User::new("Ada", "ada@example.com", "hash");
+    store.create_user(&user).await.unwrap();
+    assert_eq!(store.get_user(&user.id).await.unwrap().unwrap().avatar, "");
+
+    let avatar = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";
+    store
+        .update_user(&user.id, "Ada", "ada@example.com", avatar)
+        .await
+        .unwrap();
+    assert_eq!(
+        store.get_user(&user.id).await.unwrap().unwrap().avatar,
+        avatar
+    );
+}

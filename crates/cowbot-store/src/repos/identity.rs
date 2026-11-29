@@ -13,6 +13,10 @@ struct UserRow {
     name: String,
     email: String,
     password_hash: String,
+    /// Absent from rows read by a query that predates the column, so a
+    /// select written before the migration still maps.
+    #[sqlx(default)]
+    avatar: String,
     created_at: String,
 }
 
@@ -23,6 +27,7 @@ impl UserRow {
             name: self.name,
             email: self.email,
             password_hash: self.password_hash,
+            avatar: self.avatar,
             created_at: parse_datetime(&self.created_at)?,
         })
     }
@@ -159,7 +164,7 @@ impl Store {
 
     pub async fn get_user(&self, id: &UserId) -> CowResult<Option<User>> {
         let row = sqlx::query_as::<_, UserRow>(
-            "SELECT id, name, email, password_hash, created_at FROM users WHERE id = ?",
+            "SELECT id, name, email, password_hash, avatar, created_at FROM users WHERE id = ?",
         )
         .bind(&id.0)
         .fetch_optional(self.pool())
@@ -170,7 +175,7 @@ impl Store {
 
     pub async fn get_user_by_email(&self, email: &str) -> CowResult<Option<User>> {
         let row = sqlx::query_as::<_, UserRow>(
-            "SELECT id, name, email, password_hash, created_at FROM users WHERE email = ?",
+            "SELECT id, name, email, password_hash, avatar, created_at FROM users WHERE email = ?",
         )
         .bind(email)
         .fetch_optional(self.pool())
@@ -179,10 +184,22 @@ impl Store {
         row.map(UserRow::into_domain).transpose()
     }
 
-    pub async fn update_user(&self, id: &UserId, name: &str, email: &str) -> CowResult<()> {
-        sqlx::query("UPDATE users SET name = ?, email = ? WHERE id = ?")
+    /// Update the profile fields a person edits about themselves.
+    ///
+    /// `avatar` is the already-normalised column value: an empty string clears
+    /// it. Callers run it through [`cowbot_core::avatar::normalize_avatar`]
+    /// first, because this layer stores what it is handed.
+    pub async fn update_user(
+        &self,
+        id: &UserId,
+        name: &str,
+        email: &str,
+        avatar: &str,
+    ) -> CowResult<()> {
+        sqlx::query("UPDATE users SET name = ?, email = ?, avatar = ? WHERE id = ?")
             .bind(name)
             .bind(email)
+            .bind(avatar)
             .bind(&id.0)
             .execute(self.pool())
             .await
@@ -192,7 +209,7 @@ impl Store {
 
     pub async fn list_users(&self) -> CowResult<Vec<User>> {
         let rows = sqlx::query_as::<_, UserRow>(
-            "SELECT id, name, email, password_hash, created_at
+            "SELECT id, name, email, password_hash, avatar, created_at
              FROM users ORDER BY created_at",
         )
         .fetch_all(self.pool())
