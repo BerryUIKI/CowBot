@@ -188,6 +188,7 @@ pub fn run() {
             commands::set_database_directory,
             commands::get_session,
             commands::update_user_profile,
+            commands::list_workspace_choices,
             commands::list_channels,
             commands::ensure_agent_channels,
             commands::create_channel,
