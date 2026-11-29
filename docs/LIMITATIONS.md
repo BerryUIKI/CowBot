@@ -55,8 +55,13 @@ tracked.
   Server switches between the local workspace and a server, and the controls
   that need this machine disappear rather than failing: running a task, project
   worktrees and repositories, local workspace management, package export and
-  import, compaction, and profile editing. See
+  import, and compaction. See
   [ADR-0053](ADR/0053-desktop-server-mode.md).
+- **An avatar is stored inside the row.** It is a `data:` URL capped at 64 KB,
+  so a member list carries every picture rather than a link to one, and a server
+  turn that reads thirty members reads their pictures too. A picture is scaled
+  to 128×128 in the app before it is sent, which keeps a real one around 10 KB.
+  There is no crop control: the middle of the chosen image is used.
 - **Switching backends restarts CowBot.** The transport is chosen at startup, so
   connecting, switching a server workspace, or returning to local mode reloads
   the window. The saved session survives the restart; only Disconnect forgets it.

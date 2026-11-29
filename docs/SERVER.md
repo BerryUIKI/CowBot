@@ -346,6 +346,19 @@ already finished, which is not an error. Any role that can write may stop a turn
 in its own workspace, and a deployment with no model provider answers `400`
 rather than a bare `false`, because it runs no turns to stop.
 
+## Editing an account
+
+`PUT /api/v1/me/profile` changes the caller's own name, email, and avatar, and
+answers with the same body `/api/v1/me` returns. `avatar` is omitted to keep the
+current picture and `""` to remove it; an avatar is a `data:` URL of a JPEG, PNG,
+or WebP under 64 KB, which the desktop produces by scaling a chosen photo to
+128×128 before sending (ADR-0068). The route does not reissue the session — only
+a password change does that.
+
+Agent pictures travel the same way, through the existing
+`PATCH /api/v1/workspaces/{ws}/agents` route: pass `avatar`, omit it to keep the
+current picture, or pass `""` to clear it.
+
 ## Connecting the desktop
 
 Enter the server's HTTPS origin in **Settings → Server** in the desktop app,

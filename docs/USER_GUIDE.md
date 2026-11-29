@@ -115,15 +115,34 @@ file as sensitive data.
   it returned an unexpected shape. Type the model name with **Manage models**
   and continue.
 
+## Your profile and avatars
+
+Click your name at the bottom of the sidebar and choose **Profile** to change
+your display name, your email, and your picture. The picture is read in the app,
+cropped to a square and shrunk before it is stored, so choosing a large photo is
+fine.
+
+- **Your picture** appears wherever your name does, and travels with your account
+  on a server, so a teammate sees it on their own device.
+- **An agent's picture** is set from **Settings → Team** → **Edit**, or from the
+  agent's own conversation menu. It is workspace data: it travels in a `.cowpkg`
+  export and reaches every member of a server workspace.
+- **Remove** clears the picture and goes back to the coloured initials every
+  account and agent had before.
+
 ## Workspaces
 
 A workspace contains its channels, agents, tasks, and history. CowBot keeps
 **one local database per workspace**. The first workspace is created
 automatically; **Settings → Workspace** manages the rest.
 
+- **Switch** — the workspace name above the account row in the sidebar is a
+  menu once there is more than one. It lists every workspace this device can
+  open (local databases in local mode, the account's workspaces in server mode)
+  and restarts CowBot into the one you pick. Switching is refused while a run or
+  a reply is in flight.
 - **Create workspace** — enter a name and choose **Create workspace**. CowBot
   restarts into the new, empty workspace.
-- **Switch** — selects another registered workspace and restarts CowBot.
 - **Export workspace** — writes the active workspace to a `.cowpkg` package.
   Exported packages contain channels, messages, agents, templates, tasks, runs,
   audit events, and conversation participants, settings, and context branches
