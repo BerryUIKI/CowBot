@@ -197,6 +197,15 @@ tracked.
   [SECURITY.md](../SECURITY.md).
 - **File tools are unrestricted.** They join paths against a base directory but
   do not enforce traversal or symlink containment.
+- **Risk classification is a conservative approximation, not a shell parser.**
+  A command is split on `&&`, `||`, `;`, `|`, `&`, and newlines, and each part is
+  graded on its own. The split does not track quoting, so an operator that only
+  appears inside a quoted argument also splits the command; the pieces then
+  grade as unrecognised, which makes the call riskier than it is rather than
+  safer. The same caution applies the other way for calls whose contents the
+  rules cannot read at all — an inline interpreter program (`bash -c`,
+  `python -c`), a command substitution, or an unknown tool — which always wait
+  for a person instead of a model decision (ADR-0069).
 - **No secrets management.** Provider API keys live in environment variables and
   the desktop's local `config.json`; they are never returned to the frontend.
   There is no vault, rotation, or per-agent scoping.
