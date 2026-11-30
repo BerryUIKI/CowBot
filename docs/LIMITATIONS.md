@@ -301,6 +301,11 @@ expect.
 - **Context commands require a user-created conversation.** In a channel or an
   agent's direct chat there is no independent branch to compact or clear, so
   those commands decline instead of guessing.
+- **A summary compacted before 0.1.20 keeps its old role.** Summaries used to be
+  stored as system entries; they are now stored as user-side history so a
+  provider cannot lift them into the agent's system prompt. Existing rows are
+  not rewritten — they send as system messages until that branch is compacted
+  again.
 - **A stopped turn is kept, not discarded.** Stopping mid-reply stores what the
   model produced with a `_[Stopped]_` marker, so a reload shows what you saw.
   The alternative — silently discarding it — loses work you may want.

@@ -2467,7 +2467,13 @@ fn instruction_context(request: &ChatCompletionRequest) -> SnapshotContext {
 
 fn entry_to_message(entry: &ContextEntry) -> ChatMessage {
     let mut message = match entry.role {
+        // A summary is history even though it is stored on the user side, so
+        // it is framed as a compressed transcript rather than as a fresh
+        // request from the user (ADR-0071).
         ContextRole::System => ChatMessage::system(entry.content.clone()),
+        ContextRole::User if entry.kind == ContextEntryKind::Summary => {
+            ChatMessage::context(entry.content.clone())
+        }
         ContextRole::User => ChatMessage::user(entry.content.clone()),
         ContextRole::Assistant => ChatMessage::assistant(entry.content.clone()),
         ContextRole::Tool => ChatMessage::tool(

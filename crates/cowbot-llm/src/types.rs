@@ -46,6 +46,22 @@ impl ChatMessage {
         }
     }
 
+    /// A compressed history note, carried as a user turn.
+    ///
+    /// It is not the user's words and it is not an instruction: it is a
+    /// summary of what both sides already said. The user role keeps it out of a
+    /// provider's top-level `system` field, and the framing says plainly what
+    /// it is so the model does not read it as a fresh request or as a prompt
+    /// (ADR-0071).
+    pub fn context(content: impl Into<String>) -> Self {
+        let mut message = Self::user(format!(
+            "[Earlier conversation, summarized]\n{}",
+            content.into()
+        ));
+        message.name = Some("context".to_string());
+        message
+    }
+
     pub fn assistant(content: impl Into<String>) -> Self {
         Self {
             role: ChatRole::Assistant,

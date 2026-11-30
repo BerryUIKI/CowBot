@@ -11,7 +11,8 @@ use cowbot_core::assignment::{Assignment, AssignmentOutcome, AssignmentStatus};
 use cowbot_core::channel::ChannelId;
 use cowbot_core::conversation::{
     context_entry_tokens, project_context, ChannelKind, ChannelParticipant, ContextEntry,
-    ContextProjection, ContextRole, DEFAULT_COMPACT_THRESHOLD, MIN_GROUP_PARTICIPANTS,
+    ContextEntryKind, ContextProjection, ContextRole, DEFAULT_COMPACT_THRESHOLD,
+    MIN_GROUP_PARTICIPANTS,
 };
 use cowbot_core::error::{CowError, CowResult};
 use cowbot_core::identity::WorkspaceId;
@@ -466,9 +467,16 @@ impl PreviewService {
 }
 
 /// The latest user turn a reply answers, matching the projection's rule.
+///
+/// A summary is excluded for the same reason `project_context` excludes it: it
+/// is stored on the user side so a provider keeps it out of the system prompt,
+/// but it is history, not the newest request (ADR-0071).
 fn latest_user_entry(entries: &[ContextEntry]) -> Option<&ContextEntry> {
     entries.iter().rev().find(|entry| {
-        !entry.excluded && entry.role == ContextRole::User && entry.author_agent_id.is_none()
+        !entry.excluded
+            && entry.role == ContextRole::User
+            && entry.author_agent_id.is_none()
+            && entry.kind != ContextEntryKind::Summary
     })
 }
 

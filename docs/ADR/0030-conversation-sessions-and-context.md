@@ -132,7 +132,7 @@ the last two), moving the split back so a tool result is never separated from
 the assistant message that requested it. Older entries are summarized by one
 model call with `call_kind = compact`:
 
-- the summary is appended as a `summary` system entry;
+- the summary is appended as a `summary` user-side entry (amended by [ADR-0071](0071-compaction-summary-is-history.md): it is history, so a provider that lifts system messages into its top-level prompt cannot give summarized user text the weight of the agent's instructions);
 - summarized entries are marked `excluded`, never deleted;
 - a `context_events` row records kind, token counts before and after, and how
   many entries were summarized;
