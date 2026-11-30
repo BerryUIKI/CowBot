@@ -371,8 +371,18 @@ impl ContextEntry {
         }
     }
 
+    /// The compaction summary entry for a branch.
+    ///
+    /// It is a user-role entry, not a system one. A summary is a compressed
+    /// transcript of what both sides already said, so it belongs in the
+    /// conversation; storing it as `system` let a provider that lifts every
+    /// system message into its top-level instructions (Anthropic) give
+    /// summarized user and assistant text the weight of the prompts that
+    /// define the agent (ADR-0071). The `kind` still marks it as a summary, so
+    /// compaction and rendering treat it as history rather than as the latest
+    /// user message.
     pub fn summary(channel_id: ChannelId, agent_id: AgentId, content: impl Into<String>) -> Self {
-        let mut entry = Self::new(channel_id, agent_id, ContextRole::System, content);
+        let mut entry = Self::new(channel_id, agent_id, ContextRole::User, content);
         entry.kind = ContextEntryKind::Summary;
         entry
     }
@@ -549,9 +559,16 @@ pub fn project_context(
         .iter()
         .filter(|entry| !entry.excluded)
         .collect::<Vec<_>>();
-    let latest_index = active
-        .iter()
-        .rposition(|entry| entry.role == ContextRole::User && entry.author_agent_id.is_none());
+    // The latest turn is a fresh user message, never a summary: a summary is
+    // stored on the user side only so a provider does not lift it into the
+    // system prompt, and calling it "the latest user message" would put a
+    // compressed transcript where the meter reports the newest request
+    // (ADR-0071).
+    let latest_index = active.iter().rposition(|entry| {
+        entry.role == ContextRole::User
+            && entry.author_agent_id.is_none()
+            && entry.kind != ContextEntryKind::Summary
+    });
     let latest_tokens = latest_index
         .map(|index| context_entry_tokens(counter, active[index]))
         .unwrap_or(0);
@@ -1413,6 +1430,34 @@ mod tests {
         let projection = project_context(&ESTIMATE_COUNTER, 0, 0, &[user, peer]);
         assert_eq!(projection.latest_tokens, 14);
         assert_eq!(projection.history_tokens, 34);
+    }
+
+    #[test]
+    fn a_summary_is_history_not_the_latest_user_message() {
+        let user = sized_entry(ContextRole::User, 10);
+        // A summary sits on the user side so a provider keeps it out of the
+        // system prompt, but it is not the newest request (ADR-0071).
+        let mut summary = sized_entry(ContextRole::User, 30);
+        summary.kind = ContextEntryKind::Summary;
+
+        let projection = project_context(&ESTIMATE_COUNTER, 0, 0, &[user, summary]);
+        assert_eq!(projection.latest_tokens, 14, "the real user turn is latest");
+        assert_eq!(
+            projection.history_tokens, 34,
+            "the summary counts as history"
+        );
+    }
+
+    #[test]
+    fn a_summary_is_stored_on_the_user_side() {
+        let summary = ContextEntry::summary(
+            ChannelId::new("c"),
+            AgentId::new("a"),
+            "Summary of the earlier conversation:\n\nWe chose Rust.",
+        );
+        assert_eq!(summary.role, ContextRole::User);
+        assert_eq!(summary.kind, ContextEntryKind::Summary);
+        assert_eq!(summary.author_agent_id, None);
     }
 
     #[test]

@@ -612,6 +612,32 @@ mod tests {
     }
 
     #[test]
+    fn a_compact_summary_never_reaches_the_system_prompt() {
+        // The regression this guards: a compaction summary used to be stored on
+        // the system side, and this adapter lifts every system message into the
+        // top-level `system` field — so summarized user text would have carried
+        // the weight of the agent's own instructions (ADR-0071).
+        let messages = vec![
+            ChatMessage::system("You are CowBot."),
+            ChatMessage::context("The user asked about parsing and chose Rust."),
+            ChatMessage::user("And then?"),
+        ];
+
+        let (system, converted) = convert_messages(&messages);
+
+        assert_eq!(system.as_deref(), Some("You are CowBot."));
+        assert_eq!(converted.len(), 2);
+        assert_eq!(converted[0]["role"], "user");
+        assert!(converted[0]["content"]
+            .as_str()
+            .is_some_and(|content| content.contains("[Earlier conversation, summarized]")));
+        assert_eq!(
+            converted[1],
+            json!({"role": "user", "content": "And then?"})
+        );
+    }
+
+    #[test]
     fn assistant_tool_calls_become_tool_use_blocks() {
         let mut assistant = ChatMessage::assistant("Let me look.");
         assistant.tool_calls = Some(vec![tool_call(
