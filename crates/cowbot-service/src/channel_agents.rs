@@ -359,8 +359,12 @@ impl ChannelAgentService {
         let history = self.render_history(&channel, message, &agents).await?;
 
         let mut tasks = Vec::new();
-        let platform = Self::platform_context(&agents, options.platform_context.as_deref());
         for agent in &addressees {
+            // Per addressee: the capability paragraph names the tools this
+            // agent was granted, so one turn can describe different abilities
+            // to different recipients.
+            let platform =
+                Self::platform_context(&agents, agent, options.platform_context.as_deref());
             scheduler.register_agent(agent.clone(), llm.clone(), tools.clone(), model);
             let memory = if direct {
                 self.memory
@@ -493,7 +497,7 @@ impl ChannelAgentService {
         // Strip the addressing mention so the model sees the question itself.
         let content = strip_addressing_mention(question, &agent.name);
 
-        let platform = Self::platform_context(&agents, options.platform_context.as_deref());
+        let platform = Self::platform_context(&agents, &agent, options.platform_context.as_deref());
         let draft = format!(
             "{platform}\n\n\
              You are answering a side question in a private, continuous \
@@ -640,7 +644,17 @@ impl ChannelAgentService {
     }
 
     /// Environment shared by every channel turn.
-    pub(crate) fn platform_context(agents: &[AgentProfile], extra: Option<&str>) -> String {
+    ///
+    /// The capability paragraph names only the workspace tools `agent` may
+    /// actually call. Listing every tool the build supports made a model try
+    /// actions it had not been granted and then explain the failure to the
+    /// user (ADR-0072). A profile with no workspace tools gets a line saying so
+    /// instead of a list of actions it cannot take.
+    pub(crate) fn platform_context(
+        agents: &[AgentProfile],
+        agent: &AgentProfile,
+        extra: Option<&str>,
+    ) -> String {
         let mut roster = agents
             .iter()
             .take(20)
@@ -660,12 +674,7 @@ impl ChannelAgentService {
             "Environment: you are running inside CowBot, a local desktop workspace for a \
              one-person company. The user is the operator and sees your reply in the CowBot app.\n\n\
              Workspace agents:\n{roster}\n\n\
-             Workspace actions (only when enabled for you): create_channel creates a group \
-             channel; create_task queues work for another agent but does not run it; \
-             instantiate_team adds agents from a template; list_agents, list_channels, and \
-             list_templates inspect the workspace. delete_channel deletes a group channel \
-             and always requires human approval; agent direct conversations cannot be \
-             deleted. Deleting agents is a UI action you cannot perform.\n\n\
+             {capabilities}\n\n\
              Rendering: normal answers use Markdown. For an interactive interface, put a \
              complete HTML document in a ```html code block; it runs in a sandbox with inline \
              CSS and JavaScript but no network access, and it cannot send messages back.\n\n\
@@ -673,6 +682,7 @@ impl ChannelAgentService {
              external products such as Slack, Discord, Teams, or Feishu. If a request needs an \
              action you cannot perform, explain the matching CowBot UI action plainly.{extra}",
             roster = roster.join("\n"),
+            capabilities = capability_paragraph(agent),
             extra = extra,
         )
     }
@@ -928,5 +938,113 @@ fn strip_addressing_mention(question: &str, agent_name: &str) -> String {
         trimmed.to_string()
     } else {
         remainder.to_string()
+    }
+}
+
+/// The capability paragraph for one agent, naming only the workspace tools it
+/// was granted.
+///
+/// A tool this build supports but the profile does not list is not mentioned:
+/// the model cannot call it, and telling the model otherwise produces attempts
+/// that fail with `ToolNotFound` and then a conversation with the user about
+/// the failure (ADR-0072). Tools with no workspace meaning — `read_file`,
+/// `write_file`, `execute_code`, `remember` — are described by their schemas,
+/// so they are not repeated here.
+fn capability_paragraph(agent: &AgentProfile) -> String {
+    let granted = agent
+        .tools
+        .iter()
+        .filter_map(|name| workspace_capability(name))
+        .collect::<Vec<_>>();
+
+    if granted.is_empty() {
+        return "Workspace actions: you have no workspace action tools. Adding agents, \
+                channels, and tasks is a UI action the user takes; explain it plainly when \
+                asked."
+            .to_string();
+    }
+
+    format!(
+        "Workspace actions you can perform: {}. Deleting agents is a UI action you cannot \
+         perform.",
+        granted.join("; ")
+    )
+}
+
+/// How one workspace tool is described to the model, or `None` for a tool that
+/// is not a workspace action.
+fn workspace_capability(tool: &str) -> Option<&'static str> {
+    match tool {
+        "create_channel" => Some("create_channel creates a group channel"),
+        "create_task" => Some("create_task queues work for another agent but does not run it"),
+        "instantiate_team" => Some("instantiate_team adds agents from a template"),
+        "list_agents" => Some("list_agents lists the workspace agents"),
+        "list_channels" => Some("list_channels lists the channels"),
+        "list_templates" => Some("list_templates lists the available templates"),
+        "delete_channel" => Some(
+            "delete_channel deletes a group channel and always requires human approval; agent \
+             direct conversations cannot be deleted",
+        ),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn agent_with_tools(tools: &[&str]) -> AgentProfile {
+        let mut agent = AgentProfile::new("CowBot", "Assistant", "Help", "Calm");
+        agent.tools = tools.iter().map(|tool| (*tool).to_string()).collect();
+        agent
+    }
+
+    #[test]
+    fn capabilities_name_only_the_granted_tools() {
+        // The regression: every workspace action used to be described to every
+        // agent, including ones it had not been granted, so a model tried calls
+        // that failed with `ToolNotFound` (ADR-0072).
+        let agent = agent_with_tools(&["read_file", "create_task", "list_agents"]);
+        let paragraph = capability_paragraph(&agent);
+
+        assert!(paragraph.contains("create_task queues work"));
+        assert!(paragraph.contains("list_agents lists"));
+        // Granted tools with no workspace meaning are described by their
+        // schema, not repeated here.
+        assert!(!paragraph.contains("read_file"));
+        // Everything it cannot call is absent.
+        assert!(!paragraph.contains("create_channel"));
+        assert!(!paragraph.contains("instantiate_team"));
+        assert!(!paragraph.contains("delete_channel"));
+    }
+
+    #[test]
+    fn an_agent_with_no_workspace_tools_is_told_so() {
+        let agent = agent_with_tools(&["read_file", "write_file", "execute_code"]);
+        let paragraph = capability_paragraph(&agent);
+
+        assert!(paragraph.contains("no workspace action tools"));
+        assert!(!paragraph.contains("create_channel"));
+        assert!(!paragraph.contains("create_task"));
+    }
+
+    #[test]
+    fn the_platform_context_varies_by_agent() {
+        let quiet = agent_with_tools(&["read_file"]);
+        let loud = agent_with_tools(&["create_channel", "instantiate_team"]);
+        let agents = vec![quiet.clone(), loud.clone()];
+
+        let quiet_context = ChannelAgentService::platform_context(&agents, &quiet, None);
+        let loud_context = ChannelAgentService::platform_context(&agents, &loud, None);
+
+        assert!(quiet_context.contains("no workspace action tools"));
+        assert!(loud_context.contains("create_channel creates a group channel"));
+        assert!(loud_context.contains("instantiate_team adds agents"));
+        assert!(!quiet_context.contains("create_channel"));
+        // The roster and rendering rules are the same for both.
+        for context in [&quiet_context, &loud_context] {
+            assert!(context.contains("Workspace agents:"));
+            assert!(context.contains("Rendering:"));
+        }
     }
 }

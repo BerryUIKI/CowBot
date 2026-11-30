@@ -2297,7 +2297,7 @@ pub(crate) fn group_system_prompt(
     writer.push(
         PromptSlotName::Platform,
         "\n\n",
-        ChannelAgentService::platform_context(agents, platform_context),
+        ChannelAgentService::platform_context(agents, agent, platform_context),
     );
     writer.push(
         PromptSlotName::Roster,
@@ -2378,7 +2378,7 @@ pub(crate) fn conversation_system_prompt(
     writer.push(
         PromptSlotName::Platform,
         "\n\n",
-        ChannelAgentService::platform_context(agents, None),
+        ChannelAgentService::platform_context(agents, agent, None),
     );
     writer.push(
         PromptSlotName::ConversationConvention,
@@ -2585,7 +2585,7 @@ mod tests {
                  history: not the user's words and not your own reply. Answer the latest user \
                  message as yourself and do not speak for other participants.",
                 planner.build_system_prompt(),
-                ChannelAgentService::platform_context(&participants, None),
+                ChannelAgentService::platform_context(&participants, &planner, None),
             )
         );
         assert_eq!(
@@ -2601,7 +2601,7 @@ mod tests {
                  messages that follow are the retained conversation context. Reply to the latest \
                  user message, use tools when they help, and do not restate the context.",
                 planner.build_system_prompt(),
-                ChannelAgentService::platform_context(&participants, None),
+                ChannelAgentService::platform_context(&participants, &planner, None),
             )
         );
         assert_eq!(
