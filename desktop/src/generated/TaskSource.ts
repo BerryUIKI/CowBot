@@ -6,4 +6,4 @@
  * Conversation turns reuse the task pipeline but are not work items, so the
  * desktop can list user-created tasks without the turns that produced them.
  */
-export type TaskSource = "user" | "channel_turn" | "conversation_turn";
+export type TaskSource = "user" | "channel_turn" | "conversation_turn" | "side_question";
