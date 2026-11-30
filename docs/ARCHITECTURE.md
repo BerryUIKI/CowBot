@@ -103,7 +103,7 @@ CLI (cowbot) -- cowbot-client -- local mode or remote server
 - The built-in Main Assistant template ships its agent as CowBot with the workspace tools; specialist templates keep narrower sets (ADR-0028). A desktop workspace with no agents instantiates the template on startup and provisions its direct conversation, and the first empty conversation offers a one-time rename prompt (ADR-0052). Agent profiles are editable (name, role, tools) through `AgentService`, with unique names per workspace and a direct conversation that follows renames.
 - `SandboxBackend`: local subprocess in v1; Docker in P1; WASM evaluated in P2.
 - Resource limits: timeout, output truncation, working-directory restriction, environment-variable filtering.
-- Static risk classifier (`StaticRiskClassifier`): grades every tool call as `ReadOnly`, `Low`, `Medium`, `High`, or `Critical` using deterministic rules; unknown tools default to `High`.
+- Static risk classifier (`StaticRiskClassifier`): grades every tool call as `ReadOnly`, `Low`, `Medium`, `High`, or `Critical` using deterministic rules; a shell command is split into segments and its riskiest segment decides; unknown tools default to `High`; a call whose contents the rules cannot read (inline interpreter program, command substitution, unknown tool) is additionally marked ineligible for a model decision (ADR-0069).
 - Approval gate: `ToolGate` is consulted before every tool execution. `cowbot-service::ApprovalService` applies the assignment's approval level, creates a pending approval when required, waits for a human decision, and records audit events. Only one decision is accepted per approval: `decide_approval` updates pending rows exclusively, so concurrent reviewers cannot overwrite each other. When the wait times out the approval is persisted as `expired` and the tool call is denied. Approvals left pending by a previous process are expired on startup by `ApprovalService::reconcile_on_startup`.
 
 ### 3.6 Model Gateway
@@ -166,14 +166,14 @@ Inspired by Claude Code's permission modes:
 | --- | --- |
 | **Manual (`Ask`, default)** | ReadOnly auto-approves; Low and above require approval; Critical is denied |
 | **Accept edits (`AcceptEdits`)** | ReadOnly auto-approves; `write_file` inside the workspace auto-approves; everything else follows Manual; Critical is denied |
-| **Auto (`SafeAuto`)** | ReadOnly/Low auto-approve; Medium and above ask the model evaluator or a human; Critical is denied |
+| **Auto (`SafeAuto`)** | ReadOnly/Low auto-approve; Medium and above ask the model evaluator or a human; Critical is denied. A call the static layer could not read — an inline interpreter program (`python -c`), a command substitution, or an unknown tool — skips the evaluator and asks a human |
 | **Plan (`PlanOnly`)** | Only ReadOnly is allowed; writes and executions are denied. The agent is asked for a plan, stored with the task; **Approve plan and continue** re-runs the task in Manual with the plan as context |
 | **Bypass (`Trusted`)** | Every non-Critical call auto-approves. Critical calls follow the workspace Bypass tri-state: `Allow`, `Ask` (red card), or `Block`; `delete_channel` always asks (#84) |
 
 - Rule order: hard policy denial (Plan mutations, Critical outside Bypass) > workspace **Deny** rule > session decision > **Ask** rule > **Allow** rule > model evaluator > mode policy. Workspace rules match an exact tool (or `*`) and, for `execute_code`, an optional case-insensitive command glob; the most specific match wins a tie.
 - Session decisions remember a human approval or rejection per tool (or exact normalized command for `execute_code`) for the lifetime of the app process.
 - Assignment inheritance: delegated work uses `inherit_approval_level(parent, requested)`; `PlanOnly` is a hard read-only boundary, otherwise the more permissive level wins (ADR-0006, implemented in Phase 1.5).
-- Risk levels: `ReadOnly` / `Low` / `Medium` / `High` / `Critical`. Static classification runs first; an optional LLM evaluator handles Auto-mode calls and can only raise caution, never lower the static floor; undecidable operations default to `High`.
+- Risk levels: `ReadOnly` / `Low` / `Medium` / `High` / `Critical`. Static classification runs first and grades each segment of a shell command separately, so the riskiest segment decides: a read-only pipeline is `ReadOnly`, a redirection is a write, and a risky segment raises the whole command. An optional LLM evaluator handles Auto-mode calls and can only raise caution, never lower the static floor; a call whose contents the static layer could not read (an inline interpreter program, a command substitution, an unknown tool) is not a model decision at all and asks a human. Undecidable operations default to `High` (ADR-0069).
 - Decision record: audit entries carry a source (`rule`, `model`, `session`, `human`, `policy`, or `system`), the matched rule when one decided the call, the approver, and the arguments. Settings → Audit filters by source.
 
 ### 4.3 Local Mode vs. Team Mode

@@ -173,6 +173,7 @@ impl ApprovalService {
             && assignment.approval_level == ApprovalLevel::SafeAuto
             && assessment.level != RiskLevel::Critical
             && call.name != "delete_channel"
+            && assessment.allows_model_decision()
         {
             if let Some(evaluator) = &self.evaluator {
                 let profile = self.store.get_agent(agent_id).await?;

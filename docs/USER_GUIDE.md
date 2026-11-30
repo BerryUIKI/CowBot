@@ -637,12 +637,14 @@ cannot act as a command.
 
 ### Approval policies
 
-- **Auto** — approve read-only and low-risk tools automatically; medium and high risk are decided by the active model's permission evaluator, which falls back to asking you when it is unsure or unavailable.
+- **Auto** — approve read-only and low-risk tools automatically; medium and high risk are decided by the active model's permission evaluator, which falls back to asking you when it is unsure or unavailable. A command whose contents cannot be read statically — `bash -c "…"`, `python -c "…"`, `$(…)` — always asks you.
 - **Manual** — approve read-only tools automatically; ask before anything that
   changes state (default for interactive use).
 - **Accept edits** — run workspace file edits automatically; other tools
   follow Manual.
-- **Plan** — run only read-only tools and deny everything else. The agent is
+- **Plan** — run only read-only tools and deny everything else. Each part of a
+  command is graded on its own, so a read-only pipeline (`git log | head`) runs
+  while anything that writes is denied. The agent is
   asked to answer with a plan; it is stored with the task, and **Approve plan
   and continue** re-runs that task in Manual mode with the approved plan as
   context. Plan mode also applies to conversation and channel turns.
