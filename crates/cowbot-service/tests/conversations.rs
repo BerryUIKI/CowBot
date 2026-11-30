@@ -2734,3 +2734,190 @@ async fn a_side_question_strips_the_addressing_mention() {
         "the addressing mention should be stripped: {question}"
     );
 }
+
+/// An LLM that asks for `read_file` once, then answers.
+///
+/// The tool never runs: the point is what the approval gate decides about the
+/// call, not what the file contains.
+struct ToolCallingLlm {
+    calls: Mutex<u32>,
+}
+
+#[async_trait]
+impl LlmProvider for ToolCallingLlm {
+    fn name(&self) -> &str {
+        "tool-calling"
+    }
+
+    async fn chat_complete(
+        &self,
+        _request: &ChatCompletionRequest,
+    ) -> CowResult<ChatCompletionResponse> {
+        let mut calls = self.calls.lock().unwrap();
+        *calls += 1;
+        let tool_calls = if *calls == 1 {
+            vec![cowbot_llm::LlmToolCall {
+                id: "call-side".to_string(),
+                name: "read_file".to_string(),
+                arguments: serde_json::json!({ "path": "notes.md" }),
+            }]
+        } else {
+            Vec::new()
+        };
+        Ok(ChatCompletionResponse {
+            content: Some("answer".to_string()),
+            tool_calls,
+            finish_reason: Some("stop".to_string()),
+            usage: None,
+            raw_usage: None,
+        })
+    }
+}
+
+/// An LLM that asks for `write_file` once, then answers.
+///
+/// `write_file` is `Medium` risk, so Manual mode asks a human for it; the tool
+/// never runs, and the point is the approval the call produces.
+struct WritingLlm {
+    calls: Mutex<u32>,
+}
+
+#[async_trait]
+impl LlmProvider for WritingLlm {
+    fn name(&self) -> &str {
+        "writing"
+    }
+
+    async fn chat_complete(
+        &self,
+        _request: &ChatCompletionRequest,
+    ) -> CowResult<ChatCompletionResponse> {
+        let mut calls = self.calls.lock().unwrap();
+        *calls += 1;
+        let tool_calls = if *calls == 1 {
+            vec![cowbot_llm::LlmToolCall {
+                id: "call-side".to_string(),
+                name: "write_file".to_string(),
+                arguments: serde_json::json!({ "path": "notes.md", "content": "x" }),
+            }]
+        } else {
+            Vec::new()
+        };
+        Ok(ChatCompletionResponse {
+            content: Some("answer".to_string()),
+            tool_calls,
+            finish_reason: Some("stop".to_string()),
+            usage: None,
+            raw_usage: None,
+        })
+    }
+}
+
+/// A side question that calls a tool must reach the approval policy, not fail
+/// on an assignment that was never created (ADR-0070).
+#[tokio::test]
+async fn a_side_question_tool_call_is_authorized_instead_of_erroring() {
+    let (store, agent, _service, _channels, channel) = setup().await;
+    let workspace = workspace_id(store.clone()).await;
+    let agents =
+        ChannelAgentService::new(store.clone(), EventBus::default_bus(), workspace.clone());
+    let llm = Arc::new(ToolCallingLlm {
+        calls: Mutex::new(0),
+    });
+
+    // Trusted auto-approves a read-only call, so the loop finishes and the
+    // question is answered. Under the old forged assignment id, `authorize`
+    // failed before the policy was ever consulted.
+    let answer = agents
+        .ask_side_question(
+            &channel.id,
+            None,
+            "what is in notes.md?",
+            "recording-model",
+            llm,
+            ToolRegistry::new(),
+            None,
+            &ChannelTurnOptions {
+                approval_level: ApprovalLevel::Trusted,
+                ..options()
+            },
+        )
+        .await
+        .expect("a side question that calls a tool must not fail");
+    assert_eq!(answer.content, "answer");
+    assert!(answer.content.contains("answer"));
+
+    // The anchor rows exist so a future approval has somewhere to hang, and
+    // they are marked as a side question so the task list hides them.
+    let tasks = store.list_tasks(&workspace).await.unwrap();
+    let anchors = tasks
+        .iter()
+        .filter(|task| task.source == TaskSource::SideQuestion)
+        .collect::<Vec<_>>();
+    assert_eq!(anchors.len(), 1);
+    assert_eq!(anchors[0].assigned_agent.as_ref(), Some(&agent.id));
+    assert_eq!(anchors[0].title, "Side question");
+
+    let assignments = store
+        .list_assignments_for_task(&anchors[0].id)
+        .await
+        .unwrap();
+    assert_eq!(assignments.len(), 1);
+    assert_eq!(assignments[0].assignee, agent.id);
+    assert_eq!(assignments[0].approval_level, ApprovalLevel::Trusted);
+    assert_eq!(
+        assignments[0].status,
+        cowbot_core::assignment::AssignmentStatus::Cancelled,
+        "a side question's anchor must never be claimed by a scheduler"
+    );
+}
+
+/// Under Manual, the same call waits for a human and the pending approval is
+/// attributed to the side question's own task.
+#[tokio::test]
+async fn a_side_question_tool_call_records_an_approval_when_the_policy_asks() {
+    let (store, _agent, _service, _channels, channel) = setup().await;
+    let workspace = workspace_id(store.clone()).await;
+    let agents =
+        ChannelAgentService::new(store.clone(), EventBus::default_bus(), workspace.clone());
+    let llm = Arc::new(WritingLlm {
+        calls: Mutex::new(0),
+    });
+
+    let outcome = agents
+        .ask_side_question(
+            &channel.id,
+            None,
+            "write a note",
+            "recording-model",
+            llm,
+            ToolRegistry::new(),
+            None,
+            &ChannelTurnOptions {
+                approval_level: ApprovalLevel::Ask,
+                // Short enough that the test does not sit for five minutes.
+                approval_timeout: Some(Duration::from_millis(20)),
+                ..options()
+            },
+        )
+        .await;
+
+    // The call waited for a human, nobody answered, and the loop carried on
+    // without the tool — the same shape a denied tool call takes in a turn.
+    let answer = outcome.expect("a denied tool call does not end the question");
+    assert_eq!(answer.content, "answer");
+
+    let tasks = store.list_tasks(&workspace).await.unwrap();
+    let anchor = tasks
+        .iter()
+        .find(|task| task.source == TaskSource::SideQuestion)
+        .expect("the side question is anchored to a task");
+    let approvals = store.list_approvals_for_task(&anchor.id).await.unwrap();
+    let mine = approvals
+        .first()
+        .expect("the approval hangs from the side question's task");
+    assert_eq!(mine.tool_call_id, "call-side");
+    // Nobody answered it, so the short timeout expired it rather than leaving
+    // a card the UI would show forever.
+    assert_eq!(mine.status, cowbot_core::approval::ApprovalStatus::Expired);
+}

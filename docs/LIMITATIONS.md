@@ -290,8 +290,11 @@ expect.
   not appear in the transcript.
 - **`/btw` answers are ephemeral.** The answer is in a panel, not the
   conversation. Dismiss it or switch chats and it is gone. The agent will not
-  remember it, because nothing was written. Its cost is still recorded, as a
-  `side_question` call, so audit stays honest.
+  remember it, because nothing was written to the conversation. A side question
+  does leave two hidden rows behind — a `side_question` task and a `cancelled`
+  assignment, so a tool call has an approval to hang from — and nothing prunes
+  them yet. Its cost is still recorded, as a `side_question` call, so audit
+  stays honest.
 - **A path that starts with `/` is still a message.** `/usr/bin/env python` is
   sent as text; the command menu only takes over while the draft is a single
   `/` token, and Escape overrides an unknown token.

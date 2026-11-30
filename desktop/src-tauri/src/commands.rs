@@ -3901,8 +3901,9 @@ pub async fn ask_side_question(
         .filter(|model| !model.trim().is_empty())
         .unwrap_or(default_model);
 
-    let gate = local(&state)?
-        .side_question_gate(AssignmentId::new(format!("side-question-{}", channel_id.0)));
+    // No gate here: the service anchors the side question to a real task and
+    // assignment before the loop runs, so a tool call reaches an approval
+    // instead of failing on an assignment that was never created (ADR-0070).
     let responder = agent_id.as_deref().map(AgentId::new);
     let answer = local(&state)?
         .ask_side_question(
@@ -3912,7 +3913,7 @@ pub async fn ask_side_question(
             &model,
             llm,
             state.tools.clone(),
-            Some(gate),
+            None,
             ChannelTurnOptions {
                 approval_level: approval_level.unwrap_or(ApprovalLevel::Ask),
                 max_concurrency: 4,

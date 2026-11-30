@@ -699,9 +699,11 @@ that is where a context branch exists; in an agent chat or a group channel they
 explain that instead of doing nothing. `@participant` matches a participant name
 case-insensitively, and an unknown name returns a notice listing the roster.
 
-`/btw` runs a real turn with tools and approval, but it writes nothing: no
-message, no context entry, no routing turn. The panel above the composer is the
-only place the answer exists, and switching chats dismisses it. The agent cannot
+`/btw` runs a real turn with tools and approval, but it writes nothing you will
+see: no message, no context entry, no routing turn. The panel above the composer
+is the only place the answer exists, and switching chats dismisses it. A tool
+call that the approval policy would ask about raises the same card here, so a
+side question can pause for you. The agent cannot
 remember the exchange afterwards, so put anything you want kept into the
 conversation itself. Its cost still appears in Settings → Audit.
 

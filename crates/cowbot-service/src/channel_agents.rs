@@ -443,6 +443,10 @@ impl ChannelAgentService {
     /// participant, the group default responder, or the single `@mentioned`
     /// agent. The question may still carry a leading `@name`, which is stripped
     /// from the request once it has been used to select the responder.
+    ///
+    /// `gate` is optional: the service anchors the question to a task and
+    /// assignment of its own, so a tool call is authorized with no gate from
+    /// the caller. A caller that passes one owns the approval scope instead.
     #[allow(clippy::too_many_arguments)]
     pub async fn ask_side_question(
         &self,
@@ -509,6 +513,19 @@ impl ChannelAgentService {
         ];
         let call_id = uuid::Uuid::new_v4().to_string();
 
+        // A side question is not an assignment, but an approval row hangs from
+        // a task and the gate resolves an assignment to learn its approval
+        // level (ADR-0070). Anchor both rows before the loop runs, so a tool
+        // call can ask a human instead of failing on a missing assignment.
+        let task = Task::new(content, "A concise answer to a side question.")
+            .with_title("Side question")
+            .assign_to(agent.id.clone())
+            .in_channel(channel.id.clone())
+            .from_source(TaskSource::SideQuestion);
+        let assignment = self
+            .anchor_side_question(&task, &agent, options.approval_level)
+            .await?;
+
         // The agent loop is reused so approval policies, tool gating, and usage
         // recording stay identical to a normal turn. Tools are passed through,
         // so a side question that touches the workspace still asks first.
@@ -519,13 +536,14 @@ impl ChannelAgentService {
             model: model.clone(),
             call_id: call_id.clone(),
         })));
-        if let Some(gate) = gate {
-            instance.set_tool_gate(Some(gate));
-        }
-        let task = Task::new(content, "A concise answer to a side question.")
-            .assign_to(agent.id.clone())
-            .in_channel(channel.id.clone())
-            .from_source(TaskSource::ConversationTurn);
+        let gate = gate.unwrap_or_else(|| {
+            self.side_question_gate(
+                &assignment.id,
+                self.session_decisions.clone(),
+                options.approval_timeout,
+            )
+        });
+        instance.set_tool_gate(Some(gate));
 
         let output = instance
             .execute_messages(&task, messages, self.channels.bus())
@@ -538,6 +556,87 @@ impl ChannelAgentService {
             model,
             call_id,
         })
+    }
+
+    /// Persist the task and assignment an approval on a side question hangs
+    /// from, and return the assignment.
+    ///
+    /// The assignment exists to carry a requester and an approval level to the
+    /// gate; it is not work. It is stored `Cancelled` so no scheduler can claim
+    /// it — the claim path reads `Queued` and `Resume` only — and it never runs
+    /// as an assignment (ADR-0070). The task's source marks it as a turn, so
+    /// the task list hides it.
+    async fn anchor_side_question(
+        &self,
+        task: &Task,
+        agent: &AgentProfile,
+        approval_level: ApprovalLevel,
+    ) -> CowResult<cowbot_core::assignment::Assignment> {
+        use cowbot_core::assignment::{
+            Assignment, AssignmentMode, AssignmentOrigin, AssignmentRequester, AssignmentStatus,
+            ReplyMode,
+        };
+
+        let requester = AssignmentRequester::User(self.owner_id().await?);
+        self.store
+            .create_task(&self.workspace_id, task.channel_id.as_ref(), task)
+            .await?;
+        let mut assignment = Assignment::new_root(
+            task.id.clone(),
+            AssignmentOrigin::User,
+            requester,
+            agent.id.clone(),
+            AssignmentMode::Consult,
+            ReplyMode::None,
+            approval_level,
+        );
+        assignment.status = AssignmentStatus::Cancelled;
+        self.store.create_assignment(&assignment).await?;
+        Ok(assignment)
+    }
+
+    /// A tool gate scoped to one side-question assignment.
+    ///
+    /// A missing session-decision registry only means a human decision is not
+    /// remembered across calls; it does not mean the call runs unapproved.
+    fn side_question_gate(
+        &self,
+        assignment_id: &cowbot_core::assignment::AssignmentId,
+        decisions: Option<Arc<SessionDecisions>>,
+        timeout: Option<std::time::Duration>,
+    ) -> Arc<dyn ToolGate> {
+        let mut service = crate::approvals::ApprovalService::new(
+            self.store.clone(),
+            self.channels.bus().clone(),
+            self.workspace_id.clone(),
+        )
+        .with_session_decisions(decisions);
+        if let Some(timeout) = timeout {
+            service = service.with_timeout(timeout);
+        }
+        Arc::new(crate::approvals::ScopedApprovalGate::new(
+            service,
+            assignment_id.clone(),
+        ))
+    }
+
+    /// The account a side question is attributed to.
+    ///
+    /// A local workspace has one member, and that is who asked. The gate only
+    /// needs an id so the approval carries a requester; recording the real one
+    /// keeps "only the person who asked may decide" true for a local approval
+    /// card as well.
+    async fn owner_id(&self) -> CowResult<String> {
+        if let Some(members) = self
+            .store
+            .list_members(&self.workspace_id)
+            .await?
+            .into_iter()
+            .next()
+        {
+            return Ok(members.user_id.0);
+        }
+        Ok("local-user".to_string())
     }
 
     /// Environment shared by every channel turn.

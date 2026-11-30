@@ -61,6 +61,13 @@ pub enum TaskSource {
     ChannelTurn,
     /// A reply in a user-created conversation session.
     ConversationTurn,
+    /// The approval anchor of a `/btw` side question.
+    ///
+    /// A side question is not a turn and never runs as an assignment, but an
+    /// approval row needs a task to hang from (ADR-0070). This row exists only
+    /// to be that anchor: it is never scheduled, never completed, and the
+    /// desktop hides it with the other turn sources.
+    SideQuestion,
 }
 
 impl TaskSource {
@@ -69,7 +76,17 @@ impl TaskSource {
             Self::User => "user",
             Self::ChannelTurn => "channel_turn",
             Self::ConversationTurn => "conversation_turn",
+            Self::SideQuestion => "side_question",
         }
+    }
+
+    /// Whether this row is a turn rather than a work item the user created.
+    ///
+    /// The desktop hides these from the task list by default; a side question
+    /// belongs to that group because it is a question asked in passing, not
+    /// work to run.
+    pub fn is_turn(self) -> bool {
+        !matches!(self, Self::User)
     }
 }
 
@@ -325,5 +342,18 @@ mod tests {
         .unwrap();
         assert_eq!(legacy.source, TaskSource::User);
         assert_eq!(TaskSource::ConversationTurn.as_str(), "conversation_turn");
+        assert_eq!(TaskSource::SideQuestion.as_str(), "side_question");
+    }
+
+    #[test]
+    fn only_a_user_task_is_a_work_item() {
+        assert!(!TaskSource::User.is_turn());
+        for source in [
+            TaskSource::ChannelTurn,
+            TaskSource::ConversationTurn,
+            TaskSource::SideQuestion,
+        ] {
+            assert!(source.is_turn(), "{source:?} is a turn, not a work item");
+        }
     }
 }

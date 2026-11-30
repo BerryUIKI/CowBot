@@ -73,6 +73,7 @@ These records accompany the [architecture](../ARCHITECTURE.md). A decision descr
 | [0067](0067-stopping-a-live-turn.md) | Stopping a live turn: the id from the stream is the address |
 | [0068](0068-avatars-in-the-row.md) | Avatars live in the row: a bounded `data:` URL, one policy function |
 | [0069](0069-static-risk-grading-and-opaque-commands.md) | Per-segment risk grading and opaque commands |
+| [0070](0070-side-question-approval-anchor.md) | A side question's tool approvals need an anchor |
 
 For a new decision, copy [the template](TEMPLATE.md), assign the next unused four-digit number, and use a descriptive English filename. Discuss it in a linked issue/PR. Record context, alternatives, consequences, and status; do not silently rewrite an accepted decision when direction changes. Add a superseding record and link both records instead.
 
