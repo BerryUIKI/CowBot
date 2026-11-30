@@ -453,11 +453,11 @@ impl LocalClient {
             .await
     }
 
-    /// A tool gate for a `/btw` side question.
+    /// A tool gate scoped to one side-question assignment.
     ///
-    /// The gate is scoped to `assignment_id`, which the desktop derives from the
-    /// channel so an approval card names the chat it came from. The question is
-    /// not an assignment, so no assignment row is created.
+    /// The service creates the assignment a side question hangs from, so the
+    /// desktop does not build this gate itself. Kept for callers that already
+    /// hold the id (ADR-0070).
     pub fn side_question_gate(&self, assignment_id: AssignmentId) -> Arc<dyn ToolGate> {
         Arc::new(ScopedApprovalGate::new(
             self.approvals.clone(),
