@@ -159,7 +159,7 @@ The UI is conversation-first: a searchable sidebar merging agent direct chats an
 
 ## Current Status
 
-Phase 1 (local MVP) is complete and Phase 2 milestones 2.1–2.5 are implemented. Version 0.1.19 is the current release. The server now hosts the collaboration API plus conversation, memory, prompt-snapshot, template, and package surfaces, and the desktop can connect to a server from Settings → Server, where it also manages members and invitations and can join through an invitation with no account yet. Keep the docs in sync as each milestone lands.
+Phase 1 (local MVP) is complete and Phase 2 milestones 2.1–2.5 are implemented. Version 0.1.20 is the current release. The server now hosts the collaboration API plus conversation, memory, prompt-snapshot, template, and package surfaces, and the desktop can connect to a server from Settings → Server, where it also manages members and invitations and can join through an invitation with no account yet. Keep the docs in sync as each milestone lands.
 
 **Known gaps** (do not assume these exist):
 
