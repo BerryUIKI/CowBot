@@ -65,7 +65,7 @@ The CLI rename is a clean break: it no longer reads `COWAI_DB` or falls back to 
 
 ## Install
 
-Desktop installers are built by the [release workflow](.github/workflows/release.yml) and published on the [Releases](https://github.com/BerryUIKI/CowBot/releases) page when a maintainer publishes a version:
+Desktop installers are built by the [release workflow](.github/workflows/release.yml) and published on the [Releases](https://github.com/BerryUIKI/CowBot/releases) page when a maintainer publishes a version. Each tag run fills one draft release and nothing is published automatically:
 
 - **Windows:** NSIS `.exe` and `.msi`
 - **macOS:** universal `.dmg` for Apple Silicon and Intel

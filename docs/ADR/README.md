@@ -76,6 +76,7 @@ These records accompany the [architecture](../ARCHITECTURE.md). A decision descr
 | [0070](0070-side-question-approval-anchor.md) | A side question's tool approvals need an anchor |
 | [0071](0071-compaction-summary-is-history.md) | A compaction summary is history, not a system prompt |
 | [0072](0072-capabilities-follow-the-grant.md) | A system prompt names only the tools the agent was granted |
+| [0073](0073-one-draft-release-per-tag.md) | One draft release per tag, and the builds upload into it |
 
 For a new decision, copy [the template](TEMPLATE.md), assign the next unused four-digit number, and use a descriptive English filename. Discuss it in a linked issue/PR. Record context, alternatives, consequences, and status; do not silently rewrite an accepted decision when direction changes. Add a superseding record and link both records instead.
 
