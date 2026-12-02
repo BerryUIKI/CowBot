@@ -10,9 +10,14 @@ This is a maintainer procedure, not a claim that automated releases or published
 6. Verify `cowbot --help`, mock execution, license metadata, and the included license. Inspect any distribution contents for secrets and required third-party notices.
 7. Confirm the reviewed version-bump commit is on `main` with a green CI run, then create the `v<version>` tag on that commit and publish release notes when authorized. Nothing is merged back: `main` is the only long-lived branch.
 8. For desktop releases, wait for the release workflow to finish, then review the draft release before publishing:
+   - Exactly one draft release exists for the tag. A `prepare-release` job creates it before the builds start and they upload into it by id, so a second draft means something changed that contract (ADR-0073).
+   - The draft carries the real tag, not an `untagged-…` name.
    - The tag matches `desktop/src-tauri/tauri.conf.json`.
    - `latest.json` is attached and lists `windows-x86_64`, `darwin-aarch64`, `darwin-x86_64`, `darwin-universal`, and `linux-x86_64`.
    - `.sig` assets exist for the NSIS setup, the macOS `.app.tar.gz`, and the AppImage, and the referenced artifacts are attached.
+
+   If a build failed part-way, re-running the failed jobs attaches to the same draft and replaces only what it rebuilds; publish only after every platform's assets are present.
+
    - The release notes explain the update behavior and any manual step (MSI and deb installs, users upgrading from a version without the updater).
 9. After publishing, confirm `https://github.com/BerryUIKI/CowBot/releases/latest/download/latest.json` returns the new version. With the previous release installed, confirm Settings → About offers the new version and installs it.
 10. If distributing binaries, state the platform/toolchain, include license information, and publish checksums. Publish to a registry only after reviewing crate metadata, package contents, and dependency publishability.

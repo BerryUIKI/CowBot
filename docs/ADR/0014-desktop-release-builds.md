@@ -34,6 +34,13 @@ additionally create or update a **draft** GitHub Release through
 tag must match the app version, so `v0.1.0` requires
 `"version": "0.1.0"` in `tauri.conf.json`; the workflow fails otherwise.
 
+> **Update (2026-12-03):** `tauri-action` no longer creates the release. A
+> `prepare-release` job creates one draft per tag before the builds start, and
+> the builds upload into it by release id
+> ([ADR-0073](0073-one-draft-release-per-tag.md)). Three parallel builds that
+> each create a release when they find none produced three draft releases for
+> 0.1.20, with each platform's assets in a different one.
+
 ### 2. Unsigned by default
 
 Builds are not signed or notarized in this milestone, and the workflow does not

@@ -55,6 +55,12 @@ from those signatures, so the manifest always contains every platform. It does
 not use tauri-action's own updater JSON upload because its read-modify-write of
 a single release asset is racy across the three build jobs.
 
+> **Update (2026-12-03):** the same race existed one layer up. Each build job
+> passed `tagName` to tauri-action, so each one could create its own draft
+> release; 0.1.20 produced three, and `updater-json` saw only the signatures in
+> the one it resolved. A `prepare-release` job now creates the single draft and
+> the builds upload by `releaseId` ([ADR-0073](0073-one-draft-release-per-tag.md)).
+
 ### 4. Desktop behavior
 
 - CowBot checks for updates once at startup when "Check for updates
