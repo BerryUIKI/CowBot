@@ -22,7 +22,7 @@ use cowbot_core::error::CowResult;
 use cowbot_core::identity::WorkspaceId;
 use cowbot_llm::{token_counter_for_model, LlmProvider};
 use cowbot_service::{
-    ChannelAgentService, ChannelTurnOptions, ParticipantCapacity, SessionDecisions,
+    ChannelAgentService, ChannelTurnOptions, ParticipantCapacity, SessionDecisions, WhereFrom,
 };
 use cowbot_store::Store;
 use cowbot_tools::{
@@ -293,6 +293,11 @@ impl TurnExecutor {
                 &ChannelTurnOptions {
                     participant_capacity: capacity,
                     approval_timeout: Some(self.approval_timeout),
+                    // A turn this process answers serves a shared workspace
+                    // (ADR-0074). A bridged channel overrides this with its own
+                    // platform inside the service, which is the more specific
+                    // fact.
+                    where_from: WhereFrom::Server,
                     ..ChannelTurnOptions::default()
                 },
             )

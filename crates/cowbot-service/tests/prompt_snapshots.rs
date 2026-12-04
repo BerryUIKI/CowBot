@@ -41,6 +41,7 @@ fn turn_options() -> ChannelTurnOptions {
         use_model_permissions: false,
         approval_timeout: None,
         platform_context: None,
+        where_from: Default::default(),
         participant_capacity: Vec::new(),
     }
 }

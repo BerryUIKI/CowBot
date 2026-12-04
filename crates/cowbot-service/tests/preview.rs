@@ -269,6 +269,81 @@ async fn group_preview_names_the_roster_and_default_responder() {
         .await
         .unwrap();
 
+    let device_context = "Registered project: device-only-project";
+    let local = fixture
+        .preview
+        .conversation(
+            &channel.id,
+            &planner.id,
+            None,
+            Some(device_context),
+            false,
+            &[],
+        )
+        .await
+        .unwrap();
+    let server = fixture
+        .preview
+        .clone()
+        .with_environment(cowbot_service::WhereFrom::Server)
+        .conversation(
+            &channel.id,
+            &planner.id,
+            None,
+            Some(device_context),
+            false,
+            &[],
+        )
+        .await
+        .unwrap();
+    assert!(local.plan.messages[0].content.contains(device_context));
+    assert!(!server.plan.messages[0].content.contains(device_context));
+    assert!(server.plan.messages[0]
+        .content
+        .contains("self-hosted server"));
+
+    use cowbot_core::integration::{IntegrationBinding, IntegrationKind, NewIntegration};
+    let integration =
+        NewIntegration::new(&fixture.workspace_id, IntegrationKind::Slack, "Chat", "{}");
+    fixture
+        .store
+        .create_integration(&integration)
+        .await
+        .unwrap();
+    fixture
+        .store
+        .bind_integration_channel(&IntegrationBinding {
+            integration_id: integration.id.clone(),
+            external_id: "test-channel".into(),
+            channel_id: channel.id.clone(),
+            agent_id: Some(planner.id.clone()),
+        })
+        .await
+        .unwrap();
+    let bridged = fixture
+        .preview
+        .conversation(&channel.id, &planner.id, None, None, false, &[])
+        .await
+        .unwrap();
+    assert!(bridged.plan.messages[0]
+        .content
+        .contains("can be mirrored to Slack"));
+    assert!(!bridged.plan.messages[0].content.contains("```html"));
+    fixture
+        .store
+        .revoke_integration(&integration.id)
+        .await
+        .unwrap();
+    let revoked = fixture
+        .preview
+        .conversation(&channel.id, &planner.id, None, None, false, &[])
+        .await
+        .unwrap();
+    assert_eq!(
+        revoked.plan.messages[0].content,
+        planner_preview.plan.messages[0].content
+    );
+
     assert_eq!(planner_preview.plan.kind, PromptKind::Group);
     assert_eq!(coder_preview.plan.kind, PromptKind::Group);
     for preview in [&planner_preview, &coder_preview] {

@@ -33,6 +33,7 @@ pub use assignments::AssignmentService;
 pub use bootstrap::{bootstrap_local, bootstrap_local_named, LocalContext};
 pub use channel_agents::{
     ChannelAgentService, ChannelTurnOptions, ChannelTurnReport, ParticipantCapacity, SideAnswer,
+    WhereFrom,
 };
 pub use channels::ChannelService;
 pub use compaction_locks::{CompactionGuard, CompactionLocks};

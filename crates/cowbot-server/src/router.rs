@@ -115,6 +115,7 @@ impl AppState {
     /// The read-only context preview service for one workspace.
     pub fn previews(&self, workspace_id: &WorkspaceId) -> cowbot_service::PreviewService {
         cowbot_service::PreviewService::new(self.store.clone(), workspace_id.clone())
+            .with_environment(cowbot_service::WhereFrom::Server)
     }
 
     /// The template service for one workspace (milestone 2.5).

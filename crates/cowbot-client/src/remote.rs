@@ -1008,6 +1008,12 @@ impl Client for RemoteClient {
         plan_mode: bool,
         tools: &[ToolDefinition],
     ) -> CowResult<ConversationPreview> {
+        // `platform_context` is resolved on the server: the preview there
+        // describes the turn the server process would run, which is a shared
+        // workspace with no device-local project registry. Sending this
+        // device's list would describe a request the server never sends
+        // (ADR-0074).
+        let _ = platform_context;
         let mut path = self.workspace_path(&format!("/conversations/{}/preview", channel_id.0));
         path.push_str(&format!(
             "?agent_id={}&plan_mode={plan_mode}&tools={}",
@@ -1016,9 +1022,6 @@ impl Client for RemoteClient {
         ));
         if let Some(draft) = draft {
             path.push_str(&format!("&draft={}", urlencode(draft)));
-        }
-        if let Some(context) = platform_context {
-            path.push_str(&format!("&platform_context={}", urlencode(context)));
         }
         self.request(Method::GET, path, None).await
     }
