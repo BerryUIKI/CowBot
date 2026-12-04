@@ -748,16 +748,19 @@ impl ChannelAgentService {
 
         let rendering = match where_from {
             WhereFrom::Bridge { .. } => "Use simple Markdown or plain text. Do not rely on desktop HTML artifacts or menus being visible.",
-            _ => "Normal answers use Markdown. In CowBot Desktop, a complete HTML document in a                   ```html code block can run as a sandboxed artifact with inline CSS and                   JavaScript but no network access or messaging back to CowBot.",
+            _ => "Normal answers use Markdown. In CowBot Desktop, a complete HTML document in a \
+                  ```html code block can run as a sandboxed artifact with inline CSS and \
+                  JavaScript but no network access or messaging back to CowBot.",
         };
 
         format!(
             "Environment: {where_from}.\n\n\
              Workspace agents:\n{roster}\n\n\
              {capabilities}\n\n\
-             Rendering: {rendering}
-
-             Rules: reply in the language of the latest user message. Do not claim tools,              permissions, or integrations you do not have. If an action is unavailable,              explain the limitation and suggest an appropriate next step.{extra}",
+             Rendering: {rendering}\n\n\
+             Rules: reply in the language of the latest user message. Do not claim tools, \
+             permissions, or integrations you do not have. If an action is unavailable, \
+             explain the limitation and suggest an appropriate next step.{extra}",
             where_from = where_from.sentence(),
             roster = roster.join("\n"),
             capabilities = capability_paragraph(agent),
@@ -1162,5 +1165,33 @@ mod tests {
         // same untruth in the other direction (ADR-0074).
         assert!(server.contains("shared workspace"), "{server}");
         assert!(!server.contains("one-person company"), "{server}");
+    }
+
+    /// A lost `\` line continuation folds the next source line's indentation
+    /// into the sentence as one long run of spaces. The prompt still compiles
+    /// and substring assertions still pass, so only a check on the shape
+    /// catches it.
+    #[test]
+    fn the_environment_prompt_has_no_collapsed_line_continuations() {
+        let agent = agent_with_tools(&["read_file"]);
+        let agents = vec![agent.clone()];
+        let environments = [
+            WhereFrom::Desktop,
+            WhereFrom::Server,
+            WhereFrom::Bridge {
+                platform: IntegrationKind::Slack,
+            },
+        ];
+
+        for environment in environments {
+            let context =
+                ChannelAgentService::platform_context(&agents, &agent, &environment, None);
+            // `roster.join("\n")` and the `\n\n` separators are the only
+            // whitespace runs the prompt is meant to contain.
+            assert!(
+                !context.contains("  "),
+                "{environment:?} prompt has a collapsed continuation: {context:?}"
+            );
+        }
     }
 }
