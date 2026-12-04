@@ -232,6 +232,7 @@ fn options() -> ChannelTurnOptions {
         use_model_permissions: false,
         approval_timeout: None,
         platform_context: None,
+        where_from: Default::default(),
         participant_capacity: Vec::new(),
     }
 }
@@ -305,6 +306,53 @@ async fn post_user(channels: &ChannelService, channel: &Channel, content: &str) 
         .post_message(&channel.id, Sender::User("user-1".to_string()), content)
         .await
         .unwrap()
+}
+
+#[tokio::test]
+async fn server_group_preview_matches_the_turns_system_message() {
+    let fixture = group_fixture(None).await;
+    let agent = &fixture.participants[0];
+    let workspace = fixture
+        .store
+        .channel_workspace(&fixture.channel.id)
+        .await
+        .unwrap()
+        .unwrap();
+    let environment = cowbot_service::WhereFrom::Server;
+    let preview = cowbot_service::PreviewService::new(fixture.store.clone(), workspace)
+        .with_environment(environment.clone())
+        .conversation(
+            &fixture.channel.id,
+            &agent.id,
+            Some("@Planner Plan this"),
+            Some("device-only project"),
+            false,
+            &[],
+        )
+        .await
+        .unwrap();
+    let llm = Arc::new(RecordingLlm::new());
+    let message = post_user(&fixture.channels, &fixture.channel, "@Planner Plan this").await;
+    fixture
+        .service
+        .reply(
+            &fixture.channel.id,
+            &message,
+            llm.clone(),
+            ToolRegistry::new(),
+            &ChannelTurnOptions {
+                where_from: environment,
+                ..options()
+            },
+        )
+        .await
+        .unwrap();
+    let requests = llm.requests();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(
+        requests[0].messages[0].content,
+        preview.plan.messages[0].content
+    );
 }
 
 /// Append entries large enough that the compaction split has something to do.

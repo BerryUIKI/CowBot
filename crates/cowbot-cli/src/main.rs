@@ -10,7 +10,7 @@ use cowbot_core::event::EventPayload;
 use cowbot_core::memory::{MemoryKind, MemoryStatus};
 use cowbot_core::task::Task;
 use cowbot_llm::{LlmProvider, MockLlmProvider, OpenAiCompatibleProvider};
-use cowbot_service::{ChannelTurnOptions, CrewRunOptions};
+use cowbot_service::{ChannelTurnOptions, CrewRunOptions, WhereFrom};
 use cowbot_store::Store;
 use cowbot_tools::{
     CodeExecutionTool, ReadFileTool, SandboxBackend, SubprocessSandbox, ToolRegistry, WriteFileTool,
@@ -595,6 +595,9 @@ async fn reply_to_mentions(
                 // IM card; the service default is right for it.
                 approval_timeout: None,
                 platform_context: None,
+                // The terminal is the reader; a bridged channel overrides this
+                // inside the service (ADR-0074).
+                where_from: WhereFrom::Desktop,
                 participant_capacity: Vec::new(),
             },
         )

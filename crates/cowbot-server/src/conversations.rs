@@ -123,7 +123,7 @@ pub async fn get_context(
     Ok(Json(
         state
             .conversations(&workspace_id)
-            .context(&channel_id)
+            .context_with_environment(&channel_id, cowbot_service::WhereFrom::Server)
             .await?,
     ))
 }
@@ -132,6 +132,15 @@ pub async fn get_context(
 pub struct PreviewQuery {
     pub agent_id: String,
     pub draft: Option<String>,
+    /// Accepted and ignored.
+    ///
+    /// It used to be threaded into the preview, so a server-mode device saw its
+    /// own registered-project list in the meter while the server's turn ran
+    /// without it. The server has no project registry and its turn never
+    /// carries this, so a preview that included it described a request that
+    /// would never be sent (ADR-0074). The field stays in the shape so an older
+    /// client is not rejected; it no longer changes the answer.
+    #[serde(default)]
     pub platform_context: Option<String>,
     #[serde(default)]
     pub plan_mode: bool,
@@ -175,7 +184,9 @@ pub async fn conversation_preview(
             &channel_id,
             &AgentId::new(query.agent_id),
             query.draft.as_deref(),
-            query.platform_context.as_deref(),
+            // Deliberately not `query.platform_context`: the turn this process
+            // would run passes none (ADR-0074).
+            None,
             query.plan_mode,
             &tools,
         )

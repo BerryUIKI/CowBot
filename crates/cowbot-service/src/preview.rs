@@ -27,6 +27,7 @@ use cowbot_core::usage::TokenCounter;
 use cowbot_llm::token_counter_for_model;
 use cowbot_store::Store;
 
+use crate::channel_agents::WhereFrom;
 use crate::conversations::{
     conversation_system_prompt, group_system_prompt, resolve_default_responder,
 };
@@ -59,6 +60,7 @@ pub struct PreviewService {
     store: Store,
     workspace_id: WorkspaceId,
     memory: MemoryService,
+    where_from: WhereFrom,
 }
 
 impl PreviewService {
@@ -68,7 +70,13 @@ impl PreviewService {
             store,
             workspace_id,
             memory,
+            where_from: WhereFrom::default(),
         }
+    }
+
+    pub fn with_environment(mut self, where_from: WhereFrom) -> Self {
+        self.where_from = where_from;
+        self
     }
 
     /// Rebuild the request one conversation participant would send.
@@ -90,6 +98,13 @@ impl PreviewService {
         let channel = self.store.get_channel(channel_id).await?.ok_or_else(|| {
             CowError::Config(format!("conversation '{}' was not found", channel_id.0))
         })?;
+        let where_from = self.where_from.for_channel(&self.store, channel_id).await?;
+        let where_from = &where_from;
+        let platform_context = if matches!(self.where_from, WhereFrom::Server) {
+            None
+        } else {
+            platform_context
+        };
         if channel.kind != ChannelKind::Conversation {
             return Err(CowError::Config(format!(
                 "'{}' is not a conversation with a context branch",
@@ -129,10 +144,11 @@ impl PreviewService {
                 &participants,
                 default_name.as_deref(),
                 platform_context,
+                where_from,
                 &agents,
             )
         } else {
-            conversation_system_prompt(counter.as_ref(), &agent, &agents)
+            conversation_system_prompt(counter.as_ref(), &agent, where_from, &agents)
         };
         let mut system_tokens = counter.count_message(&prompt.text);
         let mut slots = prompt.slots;

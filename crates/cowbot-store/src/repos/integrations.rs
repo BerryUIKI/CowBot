@@ -236,9 +236,9 @@ impl Store {
 
     /// The binding of one channel, for the outbound mirror.
     ///
-    /// A channel may be bound by several conversations of one integration — a
-    /// Telegram group and its topic, say — so the newest match is returned and
-    /// the reply goes to one place.
+    /// A channel may be bound by several external conversations of one
+    /// integration — a Telegram group and its topic, say — so the newest match
+    /// is returned and the reply goes to one place.
     pub async fn integration_binding_for_channel(
         &self,
         integration_id: &IntegrationId,
@@ -254,6 +254,40 @@ impl Store {
         .await
         .map_err(db)?;
         Ok(row.map(BindingRow::into_domain))
+    }
+
+    /// Which active integration, if any, delivers a channel's messages.
+    ///
+    /// The reverse of [`Self::integration_binding_for_channel`], and the reason
+    /// it exists: a prompt has to say where the reader is, and that is a fact
+    /// about the deployment rather than something the prompt may assume. A
+    /// channel nobody bound is a CowBot conversation; a bound one is a chat on
+    /// a platform whose users never open CowBot at all.
+    ///
+    /// A revoked integration does not count. Its binding rows are left alone —
+    /// revoking says "stop delivering", not "forget where this went" — so a
+    /// lookup that ignored `revoked_at` would describe a dead connection.
+    pub async fn channel_integration(
+        &self,
+        channel_id: &ChannelId,
+    ) -> CowResult<Option<IntegrationKind>> {
+        let row: Option<(String,)> = sqlx::query_as(
+            "SELECT i.kind FROM integration_channels c
+             JOIN integrations i ON i.id = c.integration_id
+             WHERE c.channel_id = ? AND i.revoked_at IS NULL
+             ORDER BY i.created_at, i.id LIMIT 1",
+        )
+        .bind(&channel_id.0)
+        .fetch_optional(self.pool())
+        .await
+        .map_err(db)?;
+        match row {
+            None => Ok(None),
+            Some((kind,)) => kind
+                .parse::<IntegrationKind>()
+                .map(Some)
+                .map_err(|_| CowError::Storage(format!("unknown integration kind '{kind}'"))),
+        }
     }
 
     /// Remove one binding.

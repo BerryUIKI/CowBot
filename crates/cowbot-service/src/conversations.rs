@@ -43,6 +43,8 @@ use crate::session_decisions::SessionDecisions;
 use crate::turns::TurnRunner;
 use cowbot_core::turn::TurnControl;
 
+use crate::channel_agents::WhereFrom;
+
 /// Longest conversation title accepted before a uniqueness suffix is added.
 const MAX_TITLE_CHARS: usize = 68;
 
@@ -366,7 +368,18 @@ impl ConversationService {
     /// Group conversations return one entry per participant; the top-level
     /// fields mirror the first participant for older callers.
     pub async fn context(&self, channel_id: &ChannelId) -> CowResult<ConversationContext> {
+        self.context_with_environment(channel_id, WhereFrom::Desktop)
+            .await
+    }
+
+    /// Project the conversation using the execution environment of its next turn.
+    pub async fn context_with_environment(
+        &self,
+        channel_id: &ChannelId,
+        environment: WhereFrom,
+    ) -> CowResult<ConversationContext> {
         let channel = self.conversation_channel(channel_id).await?;
+        let where_from = environment.for_channel(&self.store, channel_id).await?;
         let participants = self.load_participants(&channel).await?;
         if participants.is_empty() {
             return Err(CowError::Config(format!(
@@ -398,13 +411,14 @@ impl ConversationService {
                         &participants,
                         default_name.as_deref(),
                         None,
+                        &where_from,
                         &agents,
                     )
                     .text,
                 )
             } else {
                 counter.count_message(
-                    &conversation_system_prompt(counter.as_ref(), agent, &agents).text,
+                    &conversation_system_prompt(counter.as_ref(), agent, &where_from, &agents).text,
                 )
             };
             let projection = project_context(counter.as_ref(), system_tokens, 0, &entries);
@@ -554,6 +568,7 @@ impl ConversationService {
                         participants,
                         None,
                         options.platform_context.as_deref(),
+                        &options.where_from,
                         &agents,
                         capacity.tool_tokens,
                     )
@@ -588,6 +603,7 @@ impl ConversationService {
                                     participants,
                                     None,
                                     options.platform_context.as_deref(),
+                                    &options.where_from,
                                     &agents,
                                     capacity.tool_tokens,
                                 )
@@ -658,6 +674,7 @@ impl ConversationService {
         let assembled = assemble_conversation_messages(
             counter.as_ref(),
             agent,
+            &options.where_from,
             &agents,
             &entries,
             memory.as_ref().map(|memory| memory.block.as_str()),
@@ -941,6 +958,7 @@ impl ConversationService {
                         participants,
                         default_name.as_deref(),
                         options.platform_context.as_deref(),
+                        &options.where_from,
                         &agents,
                         tool_tokens,
                     )
@@ -966,6 +984,7 @@ impl ConversationService {
                                         participants,
                                         default_name.as_deref(),
                                         options.platform_context.as_deref(),
+                                        &options.where_from,
                                         &agents,
                                         tool_tokens,
                                     )
@@ -1107,6 +1126,7 @@ impl ConversationService {
                 participants,
                 default_name.as_deref(),
                 platform,
+                &options.where_from,
                 &agents,
                 &entries,
                 memory.as_ref().map(|memory| memory.block.as_str()),
@@ -1371,6 +1391,7 @@ impl ConversationService {
         participants: &[AgentProfile],
         default_name: Option<&str>,
         platform_context: Option<&str>,
+        where_from: &WhereFrom,
         agents: &[AgentProfile],
         tool_tokens: u32,
     ) -> CowResult<ContextProjection> {
@@ -1385,6 +1406,7 @@ impl ConversationService {
                 participants,
                 default_name,
                 platform_context,
+                where_from,
                 agents,
             )
             .text,
@@ -2280,6 +2302,7 @@ pub(crate) fn group_system_prompt(
     participants: &[AgentProfile],
     default_responder: Option<&str>,
     platform_context: Option<&str>,
+    where_from: &WhereFrom,
     agents: &[AgentProfile],
 ) -> SystemPromptDraft {
     let roster = participants
@@ -2297,7 +2320,7 @@ pub(crate) fn group_system_prompt(
     writer.push(
         PromptSlotName::Platform,
         "\n\n",
-        ChannelAgentService::platform_context(agents, agent, platform_context),
+        ChannelAgentService::platform_context(agents, agent, where_from, platform_context),
     );
     writer.push(
         PromptSlotName::Roster,
@@ -2323,6 +2346,7 @@ pub(crate) fn assemble_group_messages(
     participants: &[AgentProfile],
     default_responder: Option<&str>,
     platform_context: Option<&str>,
+    where_from: &WhereFrom,
     agents: &[AgentProfile],
     entries: &[ContextEntry],
     memory: Option<&str>,
@@ -2333,6 +2357,7 @@ pub(crate) fn assemble_group_messages(
         participants,
         default_responder,
         platform_context,
+        where_from,
         agents,
     );
     let mut messages = vec![ChatMessage::system(prompt.text)];
@@ -2371,6 +2396,7 @@ struct SettledGroupReply {
 pub(crate) fn conversation_system_prompt(
     counter: &dyn TokenCounter,
     agent: &AgentProfile,
+    where_from: &WhereFrom,
     agents: &[AgentProfile],
 ) -> SystemPromptDraft {
     let mut writer = SlotWriter::new(counter);
@@ -2378,7 +2404,7 @@ pub(crate) fn conversation_system_prompt(
     writer.push(
         PromptSlotName::Platform,
         "\n\n",
-        ChannelAgentService::platform_context(agents, agent, None),
+        ChannelAgentService::platform_context(agents, agent, where_from, None),
     );
     writer.push(
         PromptSlotName::ConversationConvention,
@@ -2404,11 +2430,12 @@ pub(crate) struct AssembledRequest {
 pub(crate) fn assemble_conversation_messages(
     counter: &dyn TokenCounter,
     agent: &AgentProfile,
+    where_from: &WhereFrom,
     agents: &[AgentProfile],
     entries: &[ContextEntry],
     memory: Option<&str>,
 ) -> AssembledRequest {
-    let prompt = conversation_system_prompt(counter, agent, agents);
+    let prompt = conversation_system_prompt(counter, agent, where_from, agents);
     let mut messages = vec![ChatMessage::system(prompt.text)];
     if let Some(memory) = memory.filter(|memory| !memory.trim().is_empty()) {
         messages.push(ChatMessage::system(memory));
@@ -2573,6 +2600,7 @@ mod tests {
             &participants,
             Some("Coder"),
             None,
+            &WhereFrom::Desktop,
             &participants,
         );
         assert_eq!(
@@ -2585,7 +2613,12 @@ mod tests {
                  history: not the user's words and not your own reply. Answer the latest user \
                  message as yourself and do not speak for other participants.",
                 planner.build_system_prompt(),
-                ChannelAgentService::platform_context(&participants, &planner, None),
+                ChannelAgentService::platform_context(
+                    &participants,
+                    &planner,
+                    &WhereFrom::Desktop,
+                    None
+                ),
             )
         );
         assert_eq!(
@@ -2593,7 +2626,12 @@ mod tests {
             ESTIMATE_COUNTER.count(&group.text)
         );
 
-        let single = conversation_system_prompt(&ESTIMATE_COUNTER, &planner, &participants);
+        let single = conversation_system_prompt(
+            &ESTIMATE_COUNTER,
+            &planner,
+            &WhereFrom::Desktop,
+            &participants,
+        );
         assert_eq!(
             single.text,
             format!(
@@ -2601,7 +2639,12 @@ mod tests {
                  messages that follow are the retained conversation context. Reply to the latest \
                  user message, use tools when they help, and do not restate the context.",
                 planner.build_system_prompt(),
-                ChannelAgentService::platform_context(&participants, &planner, None),
+                ChannelAgentService::platform_context(
+                    &participants,
+                    &planner,
+                    &WhereFrom::Desktop,
+                    None
+                ),
             )
         );
         assert_eq!(
@@ -2625,6 +2668,7 @@ mod tests {
         let first = assemble_conversation_messages(
             &ESTIMATE_COUNTER,
             &agent,
+            &WhereFrom::Desktop,
             std::slice::from_ref(&agent),
             &entries,
             None,
@@ -2632,6 +2676,7 @@ mod tests {
         let second = assemble_conversation_messages(
             &ESTIMATE_COUNTER,
             &agent,
+            &WhereFrom::Desktop,
             std::slice::from_ref(&agent),
             &entries,
             None,
@@ -2660,6 +2705,7 @@ mod tests {
         let messages = assemble_conversation_messages(
             &ESTIMATE_COUNTER,
             &agent,
+            &WhereFrom::Desktop,
             std::slice::from_ref(&agent),
             &entries,
             Some(cowbot_core::memory::MEMORY_BLOCK_HEADER),
@@ -2675,6 +2721,7 @@ mod tests {
         let blank = assemble_conversation_messages(
             &ESTIMATE_COUNTER,
             &agent,
+            &WhereFrom::Desktop,
             std::slice::from_ref(&agent),
             &entries,
             Some("  "),
@@ -2703,6 +2750,7 @@ mod tests {
         let messages = assemble_conversation_messages(
             &ESTIMATE_COUNTER,
             &agent,
+            &WhereFrom::Desktop,
             std::slice::from_ref(&agent),
             &[assistant, tool],
             None,

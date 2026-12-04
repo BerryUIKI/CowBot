@@ -43,6 +43,20 @@ impl IntegrationKind {
         }
     }
 
+    /// The platform's own name, for text a person or a model reads.
+    ///
+    /// `as_str` is the storage key and the URL segment; a prompt that said
+    /// "telegram" would read as a lowercase machine token rather than the name
+    /// of the product the conversation is happening in.
+    pub fn display_name(self) -> &'static str {
+        match self {
+            IntegrationKind::Mattermost => "Mattermost",
+            IntegrationKind::Telegram => "Telegram",
+            IntegrationKind::Slack => "Slack",
+            IntegrationKind::Feishu => "Feishu",
+        }
+    }
+
     /// The CowBot user id a provisioned IM principal gets.
     ///
     /// Derived rather than generated, so two messages from the same IM user

@@ -10,6 +10,7 @@ use cowbot_core::channel::{Channel, ChannelId, ChannelMessage, Sender};
 use cowbot_core::conversation::{RouteSource, TurnId};
 use cowbot_core::error::{CowError, CowResult};
 use cowbot_core::identity::WorkspaceId;
+use cowbot_core::integration::IntegrationKind;
 use cowbot_core::mention::resolve_mentions;
 use cowbot_core::task::{Task, TaskId, TaskSource, TaskStatus};
 use cowbot_core::tool::ToolGate;
@@ -61,6 +62,9 @@ pub struct ChannelTurnOptions {
     /// Extra environment text appended to the platform context, for example
     /// registered projects the desktop can target with workspace tools.
     pub platform_context: Option<String>,
+    /// Execution environment. For posted replies an active binding can add an
+    /// IM delivery surface; it does not identify the reader (ADR-0074).
+    pub where_from: WhereFrom,
     /// Per-participant windows used by the group post-routing capacity check.
     ///
     /// Callers without model metadata (the CLI) pass nothing; the service then
@@ -76,7 +80,45 @@ impl Default for ChannelTurnOptions {
             use_model_permissions: false,
             approval_timeout: None,
             platform_context: None,
+            where_from: WhereFrom::default(),
             participant_capacity: Vec::new(),
+        }
+    }
+}
+
+/// Execution and possible delivery surfaces for the prompt (ADR-0074).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum WhereFrom {
+    /// Local execution, including the terminal.
+    #[default]
+    Desktop,
+    /// A shared workspace on a self-hosted server.
+    Server,
+    /// An external chat the workspace is bridged into.
+    Bridge { platform: IntegrationKind },
+}
+
+impl WhereFrom {
+    pub(crate) async fn for_channel(
+        &self,
+        store: &Store,
+        channel_id: &ChannelId,
+    ) -> CowResult<Self> {
+        Ok(match store.channel_integration(channel_id).await? {
+            Some(platform) => Self::Bridge { platform },
+            None => self.clone(),
+        })
+    }
+
+    /// The environment sentence sent to the model.
+    pub(crate) fn sentence(&self) -> String {
+        match self {
+            WhereFrom::Desktop => "you are running inside CowBot, in a local workspace".into(),
+            WhereFrom::Server => "you are running inside CowBot, in a shared workspace on a self-hosted server".into(),
+            WhereFrom::Bridge { platform } => format!(
+                "you are running inside CowBot. Replies in this channel can be mirrored to {platform}",
+                platform = platform.display_name()
+            ),
         }
     }
 }
@@ -247,6 +289,9 @@ impl ChannelAgentService {
             )));
         };
 
+        // A binding describes possible reply delivery, not the sender's origin.
+        let options = &self.bridged_options(channel_id, options).await?;
+
         // User-created conversations have their own participant set, fixed
         // model, and append-only context branch.
         if channel.is_conversation() {
@@ -363,8 +408,12 @@ impl ChannelAgentService {
             // Per addressee: the capability paragraph names the tools this
             // agent was granted, so one turn can describe different abilities
             // to different recipients.
-            let platform =
-                Self::platform_context(&agents, agent, options.platform_context.as_deref());
+            let platform = Self::platform_context(
+                &agents,
+                agent,
+                &options.where_from,
+                options.platform_context.as_deref(),
+            );
             scheduler.register_agent(agent.clone(), llm.clone(), tools.clone(), model);
             let memory = if direct {
                 self.memory
@@ -497,7 +546,12 @@ impl ChannelAgentService {
         // Strip the addressing mention so the model sees the question itself.
         let content = strip_addressing_mention(question, &agent.name);
 
-        let platform = Self::platform_context(&agents, &agent, options.platform_context.as_deref());
+        let platform = Self::platform_context(
+            &agents,
+            &agent,
+            &options.where_from,
+            options.platform_context.as_deref(),
+        );
         let draft = format!(
             "{platform}\n\n\
              You are answering a side question in a private, continuous \
@@ -643,6 +697,21 @@ impl ChannelAgentService {
         Ok("local-user".to_string())
     }
 
+    /// Add possible IM delivery to the prompt for a posted reply.
+    async fn bridged_options(
+        &self,
+        channel_id: &ChannelId,
+        options: &ChannelTurnOptions,
+    ) -> CowResult<ChannelTurnOptions> {
+        Ok(ChannelTurnOptions {
+            where_from: options
+                .where_from
+                .for_channel(&self.store, channel_id)
+                .await?,
+            ..options.clone()
+        })
+    }
+
     /// Environment shared by every channel turn.
     ///
     /// The capability paragraph names only the workspace tools `agent` may
@@ -650,9 +719,16 @@ impl ChannelAgentService {
     /// actions it had not been granted and then explain the failure to the
     /// user (ADR-0072). A profile with no workspace tools gets a line saying so
     /// instead of a list of actions it cannot take.
+    ///
+    /// `where_from` says where the reader is. It used to be a fixed sentence
+    /// claiming the workspace was a local one-person desktop — true of the
+    /// desktop, false of a team server and wrong in every IM channel, where the
+    /// reader is on Telegram or Slack and never sees the CowBot window at all
+    /// (ADR-0074).
     pub(crate) fn platform_context(
         agents: &[AgentProfile],
         agent: &AgentProfile,
+        where_from: &WhereFrom,
         extra: Option<&str>,
     ) -> String {
         let mut roster = agents
@@ -670,17 +746,22 @@ impl ChannelAgentService {
             .map(|extra| format!("\n\n{extra}"))
             .unwrap_or_default();
 
+        let rendering = match where_from {
+            WhereFrom::Bridge { .. } => "Use simple Markdown or plain text. Do not rely on desktop HTML artifacts or menus being visible.",
+            _ => "Normal answers use Markdown. In CowBot Desktop, a complete HTML document in a \
+                  ```html code block can run as a sandboxed artifact with inline CSS and \
+                  JavaScript but no network access or messaging back to CowBot.",
+        };
+
         format!(
-            "Environment: you are running inside CowBot, a local desktop workspace for a \
-             one-person company. The user is the operator and sees your reply in the CowBot app.\n\n\
+            "Environment: {where_from}.\n\n\
              Workspace agents:\n{roster}\n\n\
              {capabilities}\n\n\
-             Rendering: normal answers use Markdown. For an interactive interface, put a \
-             complete HTML document in a ```html code block; it runs in a sandbox with inline \
-             CSS and JavaScript but no network access, and it cannot send messages back.\n\n\
-             Rules: reply in the language of the latest user message. Do not invent or refer to \
-             external products such as Slack, Discord, Teams, or Feishu. If a request needs an \
-             action you cannot perform, explain the matching CowBot UI action plainly.{extra}",
+             Rendering: {rendering}\n\n\
+             Rules: reply in the language of the latest user message. Do not claim tools, \
+             permissions, or integrations you do not have. If an action is unavailable, \
+             explain the limitation and suggest an appropriate next step.{extra}",
+            where_from = where_from.sentence(),
             roster = roster.join("\n"),
             capabilities = capability_paragraph(agent),
             extra = extra,
@@ -1033,9 +1114,10 @@ mod tests {
         let quiet = agent_with_tools(&["read_file"]);
         let loud = agent_with_tools(&["create_channel", "instantiate_team"]);
         let agents = vec![quiet.clone(), loud.clone()];
+        let desktop = WhereFrom::Desktop;
 
-        let quiet_context = ChannelAgentService::platform_context(&agents, &quiet, None);
-        let loud_context = ChannelAgentService::platform_context(&agents, &loud, None);
+        let quiet_context = ChannelAgentService::platform_context(&agents, &quiet, &desktop, None);
+        let loud_context = ChannelAgentService::platform_context(&agents, &loud, &desktop, None);
 
         assert!(quiet_context.contains("no workspace action tools"));
         assert!(loud_context.contains("create_channel creates a group channel"));
@@ -1045,6 +1127,71 @@ mod tests {
         for context in [&quiet_context, &loud_context] {
             assert!(context.contains("Workspace agents:"));
             assert!(context.contains("Rendering:"));
+        }
+    }
+
+    #[test]
+    fn a_bridged_channel_tells_the_agent_where_its_reader_is() {
+        let agent = agent_with_tools(&["read_file"]);
+        let agents = vec![agent.clone()];
+        let bridged = WhereFrom::Bridge {
+            platform: IntegrationKind::Telegram,
+        };
+
+        let context = ChannelAgentService::platform_context(&agents, &agent, &bridged, None);
+
+        // The reader is on the platform, not in the desktop window.
+        assert!(context.contains("Telegram"), "{context}");
+        assert!(context.contains("can be mirrored"), "{context}");
+        assert!(!context.contains("```html"), "{context}");
+        // And the rule that forbade naming external products is gone: it would
+        // have made the model deny the room it is speaking into.
+        assert!(!context.contains("Do not invent or refer"), "{context}");
+    }
+
+    #[test]
+    fn a_desktop_workspace_is_still_described_as_one() {
+        let agent = agent_with_tools(&["read_file"]);
+        let agents = vec![agent.clone()];
+
+        let desktop =
+            ChannelAgentService::platform_context(&agents, &agent, &WhereFrom::Desktop, None);
+        let server =
+            ChannelAgentService::platform_context(&agents, &agent, &WhereFrom::Server, None);
+
+        assert!(desktop.contains("local workspace"), "{desktop}");
+        assert!(desktop.contains("```html"), "{desktop}");
+        // A team server is not one person's desktop, and saying so would be the
+        // same untruth in the other direction (ADR-0074).
+        assert!(server.contains("shared workspace"), "{server}");
+        assert!(!server.contains("one-person company"), "{server}");
+    }
+
+    /// A lost `\` line continuation folds the next source line's indentation
+    /// into the sentence as one long run of spaces. The prompt still compiles
+    /// and substring assertions still pass, so only a check on the shape
+    /// catches it.
+    #[test]
+    fn the_environment_prompt_has_no_collapsed_line_continuations() {
+        let agent = agent_with_tools(&["read_file"]);
+        let agents = vec![agent.clone()];
+        let environments = [
+            WhereFrom::Desktop,
+            WhereFrom::Server,
+            WhereFrom::Bridge {
+                platform: IntegrationKind::Slack,
+            },
+        ];
+
+        for environment in environments {
+            let context =
+                ChannelAgentService::platform_context(&agents, &agent, &environment, None);
+            // `roster.join("\n")` and the `\n\n` separators are the only
+            // whitespace runs the prompt is meant to contain.
+            assert!(
+                !context.contains("  "),
+                "{environment:?} prompt has a collapsed continuation: {context:?}"
+            );
         }
     }
 }
