@@ -37,6 +37,7 @@ use cowbot_core::run::{Run, RunId, ToolCallRecord};
 use cowbot_core::task::{Task, TaskId};
 use cowbot_core::template::TemplateDocument;
 use cowbot_core::tool::ToolDefinition;
+use cowbot_core::usage::{UsageGroupBy, UsageRange, UsageReport};
 use reqwest::{Client as HttpClient, Method, StatusCode};
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
@@ -1373,6 +1374,26 @@ impl Client for RemoteClient {
         let mut path = format!("{}?limit={limit}", self.workspace_path("/audit"));
         if let Some(source) = source {
             path.push_str(&format!("&source={source}"));
+        }
+        self.request(Method::GET, path, None).await
+    }
+
+    async fn usage_report(
+        &self,
+        range: UsageRange,
+        group_by: UsageGroupBy,
+    ) -> CowResult<UsageReport> {
+        let mut path = format!(
+            "{}?group_by={}",
+            self.workspace_path("/usage"),
+            group_by.as_str()
+        );
+        match range {
+            UsageRange::Today => path.push_str("&range=today"),
+            UsageRange::Days { days } => {
+                path.push_str(&format!("&range=days&days={}", days.clamp(1, 3_650)))
+            }
+            UsageRange::All => path.push_str("&range=all"),
         }
         self.request(Method::GET, path, None).await
     }

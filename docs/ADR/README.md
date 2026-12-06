@@ -79,6 +79,7 @@ These records accompany the [architecture](../ARCHITECTURE.md). A decision descr
 | [0073](0073-one-draft-release-per-tag.md) | One draft release per tag, and the builds upload into it |
 | [0074](0074-prompt-environment-and-server-previews.md) | Prompt environment and server previews |
 | [0075](0075-a-channel-reply-names-its-channel.md) | A channel reply's turn names its channel |
+| [0076](0076-usage-reports-and-derived-cost.md) | Usage reports, and a cost derived from device-local prices |
 
 For a new decision, copy [the template](TEMPLATE.md), assign the next unused four-digit number, and use a descriptive English filename. Discuss it in a linked issue/PR. Record context, alternatives, consequences, and status; do not silently rewrite an accepted decision when direction changes. Add a superseding record and link both records instead.
 

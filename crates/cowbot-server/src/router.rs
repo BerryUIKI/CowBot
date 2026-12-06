@@ -239,6 +239,10 @@ pub fn app(state: AppState) -> Router {
             get(tasks::list_audit),
         )
         .route(
+            "/api/v1/workspaces/{workspace_id}/usage",
+            get(tasks::usage_report),
+        )
+        .route(
             "/api/v1/workspaces/{workspace_id}/approvals",
             get(tasks::pending_approvals),
         )

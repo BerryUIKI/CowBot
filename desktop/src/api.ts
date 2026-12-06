@@ -37,6 +37,9 @@ import type {
   MemorySettingsUpdate,
   ModelMetadata,
   ModelSettings,
+  UsageGroupBy,
+  UsageRange,
+  UsageView,
   NoteSave,
   RoutingMode,
   OnboardingState,
@@ -596,6 +599,13 @@ export function getAuditEvents(
   source: string | null = null,
 ): Promise<AuditEvent[]> {
   return invoke<AuditEvent[]>("list_audit_events", { limit, source });
+}
+
+export function getUsageReport(
+  range: UsageRange,
+  groupBy: UsageGroupBy,
+): Promise<UsageView> {
+  return invoke<UsageView>("get_usage_report", { range, groupBy });
 }
 
 export function getModelSettings(): Promise<ModelSettings> {

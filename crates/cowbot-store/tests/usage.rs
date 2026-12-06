@@ -166,3 +166,101 @@ async fn unknown_call_kinds_are_reported_as_storage_errors() {
     let error = store.list_llm_calls_for_task(&task.id).await.unwrap_err();
     assert!(error.to_string().contains("unknown LLM call kind"));
 }
+
+/// The report is scoped to one workspace, and its rows add up to its totals.
+///
+/// `llm_calls` has no workspace column, so this is the test that proves the
+/// channel and task joins place a call correctly, and that a call belonging to
+/// another workspace never leaks into the numbers.
+#[tokio::test]
+async fn a_usage_report_scopes_to_one_workspace_and_groups_its_rows() {
+    let store = test_store().await;
+    let workspace = seed_workspace(&store).await;
+    let other = Workspace::new("Somebody Else");
+    store.create_workspace(&other).await.unwrap();
+
+    let agent_id = AgentId::new("agent-coder");
+    let profile = cowbot_core::agent::AgentProfile::new("Coder", "Engineer", "Write", "Ship");
+    store.upsert_agent(&workspace.id, &profile).await.unwrap();
+
+    // Mine, through a channel.
+    let channel = Channel::new("general", "Team");
+    store.create_channel(&workspace.id, &channel).await.unwrap();
+    let mut mine = record(None, None, &agent_id, None, Utc::now());
+    mine.channel_id = Some(channel.id.clone());
+    mine.usage = Some(TokenUsage {
+        uncached_input_tokens: 1_000,
+        cached_input_tokens: 200,
+        cache_write_input_tokens: 0,
+        output_tokens: 300,
+        reasoning_tokens: 0,
+    });
+    store.record_llm_call(&mine).await.unwrap();
+
+    // Mine, through a task.
+    let task = Task::new("Ship it", "Shipped").assign_to(agent_id.clone());
+    store.create_task(&workspace.id, None, &task).await.unwrap();
+    let run = Run::new(task.id.clone(), agent_id.clone());
+    store.create_run(&run).await.unwrap();
+    let mut via_task = record(Some(&run), Some(&task), &agent_id, None, Utc::now());
+    via_task.usage = Some(TokenUsage {
+        uncached_input_tokens: 500,
+        cached_input_tokens: 0,
+        cache_write_input_tokens: 0,
+        output_tokens: 100,
+        reasoning_tokens: 0,
+    });
+    store.record_llm_call(&via_task).await.unwrap();
+
+    // Somebody else's, through their own channel.
+    let their_channel = Channel::new("their", "Their workspace");
+    store
+        .create_channel(&other.id, &their_channel)
+        .await
+        .unwrap();
+    let mut theirs = record(None, None, &agent_id, None, Utc::now());
+    theirs.channel_id = Some(their_channel.id.clone());
+    theirs.usage = Some(TokenUsage {
+        uncached_input_tokens: 9_999,
+        ..TokenUsage::default()
+    });
+    store.record_llm_call(&theirs).await.unwrap();
+
+    let report = store
+        .usage_report(
+            &workspace.id,
+            cowbot_core::usage::UsageRange::All,
+            cowbot_core::usage::UsageGroupBy::Model,
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(report.totals.calls, 2, "only this workspace's calls");
+    assert_eq!(report.totals.uncached_input_tokens, 1_500);
+    assert_eq!(report.totals.cached_input_tokens, 200);
+    assert_eq!(report.totals.output_tokens, 400);
+    assert_eq!(report.totals.total_tokens(), 2_100);
+
+    // Both calls used one model, so one group covering everything.
+    assert_eq!(report.groups.len(), 1);
+    assert_eq!(report.groups[0].id.as_deref(), Some("deepseek-chat"));
+    assert_eq!(report.groups[0].totals, report.totals);
+    assert_eq!(report.group_by, cowbot_core::usage::UsageGroupBy::Model);
+
+    // Two calls recorded today: one daily bucket covering both.
+    assert_eq!(report.days.len(), 1);
+    assert_eq!(report.days[0].totals, report.totals);
+
+    // A ranged report excludes the future and keeps everything in the window.
+    let today = store
+        .usage_report(
+            &workspace.id,
+            cowbot_core::usage::UsageRange::Today,
+            cowbot_core::usage::UsageGroupBy::CallKind,
+        )
+        .await
+        .unwrap();
+    assert_eq!(today.totals, report.totals);
+    assert_eq!(today.groups.len(), 1);
+    assert_eq!(today.groups[0].id.as_deref(), Some("agent"));
+}

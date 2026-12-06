@@ -28,6 +28,7 @@ use cowbot_core::run::{Run, RunId, ToolCallRecord};
 use cowbot_core::task::{Task, TaskId};
 use cowbot_core::template::TemplateDocument;
 use cowbot_core::tool::ToolDefinition;
+use cowbot_core::usage::{UsageGroupBy, UsageRange, UsageReport};
 use cowbot_core::worktree::TaskWorktree;
 use serde::Serialize;
 use tokio::sync::mpsc;
@@ -519,6 +520,18 @@ pub trait Client: Send + Sync {
         limit: u32,
         source: Option<&str>,
     ) -> CowResult<Vec<AuditEvent>>;
+
+    /// Token totals for one window, grouped and per day.
+    ///
+    /// This is a read of what `llm_calls` already recorded (ADR-0029): it never
+    /// writes, never changes a turn, and costs no model call. A caller that
+    /// wants cost must price the tokens itself, because a price lives in the
+    /// device's provider configuration and not in the workspace.
+    async fn usage_report(
+        &self,
+        range: UsageRange,
+        group_by: UsageGroupBy,
+    ) -> CowResult<UsageReport>;
 
     /// Workspace-level allow / ask / deny rules for tool calls.
     async fn list_permission_rules(&self) -> CowResult<Vec<PermissionRule>>;

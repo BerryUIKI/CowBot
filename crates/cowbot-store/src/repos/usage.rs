@@ -1,9 +1,14 @@
+use chrono::Utc;
 use cowbot_core::agent::AgentId;
 use cowbot_core::channel::ChannelId;
 use cowbot_core::error::{CowError, CowResult};
+use cowbot_core::identity::WorkspaceId;
 use cowbot_core::run::RunId;
 use cowbot_core::task::TaskId;
-use cowbot_core::usage::{LlmCallKind, LlmCallRecord, TokenUsage, UsageTotals};
+use cowbot_core::usage::{
+    LlmCallKind, LlmCallRecord, TokenUsage, UsageDay, UsageGroupBy, UsageGroupRow, UsageRange,
+    UsageReport, UsageTotals,
+};
 
 use crate::error::{db, parse_datetime, parse_json};
 use crate::store::Store;
@@ -268,6 +273,180 @@ impl Store {
         .await
         .map_err(db)?;
         Ok(row.into_domain())
+    }
+
+    /// Every call in `[start, now]` for one workspace, grouped and totalled.
+    ///
+    /// The filter runs through the channel for chat calls and through the task
+    /// for task calls. `llm_calls` has no workspace column: a call is placed by
+    /// whatever it belongs to, and a `summary` or `compact` call placed on a
+    /// channel belongs to that channel's workspace. A call with neither a
+    /// channel nor a task cannot be placed and is excluded.
+    ///
+    /// Group labels come from the agent and channel tables in the same
+    /// statement. A call that has no value for the grouping key — a router
+    /// call has no agent, a task call may have no channel — collapses into one
+    /// `id = None` bucket rather than being dropped, so the groups add up to
+    /// the totals.
+    pub async fn usage_report(
+        &self,
+        workspace_id: &WorkspaceId,
+        range: UsageRange,
+        group_by: UsageGroupBy,
+    ) -> CowResult<UsageReport> {
+        let end = Utc::now();
+        let start = range.start(end);
+        let start_text = start.map(|value| value.to_rfc3339());
+        let end_text = end.to_rfc3339();
+
+        // One predicate, used by every column of the report, so the totals and
+        // the rows can never disagree.
+        let scope = "FROM llm_calls c
+             LEFT JOIN channels ch ON ch.id = c.channel_id
+             LEFT JOIN tasks t ON t.id = c.task_id
+             LEFT JOIN agent_profiles a ON a.id = c.agent_id
+             WHERE COALESCE(ch.workspace_id, t.workspace_id) = ?
+               AND c.created_at <= ?
+               AND (? IS NULL OR c.created_at >= ?)";
+
+        let totals = sqlx::query_as::<_, UsageTotalsRow>(&format!(
+            "SELECT COUNT(*) AS calls,
+                    COALESCE(SUM(c.uncached_input_tokens), 0) AS uncached_input_tokens,
+                    COALESCE(SUM(c.cached_input_tokens), 0) AS cached_input_tokens,
+                    COALESCE(SUM(c.cache_write_input_tokens), 0) AS cache_write_input_tokens,
+                    COALESCE(SUM(c.output_tokens), 0) AS output_tokens,
+                    COALESCE(SUM(c.reasoning_tokens), 0) AS reasoning_tokens
+             {scope}"
+        ))
+        .bind(&workspace_id.0)
+        .bind(&end_text)
+        .bind(&start_text)
+        .bind(&start_text)
+        .fetch_one(self.pool())
+        .await
+        .map_err(db)?
+        .into_domain();
+
+        let days = sqlx::query_as::<_, UsageDayRow>(&format!(
+            "SELECT substr(c.created_at, 1, 10) AS day,
+                    COUNT(*) AS calls,
+                    COALESCE(SUM(c.uncached_input_tokens), 0) AS uncached_input_tokens,
+                    COALESCE(SUM(c.cached_input_tokens), 0) AS cached_input_tokens,
+                    COALESCE(SUM(c.cache_write_input_tokens), 0) AS cache_write_input_tokens,
+                    COALESCE(SUM(c.output_tokens), 0) AS output_tokens,
+                    COALESCE(SUM(c.reasoning_tokens), 0) AS reasoning_tokens
+             {scope}
+             GROUP BY day
+             ORDER BY day"
+        ))
+        .bind(&workspace_id.0)
+        .bind(&end_text)
+        .bind(&start_text)
+        .bind(&start_text)
+        .fetch_all(self.pool())
+        .await
+        .map_err(db)?
+        .into_iter()
+        .map(UsageDayRow::into_domain)
+        .collect();
+
+        let (key, label) = match group_by {
+            UsageGroupBy::Model => ("c.model", "c.model"),
+            UsageGroupBy::Agent => ("c.agent_id", "a.name"),
+            UsageGroupBy::CallKind => ("c.call_kind", "c.call_kind"),
+            UsageGroupBy::Channel => ("c.channel_id", "ch.name"),
+        };
+        let groups = sqlx::query_as::<_, UsageGroupRowRaw>(&format!(
+            "SELECT {key} AS id, {label} AS label,
+                    COUNT(*) AS calls,
+                    COALESCE(SUM(c.uncached_input_tokens), 0) AS uncached_input_tokens,
+                    COALESCE(SUM(c.cached_input_tokens), 0) AS cached_input_tokens,
+                    COALESCE(SUM(c.cache_write_input_tokens), 0) AS cache_write_input_tokens,
+                    COALESCE(SUM(c.output_tokens), 0) AS output_tokens,
+                    COALESCE(SUM(c.reasoning_tokens), 0) AS reasoning_tokens
+             {scope}
+             GROUP BY {key}
+             ORDER BY COALESCE(SUM(c.output_tokens), 0)
+                    + COALESCE(SUM(c.uncached_input_tokens), 0)
+                    + COALESCE(SUM(c.cached_input_tokens), 0)
+                    + COALESCE(SUM(c.cache_write_input_tokens), 0) DESC"
+        ))
+        .bind(&workspace_id.0)
+        .bind(&end_text)
+        .bind(&start_text)
+        .bind(&start_text)
+        .fetch_all(self.pool())
+        .await
+        .map_err(db)?
+        .into_iter()
+        .map(UsageGroupRowRaw::into_domain)
+        .collect();
+
+        Ok(UsageReport {
+            range,
+            totals,
+            days,
+            groups,
+            group_by,
+        })
+    }
+}
+
+#[derive(sqlx::FromRow)]
+struct UsageDayRow {
+    day: String,
+    calls: i64,
+    uncached_input_tokens: i64,
+    cached_input_tokens: i64,
+    cache_write_input_tokens: i64,
+    output_tokens: i64,
+    reasoning_tokens: i64,
+}
+
+impl UsageDayRow {
+    fn into_domain(self) -> UsageDay {
+        let count = |value: i64| value.max(0) as u64;
+        UsageDay {
+            day: self.day,
+            totals: UsageTotals {
+                calls: count(self.calls),
+                uncached_input_tokens: count(self.uncached_input_tokens),
+                cached_input_tokens: count(self.cached_input_tokens),
+                cache_write_input_tokens: count(self.cache_write_input_tokens),
+                output_tokens: count(self.output_tokens),
+                reasoning_tokens: count(self.reasoning_tokens),
+            },
+        }
+    }
+}
+
+#[derive(sqlx::FromRow)]
+struct UsageGroupRowRaw {
+    id: Option<String>,
+    label: Option<String>,
+    calls: i64,
+    uncached_input_tokens: i64,
+    cached_input_tokens: i64,
+    cache_write_input_tokens: i64,
+    output_tokens: i64,
+    reasoning_tokens: i64,
+}
+
+impl UsageGroupRowRaw {
+    fn into_domain(self) -> UsageGroupRow {
+        let count = |value: i64| value.max(0) as u64;
+        UsageGroupRow {
+            id: self.id,
+            label: self.label,
+            totals: UsageTotals {
+                calls: count(self.calls),
+                uncached_input_tokens: count(self.uncached_input_tokens),
+                cached_input_tokens: count(self.cached_input_tokens),
+                cache_write_input_tokens: count(self.cache_write_input_tokens),
+                output_tokens: count(self.output_tokens),
+                reasoning_tokens: count(self.reasoning_tokens),
+            },
+        }
     }
 }
 
