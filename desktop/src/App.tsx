@@ -148,6 +148,7 @@ import type {
   ApprovalRisk,
 } from "./types";
 import { approvalLevelLabel, isActiveOverviewStatus } from "./types";
+import { templateName } from "./templates";
 import { useUpdater } from "./updater";
 
 type View = "chat" | "tasks" | "settings";
@@ -4672,7 +4673,7 @@ export default function App() {
                     >
                       {templates.map((template) => (
                         <option key={template.id} value={template.id}>
-                          {template.name}
+                          {templateName(template)}
                         </option>
                       ))}
                     </select>

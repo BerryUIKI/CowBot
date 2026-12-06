@@ -11,6 +11,7 @@ import { PromptSnapshotAuditPanel } from "./PromptSnapshotViewer";
 import IntegrationSettings from "./IntegrationSettings";
 import ServerSettings from "./ServerSettings";
 import UpdateProgress from "./UpdateProgress";
+import { templateDescription, templateKindLabel, templateName } from "./templates";
 import { errorMessage } from "./errors";
 import { formatDateTime } from "./format";
 import {
@@ -713,40 +714,47 @@ export default function SettingsView({
                   <p className="settings-empty">{t("settings.team.noTemplates")}</p>
                 ) : (
                   <ul className="settings-list">
-                    {templates.map((template) => (
-                      <li key={template.id} className="settings-card">
-                        <div className="settings-card-head">
-                          <span className="settings-card-title">{template.name}</span>
-                          <span className="settings-badge">{template.kind}</span>
-                        </div>
-                        {template.description ? (
-                          <p className="settings-card-body">{template.description}</p>
-                        ) : null}
-                        <div className="settings-card-foot">
-                          <span className="settings-meta-inline">
-                            {t(
-                              template.agents.length === 1
-                                ? "settings.team.agentCountOne"
-                                : "settings.team.agentCountOther",
-                              { count: template.agents.length },
-                            )}
-                          </span>
-                          <button
-                            type="button"
-                            className="ghost-button"
-                            onClick={() => {
-                              onSelectTemplate(template.id);
-                              onAddAgents();
-                            }}
-                            disabled={busy === "add-agents"}
-                          >
-                            {busy === "add-agents" && templateId === template.id
-                              ? t("settings.team.adding")
-                              : t("settings.team.addAgents")}
-                          </button>
-                        </div>
-                      </li>
-                    ))}
+                    {templates.map((template) => {
+                      const description = templateDescription(template);
+                      return (
+                        <li key={template.id} className="settings-card">
+                          <div className="settings-card-head">
+                            <span className="settings-card-title">
+                              {templateName(template)}
+                            </span>
+                            <span className="settings-badge">
+                              {templateKindLabel(template.kind)}
+                            </span>
+                          </div>
+                          {description ? (
+                            <p className="settings-card-body">{description}</p>
+                          ) : null}
+                          <div className="settings-card-foot">
+                            <span className="settings-meta-inline">
+                              {t(
+                                template.agents.length === 1
+                                  ? "settings.team.agentCountOne"
+                                  : "settings.team.agentCountOther",
+                                { count: template.agents.length },
+                              )}
+                            </span>
+                            <button
+                              type="button"
+                              className="ghost-button"
+                              onClick={() => {
+                                onSelectTemplate(template.id);
+                                onAddAgents();
+                              }}
+                              disabled={busy === "add-agents"}
+                            >
+                              {busy === "add-agents" && templateId === template.id
+                                ? t("settings.team.adding")
+                                : t("settings.team.addAgents")}
+                            </button>
+                          </div>
+                        </li>
+                      );
+                    })}
                   </ul>
                 )}
               </section>

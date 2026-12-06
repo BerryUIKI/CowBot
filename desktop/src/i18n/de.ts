@@ -181,6 +181,24 @@ export const de: Catalog = {
       edit: "Bearbeiten",
       defaultModel: "Standardmodell",
       noTools: "keine Tools",
+      kind: {
+        agent: "Agent",
+        team: "Team",
+      },
+      builtin: {
+        "builtin-general-assistant": {
+          name: "Hauptassistent",
+          description: "Ein leitender Assistent, der Ziele in konkrete Arbeit zerlegt, spezialisierte Agenten koordiniert und einen Ein-Personen-Arbeitsbereich in Bewegung hält.",
+        },
+        "builtin-research-team": {
+          name: "Forschungsteam",
+          description: "Ein Team aus Planer, Rechercheur und Autor für strukturierte Forschungsberichte.",
+        },
+        "builtin-software-team": {
+          name: "Softwareentwicklungsteam",
+          description: "Ein Team aus Planer, Entwickler und Prüfer zum Umsetzen und Verifizieren von Softwareänderungen.",
+        },
+      },
     },
     approvals: {
       title: "Sitzungsgenehmigungen",

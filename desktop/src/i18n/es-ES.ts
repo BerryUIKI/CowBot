@@ -176,6 +176,24 @@ export const esES: Catalog = {
       edit: "Editar",
       defaultModel: "modelo predeterminado",
       noTools: "sin herramientas",
+      kind: {
+        agent: "Agente",
+        team: "Equipo",
+      },
+      builtin: {
+        "builtin-general-assistant": {
+          name: "Asistente principal",
+          description: "Un asistente principal que divide los objetivos en trabajo concreto, coordina agentes especializados y mantiene en marcha un espacio de trabajo individual.",
+        },
+        "builtin-research-team": {
+          name: "Equipo de investigación",
+          description: "Un equipo de planificación, investigación y redacción para producir informes de investigación estructurados.",
+        },
+        "builtin-software-team": {
+          name: "Equipo de desarrollo de software",
+          description: "Un equipo de planificación, desarrollo y revisión para implementar y verificar cambios de software.",
+        },
+      },
     },
     approvals: {
       title: "Aprobaciones de la sesión",

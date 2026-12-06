@@ -163,7 +163,25 @@ export const zhTW: Catalog = {
       "noAgents": "還沒有代理。",
       "edit": "編輯",
       "defaultModel": "預設模型",
-      "noTools": "無工具"
+      "noTools": "無工具",
+      "kind": {
+        "agent": "代理",
+        "team": "團隊",
+      },
+      "builtin": {
+        "builtin-general-assistant": {
+          "name": "主要助理",
+          "description": "負責統籌的主要助理，把目標拆解為具體工作、協調專業代理，讓一人公司持續運轉。",
+        },
+        "builtin-research-team": {
+          "name": "研究團隊",
+          "description": "由規劃者、研究員與撰寫者組成的團隊，用於產出結構化的研究報告。",
+        },
+        "builtin-software-team": {
+          "name": "軟體開發團隊",
+          "description": "由規劃者、編碼者與審查者組成的團隊，用於實作並驗證軟體變更。",
+        },
+      },
     },
     "approvals": {
       "title": "對話核准",

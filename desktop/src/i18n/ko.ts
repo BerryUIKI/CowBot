@@ -174,6 +174,24 @@ export const ko: Catalog = {
       edit: "편집",
       defaultModel: "기본 모델",
       noTools: "도구 없음",
+      kind: {
+        agent: "에이전트",
+        team: "팀",
+      },
+      builtin: {
+        "builtin-general-assistant": {
+          name: "메인 어시스턴트",
+          description: "목표를 구체적인 작업으로 나누고 전문 에이전트를 조율하며 1인 워크스페이스를 계속 움직이는 수석 어시스턴트입니다.",
+        },
+        "builtin-research-team": {
+          name: "리서치 팀",
+          description: "구조화된 리서치 보고서를 만들기 위한 기획자, 연구원, 작성자 팀입니다.",
+        },
+        "builtin-software-team": {
+          name: "소프트웨어 개발 팀",
+          description: "소프트웨어 변경을 구현하고 검증하기 위한 기획자, 코더, 리뷰어 팀입니다.",
+        },
+      },
     },
     approvals: {
       title: "세션 승인",

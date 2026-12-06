@@ -178,6 +178,34 @@ export const en = {
       edit: "Edit",
       defaultModel: "default model",
       noTools: "no tools",
+      kind: {
+        agent: "Agent",
+        team: "Team",
+      },
+      // Built-in templates ship English copy (ADR-0050 §7). The desktop
+      // translates the *presentation* of a built-in by id, because it cannot
+      // translate a value it does not own: an imported template keeps whatever
+      // its document says. A built-in's name and description never reach a
+      // prompt, so both are safe to translate. Agent names appear on the
+      // onboarding "already added" check and stay untranslated; agent role and
+      // goal are prompt inputs and stay untranslated too.
+      builtin: {
+        "builtin-general-assistant": {
+          name: "Main Assistant",
+          description:
+            "A primary assistant that breaks goals into work, coordinates specialist agents, and keeps a one-person workspace moving.",
+        },
+        "builtin-research-team": {
+          name: "Research Team",
+          description:
+            "A planner, researcher, and writer team for producing structured research reports.",
+        },
+        "builtin-software-team": {
+          name: "Software Development Team",
+          description:
+            "A planner, coder, and reviewer team for implementing and verifying software changes.",
+        },
+      },
     },
     approvals: {
       title: "Session approvals",

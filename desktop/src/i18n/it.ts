@@ -182,6 +182,24 @@ export const it: Catalog = {
       edit: "Modifica",
       defaultModel: "modello predefinito",
       noTools: "nessuno strumento",
+      kind: {
+        agent: "Agente",
+        team: "Team",
+      },
+      builtin: {
+        "builtin-general-assistant": {
+          name: "Assistente principale",
+          description: "Un assistente principale che scompone gli obiettivi in lavoro concreto, coordina gli agenti specializzati e mantiene in movimento uno spazio di lavoro individuale.",
+        },
+        "builtin-research-team": {
+          name: "Team di ricerca",
+          description: "Un team di pianificazione, ricerca e scrittura per produrre report di ricerca strutturati.",
+        },
+        "builtin-software-team": {
+          name: "Team di sviluppo software",
+          description: "Un team di pianificazione, sviluppo e revisione per implementare e verificare modifiche al software.",
+        },
+      },
     },
     approvals: {
       title: "Approvazioni della sessione",

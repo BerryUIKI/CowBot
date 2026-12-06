@@ -177,6 +177,24 @@ export const ptBR: Catalog = {
       edit: "Editar",
       defaultModel: "modelo padrão",
       noTools: "sem ferramentas",
+      kind: {
+        agent: "Agente",
+        team: "Equipe",
+      },
+      builtin: {
+        "builtin-general-assistant": {
+          name: "Assistente principal",
+          description: "Um assistente principal que divide objetivos em trabalho concreto, coordena agentes especialistas e mantém um espaço de trabalho individual em movimento.",
+        },
+        "builtin-research-team": {
+          name: "Equipe de pesquisa",
+          description: "Uma equipe de planejamento, pesquisa e redação para produzir relatórios de pesquisa estruturados.",
+        },
+        "builtin-software-team": {
+          name: "Equipe de desenvolvimento de software",
+          description: "Uma equipe de planejamento, desenvolvimento e revisão para implementar e verificar mudanças de software.",
+        },
+      },
     },
     approvals: {
       title: "Aprovações da sessão",
