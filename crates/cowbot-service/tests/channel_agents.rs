@@ -1,8 +1,11 @@
 use std::sync::Arc;
 
+use cowbot_bus::bus::RecordingBus;
 use cowbot_bus::EventBus;
 use cowbot_core::agent::AgentProfile;
 use cowbot_core::channel::Sender;
+use cowbot_core::event::EventPayload;
+use cowbot_core::turn::{TurnEvent, TurnTarget};
 use cowbot_llm::MockLlmProvider;
 use cowbot_service::{bootstrap_local, ChannelAgentService, ChannelService, ChannelTurnOptions};
 use cowbot_store::Store;
@@ -294,4 +297,91 @@ async fn a_direct_conversation_ignores_mentions_of_others() {
     assert!(messages
         .iter()
         .all(|message| !matches!(message.sender, Sender::System)));
+}
+
+/// A direct-chat reply must publish a turn the desktop can place.
+///
+/// The desktop draws a streaming bubble only for a turn whose target names the
+/// channel it has open. A channel mention turn that published a task target
+/// instead streamed its text into a turn the UI never showed, and the user saw
+/// the typing dots until the stored message arrived in one block.
+#[tokio::test]
+async fn a_channel_turn_streams_into_the_channel_it_belongs_to() {
+    let store = Store::connect_in_memory().await.unwrap();
+    store.migrate().await.unwrap();
+    let recorder = RecordingBus::new();
+    let bus = recorder.bus().clone();
+    let context = bootstrap_local(&store).await.unwrap();
+    store
+        .upsert_agent(
+            &context.workspace.id,
+            &AgentProfile::new("Planner", "Architect", "Plan", "Careful"),
+        )
+        .await
+        .unwrap();
+    let channels = ChannelService::new(store.clone(), bus.clone());
+    let channel = channels
+        .create_channel(&context.workspace.id, "general", "")
+        .await
+        .unwrap();
+    let agents = ChannelAgentService::new(store.clone(), bus, context.workspace.id.clone());
+
+    let question = channels
+        .post_message(
+            &channel.id,
+            Sender::User("user-1".to_string()),
+            "@Planner what next?",
+        )
+        .await
+        .unwrap();
+
+    agents
+        .reply(
+            &channel.id,
+            &question,
+            Arc::new(MockLlmProvider::echo()),
+            ToolRegistry::new(),
+            "mock-model",
+            &options(),
+        )
+        .await
+        .unwrap();
+
+    let turns: Vec<TurnEvent> = recorder
+        .events()
+        .into_iter()
+        .filter_map(|event| match event.payload {
+            EventPayload::Turn(turn) => Some(turn),
+            _ => None,
+        })
+        .collect();
+
+    let started = turns
+        .iter()
+        .find(|event| matches!(event, TurnEvent::TurnStarted { .. }))
+        .expect("the turn announced itself");
+    match started {
+        TurnEvent::TurnStarted { target, .. } => match target {
+            TurnTarget::Conversation { channel_id, .. } => {
+                assert_eq!(
+                    channel_id.0, channel.id.0,
+                    "the turn must name the channel the reply lands in"
+                );
+            }
+            other => panic!("a channel reply published a non-channel target: {other:?}"),
+        },
+        _ => unreachable!(),
+    }
+
+    let text: String = turns
+        .iter()
+        .filter_map(|event| match event {
+            TurnEvent::TextDelta { text, .. } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        !text.is_empty(),
+        "the reply streamed as deltas, not one stored message"
+    );
 }
