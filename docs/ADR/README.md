@@ -83,6 +83,7 @@ These records accompany the [architecture](../ARCHITECTURE.md). A decision descr
 | [0077](0077-credits-and-hosted-profile.md) | Credits, open registration, and the hosted deployment profile |
 | [0078](0078-hosted-turns-without-host-tools.md) | Hosted turns do not get host tools |
 | [0079](0079-official-api-as-a-model-provider.md) | The official API is a model provider |
+| [0080](0080-the-note-editor-is-called-a-system-prompt.md) | The note editor is called a system prompt |
 
 For a new decision, copy [the template](TEMPLATE.md), assign the next unused four-digit number, and use a descriptive English filename. Discuss it in a linked issue/PR. Record context, alternatives, consequences, and status; do not silently rewrite an accepted decision when direction changes. Add a superseding record and link both records instead.
 

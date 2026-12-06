@@ -13,10 +13,13 @@ interface NotesEditorProps {
 }
 
 /**
- * Editor for the workspace note (`channelId` omitted) or a conversation note.
+ * Editor for the workspace system prompt (`channelId` omitted) or a
+ * conversation's own.
  *
- * Writes are redacted by the service. The editor reports a redaction so the
- * user knows the saved text may differ from what they typed.
+ * The stored entity is a `Note` (ADR-0033); the UI calls it a system prompt
+ * because that is what it becomes: a second `system` message on every request
+ * in its scope. Writes are redacted by the service. The editor reports a
+ * redaction so the user knows the saved text may differ from what they typed.
  */
 export default function NotesEditor({
   channelId,

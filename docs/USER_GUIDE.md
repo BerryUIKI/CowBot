@@ -635,19 +635,26 @@ cannot act as a command.
 - **Scopes.** An entry is workspace-shared (every agent, every conversation), an
   agent's own memory (all of that agent's conversations and tasks), a
   conversation-shared entry (every participant of one conversation), or one
-  agent's memory inside one conversation. A more specific entry wins ties. Notes
-  come in two scopes: one workspace note and one note per conversation.
-- **Settings → Memory** edits the workspace note, turns recall and extraction on
-  or off, sets the notes and recall budgets (100–8,000 tokens each), and lists
-  entries with status, scope, agent, and conversation filters. You can add,
+  agent's memory inside one conversation. A more specific entry wins ties. The
+  system prompt comes in two scopes: one workspace system prompt and one per
+  conversation.
+- **Settings → Memory** edits the workspace system prompt, turns recall and
+  extraction on or off, sets the system prompt and recall budgets (100–8,000
+  tokens each), and lists entries with status, scope, agent, and conversation
+  filters. You can add,
   edit, pin, archive, and delete entries there. Pending candidates appear under
   **Pending review** with **Approve**, **Edit**, and **Dismiss**; approval makes
   an entry active, dismissal archives it.
-- **Conversation note.** Open a conversation's context popover and use
-  **Conversation note** to edit text shared with every participant. It is
-  injected before that conversation's context branch. Direct conversations and
-  group channels have no note of their own; the workspace note still applies to
-  tasks.
+- **Conversation system prompt.** Open a conversation's context popover and use
+  **Conversation system prompt** to edit text sent to every participant before
+  that conversation's context branch. Direct conversations and group channels
+  have no prompt of their own; the workspace system prompt still applies to
+  them.
+- **What the system prompt is.** The text is sent as a second `system` message
+  on every request in its scope. CowBot marks the block as reference data, so
+  an agent is told to treat it as information rather than as a command; rules an
+  agent must follow belong in its profile. One switch, **Inject memory and
+  system prompt into prompts**, gates both injection (ADR-0033, ADR-0080).
 - **Remember this message.** Every user message in a user-created conversation
   has a **Remember this message** action. It opens a prefilled editor; the saved
   entry is shared with the conversation and can be pinned.
@@ -719,7 +726,7 @@ Feedback appears in the notice area above the chat.
 | `/delete` | Opens the delete confirmation for the current chat. |
 | `/compact [@participant]` | Compacts the conversation, or one participant's branch. Requires a conversation. |
 | `/clear [@participant]` | Clears context after a confirmation; messages stay visible. Requires a conversation. |
-| `/note [text]` | Saves the conversation note, or opens the note editor when no text is given. Requires a conversation. |
+| `/note [text]` | Saves the conversation system prompt, or opens its editor when no text is given. Requires a conversation. |
 | `/remember <text>` | Saves a memory entry: conversation scope in a conversation, agent scope in an agent chat, workspace scope in a group channel. |
 | `/btw <question>` | Answers a side question in a dismissible panel. The question and answer never enter the timeline or the context branch. Add `@Agent` to pick the responder. |
 | `/task <description>` | Opens task creation with the description filled in. |

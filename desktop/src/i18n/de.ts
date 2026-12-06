@@ -115,7 +115,7 @@ export const de: Catalog = {
       help: "Listet alle Befehle auf.",
       model: "Wechselt das aktive Modell oder öffnet das Modellmenü.",
       new: "Öffnet das Formular für eine neue Unterhaltung mit eingetragenen Teilnehmern.",
-      note: "Speichert die Unterhaltungsnotiz oder öffnet den Notizeditor ohne Text.",
+      note: "Speichert den System-Prompt der Unterhaltung oder öffnet den Editor ohne Text.",
       pin: "Heftet den aktuellen Chat oben an.",
       remember: "Speichert einen Speichereintrag in dem Bereich, den dieser Chat vorschlägt.",
       rename: "Benennt den aktuellen Chat um; das Thema bleibt unverändert.",
@@ -561,8 +561,8 @@ export const de: Catalog = {
         "In {scope} gespeichert; Anmeldedaten geschwärzt.",
       saved: "In {scope} gespeichert.",
       noteSavedWithRedaction:
-        "Unterhaltungsnotiz gespeichert; Anmeldedaten geschwärzt.",
-      noteSaved: "Unterhaltungsnotiz gespeichert.",
+        "System-Prompt der Unterhaltung gespeichert; Anmeldedaten geschwärzt.",
+      noteSaved: "System-Prompt der Unterhaltung gespeichert.",
       worktreeDiscarded: "Worktree verworfen.",
       savedToMemory: "Im Speicher gespeichert.",
     },
@@ -1067,17 +1067,17 @@ export const de: Catalog = {
       workspaceLabel: "Arbeitsbereich",
       agentIn: "{agent} in {conversation}",
     },
-    notesTitle: "Notizen",
+    notesTitle: "System-Prompt",
     notesHint:
-      "Notizen sind gemeinsam genutzter Referenztext, der in jeden Prompt in ihrem Bereich eingefügt wird. Text, der wie Anmeldedaten aussieht, wird beim Speichern geschwärzt.",
-    workspaceNote: "Arbeitsbereichsnotiz",
+      "Wird bei jeder Anfrage in seinem Bereich als Systemnachricht gesendet. CowBot kennzeichnet den Block als Referenzdaten; Regeln, die ein Agent befolgen muss, gehören in sein Profil. Text, der wie Anmeldedaten aussieht, wird beim Speichern geschwärzt.",
+    workspaceNote: "System-Prompt des Arbeitsbereichs",
     behaviorTitle: "Abruf und Extraktion",
     behaviorHint:
-      "Der Abruf fügt passende Notizen und Einträge in Prompts ein. Die Extraktion fragt das Unterhaltungsmodell nach jeder Runde nach bis zu drei ausstehenden Kandidaten; extrahierte Inhalte werden erst eingefügt, wenn Sie sie genehmigen.",
-    recallInPrompts: "Speicher in Prompts abrufen",
+      "Der Abruf fügt passende Speichereinträge in Prompts ein. Die Extraktion fragt das Unterhaltungsmodell nach jeder Runde nach bis zu drei ausstehenden Kandidaten; extrahierte Inhalte werden erst eingefügt, wenn Sie sie genehmigen.",
+    recallInPrompts: "Speicher und System-Prompt in Prompts einfügen",
     extractCandidates:
       "Ausstehende Kandidaten nach Unterhaltungsrunden extrahieren",
-    notesBudget: "Notizbudget (Tokens)",
+    notesBudget: "System-Prompt-Budget (Tokens)",
     recallBudget: "Abrufbudget (Tokens)",
     saveSettings: "Speichereinstellungen speichern",
     saving: "Wird gespeichert…",
@@ -1313,19 +1313,19 @@ export const de: Catalog = {
       skipBudget:
         "Passte nicht: Es blieben nur {tokens} Abruf-Tokens.",
       recallDisabled:
-        "Der Speicherabruf ist für diesen Arbeitsbereich deaktiviert. Aktivieren Sie ihn unter Einstellungen → Speicher, um Notizen und abgerufene Einträge einzufügen.",
+        "Der Speicherabruf ist für diesen Arbeitsbereich deaktiviert. Aktivieren Sie ihn unter Einstellungen → Speicher, um den System-Prompt und abgerufene Einträge einzufügen.",
       searchQuery: "Suchanfrage",
-      noQuery: "Keine (nur Notizen und angeheftete Einträge)",
+      noQuery: "Keine (nur System-Prompt und angeheftete Einträge)",
       selected: "Ausgewählt",
       candidatesCount: "{selected} von {total} Kandidaten",
       selectedEntries: "Ausgewählte Einträge",
       selectedEntriesValue: "{tokens} von {budget} Abrufbudget",
-      notes: "Notizen",
+      notes: "System-Prompt",
       notesValue: "{tokens} von {budget}",
       blockAsMessage: "Block als Nachricht",
       injectedBlock: "Eingefügter Block",
       nothingInjected:
-        "Es würde nichts eingefügt: Es gibt keine Notizen und keine ausgewählten Einträge.",
+        "Es würde nichts eingefügt: Es gibt keinen System-Prompt und keine ausgewählten Einträge.",
       candidates: "Kandidaten",
       noCandidates:
         "Es wurden keine angehefteten Einträge oder Suchtreffer berücksichtigt.",
@@ -1418,9 +1418,9 @@ export const de: Catalog = {
       at: "bei",
       thresholdAria:
         "Schwellenwert für automatische Komprimierung in Prozent",
-      conversationNote: "Unterhaltungsnotiz",
+      conversationNote: "System-Prompt der Unterhaltung",
       conversationNoteHint:
-        "Wird mit allen Teilnehmern geteilt und vor diesem Zweig eingefügt.",
+        "Wird allen Teilnehmern als Systemnachricht vor diesem Zweig gesendet.",
       offlineModel: "Offline-Modell",
       followsDefault: "folgt dem Standard",
       pinned: "angeheftet",
@@ -1577,15 +1577,15 @@ export const de: Catalog = {
     savedRedacted:
       "Gespeichert. Text, der wie Anmeldedaten aussieht, wurde geschwärzt.",
     saved: "Gespeichert.",
-    deleted: "Notiz gelöscht.",
+    deleted: "System-Prompt der Unterhaltung gelöscht.",
     conversationPlaceholder:
-      "Notizen, die mit allen Teilnehmern dieser Unterhaltung geteilt werden.",
+      "Wird allen Teilnehmern dieser Unterhaltung als Systemnachricht gesendet.",
     workspacePlaceholder:
-      "Notizen, die mit allen Agenten und Unterhaltungen in diesem Arbeitsbereich geteilt werden.",
-    loading: "Notiz wird geladen…",
+      "Wird allen Agenten und Unterhaltungen in diesem Arbeitsbereich als Systemnachricht gesendet.",
+    loading: "System-Prompt wird geladen…",
     saving: "Wird gespeichert…",
-    save: "Notiz speichern",
-    delete: "Notiz löschen",
+    save: "System-Prompt speichern",
+    delete: "System-Prompt löschen",
   },
   remember: {
     title: "Diese Nachricht merken",

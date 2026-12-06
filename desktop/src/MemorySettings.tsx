@@ -117,8 +117,8 @@ function matchesScope(entry: MemoryEntry, scope: ScopeFilter): boolean {
 }
 
 /**
- * Settings → Memory: notes, extraction and recall settings, entry management,
- * and the pending-candidate review.
+ * Settings → Memory: the system prompt, extraction and recall settings, entry
+ * management, and the pending-candidate review.
  */
 export default function MemorySettings({ agents }: MemorySettingsProps) {
   const [settings, setSettings] = useState<MemorySettings | null>(null);
