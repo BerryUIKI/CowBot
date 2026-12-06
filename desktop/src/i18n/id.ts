@@ -175,6 +175,24 @@ export const id: Catalog = {
       edit: "Edit",
       defaultModel: "model default",
       noTools: "tanpa alat",
+      kind: {
+        agent: "Agen",
+        team: "Tim",
+      },
+      builtin: {
+        "builtin-general-assistant": {
+          name: "Asisten Utama",
+          description: "Asisten utama yang memecah tujuan menjadi pekerjaan konkret, mengoordinasikan agen spesialis, dan menjaga alur kerja workspace satu orang.",
+        },
+        "builtin-research-team": {
+          name: "Tim Riset",
+          description: "Tim perencana, peneliti, dan penulis untuk menghasilkan laporan riset yang terstruktur.",
+        },
+        "builtin-software-team": {
+          name: "Tim Pengembangan Perangkat Lunak",
+          description: "Tim perencana, pengode, dan peninjau untuk menerapkan dan memverifikasi perubahan perangkat lunak.",
+        },
+      },
     },
     approvals: {
       title: "Persetujuan sesi",

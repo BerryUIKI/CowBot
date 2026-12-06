@@ -7,6 +7,7 @@ import { setDatabaseDirectory } from "./api";
 import { errorMessage } from "./errors";
 import { useI18n, useT } from "./i18n";
 import { localeDefinitions } from "./i18n/catalog";
+import { templateDescription, templateKindLabel, templateName } from "./templates";
 import type { AgentProfile, TemplateDocument } from "./types";
 
 interface OnboardingProps {
@@ -240,23 +241,24 @@ export default function Onboarding({
                             templateAgent.name.toLowerCase(),
                         ),
                       );
+                    const description = templateDescription(template);
                     return (
                       <li key={template.id} className="settings-card">
                         <div className="settings-card-head">
                           <span className="settings-card-title">
-                            {template.name}
+                            {templateName(template)}
                           </span>
-                          <span className="settings-badge">{template.kind}</span>
+                          <span className="settings-badge">
+                            {templateKindLabel(template.kind)}
+                          </span>
                           {added ? (
                             <span className="settings-badge settings-badge-active">
                               {t("onboarding.added")}
                             </span>
                           ) : null}
                         </div>
-                        {template.description ? (
-                          <p className="settings-card-body">
-                            {template.description}
-                          </p>
+                        {description ? (
+                          <p className="settings-card-body">{description}</p>
                         ) : null}
                         <div className="settings-card-foot">
                           <span className="settings-meta-inline">

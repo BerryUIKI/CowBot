@@ -179,6 +179,24 @@ export const ja: Catalog = {
       edit: "編集",
       defaultModel: "デフォルトモデル",
       noTools: "ツールなし",
+      kind: {
+        agent: "エージェント",
+        team: "チーム",
+      },
+      builtin: {
+        "builtin-general-assistant": {
+          name: "メインアシスタント",
+          description: "目標を具体的な作業に分解し、専門エージェントを調整して、ひとり会社のワークスペースを動かし続ける主任アシスタント。",
+        },
+        "builtin-research-team": {
+          name: "リサーチチーム",
+          description: "構造化された調査レポートを作成するための、企画・調査・執筆のチーム。",
+        },
+        "builtin-software-team": {
+          name: "ソフトウェア開発チーム",
+          description: "ソフトウェアの変更を実装し検証するための、企画・実装・レビューのチーム。",
+        },
+      },
     },
     approvals: {
       title: "セッションの承認",

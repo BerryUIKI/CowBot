@@ -170,6 +170,24 @@ export const zhCN: Catalog = {
       edit: "编辑",
       defaultModel: "默认模型",
       noTools: "无工具",
+      kind: {
+        agent: "智能体",
+        team: "团队",
+      },
+      builtin: {
+        "builtin-general-assistant": {
+          name: "主助理",
+          description: "负责统筹的主要助理，把目标拆解为具体工作、协调专业智能体，让一人公司持续运转。",
+        },
+        "builtin-research-team": {
+          name: "研究团队",
+          description: "由规划者、研究员与撰写者组成的团队，用于产出结构化的研究报告。",
+        },
+        "builtin-software-team": {
+          name: "软件开发团队",
+          description: "由规划者、编码者与审查者组成的团队，用于实现并验证软件变更。",
+        },
+      },
     },
     approvals: {
       title: "会话审批",
