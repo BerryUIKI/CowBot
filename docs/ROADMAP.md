@@ -103,7 +103,9 @@ Delivered:
 
 - Multi-user server, invitations, and remote sessions.
 - OIDC/SSO, PostgreSQL, Docker sandbox, IM/Webhook integrations.
-- Project-scoped long-term knowledge bases, a remote streaming transport, cost accounting.
+- Project-scoped long-term knowledge bases, a remote streaming transport, and a
+  usage-retention policy (usage totals and a cost derived from device-local
+  prices ship in Settings → Usage, ADR-0076).
 - Template marketplace and plugin/MCP ecosystem.
 
 ---
@@ -252,7 +254,7 @@ Delivered:
 | 3.3 | Integrations | Webhooks; Mattermost, Telegram, Slack, and Feishu adapters; optional browser access. Research and a staged plan: [P3 IM integrations](plans/P3-im-integrations.md). The shared layer (adapter contract, bindings, inbound pipeline, outbound mirror) and its API and Settings surface are built ([ADR-0056](ADR/0056-im-integrations.md)); Mattermost ([ADR-0057](ADR/0057-mattermost-adapter.md)) and Telegram ([ADR-0058](ADR-0058-telegram-adapter.md)), Slack ([ADR-0059](ADR-0059-slack-adapter.md)), and Feishu ([ADR-0061](ADR-0061-feishu-adapter.md)) adapters — plus approvals and inbound attachments over IM ([ADR-0060](ADR-0060-im-approvals.md)); no platform needs an inbound surface |
 | 3.4 | Ecosystem | Plugin mechanism; MCP compatibility; template marketplace with signing; SDK for custom tools |
 | 3.5 | Enterprise readiness | OIDC/SSO; PostgreSQL backend; data-at-rest encryption; audit export; multi-workspace/organization management |
-| 3.6 | Scale and polish | Streaming responses; retries/backoff; rate limiting; token and cost accounting; performance and UX improvements |
+| 3.6 | Scale and polish | Streaming responses; retries/backoff; rate limiting; usage retention and rollups; performance and UX improvements |
 
 Each workstream can ship independently; prioritization will be decided with users after Phase 2.
 
@@ -283,7 +285,7 @@ Locked decisions:
 - **Quality**: unit and integration tests per milestone; `fmt`, `clippy -D warnings`, and workspace tests in CI.
 - **Security**: threat modeling for tool execution and authentication; dependency auditing; sandbox escape review.
 - **Documentation**: PRD, architecture, ADRs, and roadmap updated with every milestone; docs remain English-only.
-- **Observability**: structured logging and task/run tracing from Phase 1; metrics and cost accounting later.
+- **Observability**: structured logging and task/run tracing from Phase 1; token usage and a device-derived cost report ship with Settings → Usage (ADR-0076); metrics later.
 - **Internationalization**: UI strings externalized for at least English and Chinese; repository artifacts remain English.
 - **Git workflow**: trunk-based development with `main` as the only long-lived branch.
 

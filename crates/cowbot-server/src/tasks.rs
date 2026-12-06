@@ -15,6 +15,7 @@ use cowbot_core::identity::{Role, WorkspaceId};
 use cowbot_core::permission::{PermissionRule, RuleDecision};
 use cowbot_core::run::{Run, ToolCallRecord};
 use cowbot_core::task::{Task, TaskId};
+use cowbot_core::usage::{UsageGroupBy, UsageRange, UsageReport};
 use cowbot_service::AgentUpdate;
 use serde::Deserialize;
 
@@ -313,6 +314,62 @@ pub async fn list_audit(
                 query.source.as_deref(),
                 query.limit.clamp(1, 500),
             )
+            .await?,
+    ))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct UsageQuery {
+    /// `today`, `days`, or `all`. Absent means `today`.
+    pub range: Option<String>,
+    /// Used only with `range=days`.
+    pub days: Option<u32>,
+    /// `model`, `agent`, `call_kind`, or `channel`. Absent means `model`.
+    pub group_by: Option<String>,
+}
+
+/// Token totals for one workspace and window.
+///
+/// Token counts are not content: every member may read the workspace total,
+/// which is why this is open to any member while the audit log — which carries
+/// tool arguments — needs `can_administer`. Even so, it never reveals a prompt.
+pub async fn usage_report(
+    State(state): State<AppState>,
+    user: AuthenticatedUser,
+    Path(workspace_id): Path<String>,
+    Query(query): Query<UsageQuery>,
+) -> Result<Json<UsageReport>, ApiError> {
+    let workspace_id = WorkspaceId::new(workspace_id);
+    require_member(&state, &user, &workspace_id).await?;
+
+    let range = match query.range.as_deref().unwrap_or("today") {
+        "today" => UsageRange::Today,
+        "all" => UsageRange::All,
+        "days" => UsageRange::Days {
+            days: query.days.unwrap_or(7).clamp(1, 3_650),
+        },
+        other => {
+            return Err(ApiError::bad_request(format!(
+                "unknown usage range '{other}'; expected today, days, or all"
+            )))
+        }
+    };
+    let group_by = match query.group_by.as_deref().unwrap_or("model") {
+        "model" => UsageGroupBy::Model,
+        "agent" => UsageGroupBy::Agent,
+        "call_kind" => UsageGroupBy::CallKind,
+        "channel" => UsageGroupBy::Channel,
+        other => {
+            return Err(ApiError::bad_request(format!(
+                "unknown usage grouping '{other}'; expected model, agent, call_kind, or channel"
+            )))
+        }
+    };
+
+    Ok(Json(
+        state
+            .store
+            .usage_report(&workspace_id, range, group_by)
             .await?,
     ))
 }

@@ -32,7 +32,7 @@ use cowbot_core::run::{Run, RunId, ToolCallRecord};
 use cowbot_core::task::{Task, TaskId};
 use cowbot_core::template::TemplateDocument;
 use cowbot_core::tool::ToolDefinition;
-use cowbot_core::usage::TokenSource;
+use cowbot_core::usage::{TokenSource, UsageGroupBy, UsageRange, UsageReport};
 use cowbot_core::worktree::{TaskWorktree, TaskWorktreeDiff, WorktreeStatus};
 use cowbot_llm::{token_counter_for_model, ChatCompletionRequest, ChatMessage, LlmProvider};
 use cowbot_service::{ChannelTurnOptions, ParticipantCapacity};
@@ -43,7 +43,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
 
-use crate::{config, startup, AppState};
+use crate::{config, pricing, startup, AppState};
 
 /// Payload emitted on `cowbot-run-finished` when a crew run settles.
 #[derive(Debug, Clone, Serialize)]
@@ -1519,6 +1519,63 @@ pub async fn list_audit_events(
         .list_audit_events(limit.unwrap_or(200).min(1_000), source.as_deref())
         .await
         .map_err(|error| error.to_string())
+}
+
+/// Token totals for one window, plus a cost where the user priced the model.
+#[derive(Debug, Clone, Serialize)]
+pub struct UsageView {
+    pub report: UsageReport,
+    pub costs: pricing::UsageCosts,
+}
+
+/// A usage report for the active workspace.
+///
+/// The tokens come from the client, which reads `llm_calls`; the cost is layered
+/// on here because a price is device configuration and must not travel to a
+/// server or into a workspace package (ADR-0076).
+#[tauri::command]
+pub async fn get_usage_report(
+    state: State<'_, AppState>,
+    range: UsageRange,
+    group_by: UsageGroupBy,
+) -> Result<UsageView, String> {
+    let report = state
+        .client
+        .usage_report(range, group_by)
+        .await
+        .map_err(|error| error.to_string())?;
+    let config = load_config(&state)?;
+    let costs = pricing::price_report(&report, &price_metadata(&config));
+    Ok(UsageView { report, costs })
+}
+
+/// Every configured model's metadata, across providers.
+///
+/// A run records its model but not the provider that served it, so pricing
+/// consults all of them; the first entry for a model wins, which for one model
+/// on two providers is the one the workspace's active provider lists first.
+fn price_metadata(
+    config: &config::AppConfig,
+) -> std::collections::BTreeMap<String, config::ModelMetadata> {
+    let mut merged = std::collections::BTreeMap::new();
+    let mut providers: Vec<&config::ProviderConfig> = Vec::new();
+    if let Some(active) = config.active_provider() {
+        providers.push(active);
+    }
+    providers.extend(
+        config
+            .providers
+            .iter()
+            .filter(|provider| Some(&provider.id) != config.active_provider_id.as_ref()),
+    );
+    for provider in providers {
+        for (model, metadata) in &provider.model_metadata {
+            merged
+                .entry(model.clone())
+                .or_insert_with(|| metadata.clone());
+        }
+    }
+    merged
 }
 
 /// One provider as exposed to the frontend, without its API key.

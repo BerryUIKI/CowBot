@@ -100,7 +100,7 @@ pub use tool::{Tool, ToolAuthorization, ToolCall, ToolDefinition, ToolGate, Tool
 pub use turn::{PendingApproval, TurnControl, TurnEvent, TurnOutcome, TurnTarget};
 pub use usage::{
     estimate_json_tokens, estimate_tokens, EstimateTokenCounter, LlmCallKind, LlmCallRecord,
-    LlmCallUsage, LlmUsageRecorder, TokenCounter, TokenSource, TokenUsage, UsageTotals,
-    ESTIMATE_COUNTER, MESSAGE_OVERHEAD_TOKENS,
+    LlmCallUsage, LlmUsageRecorder, TokenCounter, TokenSource, TokenUsage, UsageDay, UsageGroupBy,
+    UsageGroupRow, UsageRange, UsageReport, UsageTotals, ESTIMATE_COUNTER, MESSAGE_OVERHEAD_TOKENS,
 };
 pub use worktree::{TaskWorktree, TaskWorktreeDiff, WorktreeStatus, WORKTREE_PATCH_LIMIT};

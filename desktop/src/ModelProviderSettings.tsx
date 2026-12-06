@@ -1273,6 +1273,12 @@ function ModelLimitsEditor({
   const [output, setOutput] = useState(
     initial.max_output_tokens ? String(initial.max_output_tokens) : "",
   );
+  const [inputPrice, setInputPrice] = useState(initial.input_per_million ?? "");
+  const [outputPrice, setOutputPrice] = useState(initial.output_per_million ?? "");
+  const [cachePrice, setCachePrice] = useState(
+    initial.cache_read_per_million ?? "",
+  );
+  const [currency, setCurrency] = useState(initial.pricing_currency ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -1289,6 +1295,16 @@ function ModelLimitsEditor({
       const outputTokens = optionalTokenCount(output);
       if (windowTokens !== undefined) entry.context_window = windowTokens;
       if (outputTokens !== undefined) entry.max_output_tokens = outputTokens;
+      // Prices stay strings: a blank field means "not priced", which must not
+      // collapse into 0. The background derives the cost from these.
+      const price = (value: string) => {
+        const trimmed = value.trim();
+        return trimmed === "" ? undefined : trimmed;
+      };
+      entry.input_per_million = price(inputPrice);
+      entry.output_per_million = price(outputPrice);
+      entry.cache_read_per_million = price(cachePrice);
+      entry.pricing_currency = price(currency);
       if (Object.keys(entry).length === 0) delete metadata[model];
       else metadata[model] = entry;
 
@@ -1334,6 +1350,46 @@ function ModelLimitsEditor({
             value={output}
             onChange={(event) => setOutput(event.target.value)}
             placeholder="8192"
+          />
+        </label>
+      </div>
+      <p className="settings-hint">{t("models.limits.priceHint")}</p>
+      <div className="settings-form-row">
+        <label className="field">
+          <span>{t("models.limits.inputPrice")}</span>
+          <input
+            inputMode="decimal"
+            value={inputPrice}
+            onChange={(event) => setInputPrice(event.target.value)}
+            placeholder="0.27"
+          />
+        </label>
+        <label className="field">
+          <span>{t("models.limits.outputPrice")}</span>
+          <input
+            inputMode="decimal"
+            value={outputPrice}
+            onChange={(event) => setOutputPrice(event.target.value)}
+            placeholder="1.10"
+          />
+        </label>
+      </div>
+      <div className="settings-form-row">
+        <label className="field">
+          <span>{t("models.limits.cachePrice")}</span>
+          <input
+            inputMode="decimal"
+            value={cachePrice}
+            onChange={(event) => setCachePrice(event.target.value)}
+            placeholder="0.027"
+          />
+        </label>
+        <label className="field">
+          <span>{t("models.limits.currency")}</span>
+          <input
+            value={currency}
+            onChange={(event) => setCurrency(event.target.value)}
+            placeholder="USD"
           />
         </label>
       </div>
