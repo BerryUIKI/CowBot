@@ -17,7 +17,7 @@ use cowbot_core::error::{CowError, CowResult};
 use cowbot_core::event::{Event, EventPayload};
 use cowbot_core::identity::WorkspaceId;
 use cowbot_core::run::{Run, RunId, RunStatus, ToolCallRecord};
-use cowbot_core::task::{Task, TaskId};
+use cowbot_core::task::{Task, TaskId, TaskSource};
 use cowbot_core::tool::{ToolCall, ToolCallRecorder, ToolGate, ToolResult};
 use cowbot_core::turn::TurnControl;
 use cowbot_core::turn::TurnTarget;
@@ -854,6 +854,16 @@ impl AssignmentScheduler {
         // Every assignment runs inside a turn and the runner owns its
         // lifecycle, so chat, group, and task paths stop and settle the same
         // way (ADR-0041).
+        //
+        // A channel or direct-chat reply is a `Conversation` turn even though
+        // it reuses the task pipeline: the target is what a client places the
+        // stream by, and the desktop draws a bubble only for a turn that names
+        // the channel it has open. Publishing a task target here sent the
+        // deltas into a turn no chat rendered, so the reply arrived in one
+        // block when the stored message landed (ADR-0075). The sink stays
+        // `Caller` because the assignment service stores the output and
+        // `post_outcome` posts it; letting the runner store it too would post
+        // the reply twice.
         let (spec, channel_id) = match &prepared {
             Some(turn) => (
                 TurnSpec {
@@ -873,20 +883,30 @@ impl AssignmentScheduler {
                 },
                 Some(turn.channel_id.clone()),
             ),
-            None => (
-                TurnSpec {
-                    target: TurnTarget::Task {
+            None => {
+                let target = match (&task.channel_id, task.source) {
+                    (Some(channel_id), TaskSource::ChannelTurn) => TurnTarget::Conversation {
+                        channel_id: channel_id.clone(),
+                        agent_id: assignment.assignee.clone(),
+                        message_id: String::new(),
+                    },
+                    _ => TurnTarget::Task {
                         task_id: task.id.clone(),
                         agent_id: assignment.assignee.clone(),
                         run_id: run.id.clone(),
                     },
-                    agent_ids: vec![assignment.assignee.clone()],
-                    // The assignment service stores the task output, so the
-                    // runner only publishes the terminal event.
-                    sink: TurnSink::Caller,
-                },
-                task.channel_id.clone(),
-            ),
+                };
+                (
+                    TurnSpec {
+                        target,
+                        agent_ids: vec![assignment.assignee.clone()],
+                        // The assignment service stores the task output, so the
+                        // runner only publishes the terminal event.
+                        sink: TurnSink::Caller,
+                    },
+                    task.channel_id.clone(),
+                )
+            }
         };
         let turn = self.turns.start(spec, channel_id);
         let turn_id = turn.clone();

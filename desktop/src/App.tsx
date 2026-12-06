@@ -384,6 +384,19 @@ export default function App() {
   const [sideAnswer, setSideAnswer] = useState<SideAnswer | null>(null);
   const [sideQuestionBusy, setSideQuestionBusy] = useState(false);
   const [pendingReply, setPendingReply] = useState<PendingReply | null>(null);
+  /// Agents that have streamed at least one token while `pendingReply` is the
+  /// one on screen.
+  ///
+  /// The typing placeholder belongs to an agent that has not produced anything
+  /// yet. A channel reply posts its stored message after the turn's terminal
+  /// event, so dropping the live bubble leaves a short gap before the message
+  /// appears; showing the dots again in that gap would look like the reply
+  /// restarted from nothing.
+  const [streamedAgents, setStreamedAgents] = useState<string[]>([]);
+  /// Agent id per live turn, written as each `turn_started` arrives. A delta
+  /// can land in the same batch as its `turn_started`, before the state above
+  /// has re-rendered, and this callback still needs to attribute the text.
+  const turnAgentsRef = useRef<Record<string, string | null>>({});
   /// Live turns keyed by turn id: streamed text, tool activity, and channel.
   const [streamingTurns, setStreamingTurns] = useState<
     Record<string, {
@@ -1204,6 +1217,7 @@ export default function App() {
       setPendingReply((current) =>
         current && current.messageId === event.message_id ? null : current,
       );
+      setStreamedAgents([]);
       setReplyOutcomes((current) => ({
         ...current,
         [event.message_id]: event,
@@ -1504,6 +1518,17 @@ export default function App() {
       name:
         agents.find((candidate) => candidate.id === turn.agentId)?.name ?? t("app.sender.agentFallback"),
     }));
+  /// Participants still waiting for their first token. An agent that is
+  /// already streaming gets a bubble below, and one that has already streamed
+  /// is waiting for its stored message, so neither should show the dots.
+  const waitingAgents =
+    replyingHere && pendingReply
+      ? pendingReply.agents.filter(
+          (agent) =>
+            !streamedAgents.includes(agent.id) &&
+            !channelStreams.some((turn) => turn.agentId === agent.id),
+        )
+      : [];
   const channelIsStreaming = channelStreams.length > 0;
   /// A task run's turn streams to no chat, so the composer names it instead of
   /// letting it run invisibly; a task turn is the only one with a run id.
@@ -2324,6 +2349,7 @@ export default function App() {
       const channelId = target.kind === "conversation" ? target.channel_id : null;
       const runId = target.kind === "task" ? target.run_id : null;
       const agentId = target.agent_id;
+      turnAgentsRef.current[id] = agentId;
       setStreamingTurns((current) => ({
         ...current,
         [id]: current[id] ?? {
@@ -2338,6 +2364,14 @@ export default function App() {
       return;
     }
     if (turn.type === "text_delta" || turn.type === "reasoning_delta") {
+      if (turn.type === "text_delta") {
+        const agentId = turnAgentsRef.current[id];
+        if (agentId && turn.text) {
+          setStreamedAgents((current) =>
+            current.includes(agentId) ? current : [...current, agentId],
+          );
+        }
+      }
       setStreamingTurns((current) => {
         const existing = current[id];
         if (!existing) return current;
@@ -2385,7 +2419,13 @@ export default function App() {
       // authoritative: refresh and drop the live bubble. Read from the live
       // ref, because `setStreamingTurns` has not re-rendered yet and this
       // callback's closure holds the map from its registration.
+      //
+      // A task turn is stored by the assignment service before its terminal
+      // event, but a channel reply is posted by the scheduler afterwards, so
+      // the refreshed timeline can briefly lag. `streamedAgents` keeps its
+      // typing placeholder from reappearing in that gap.
       const finished = streamingTurnsRef.current[id];
+      delete turnAgentsRef.current[id];
       setStreamingTurns((current) => {
         const next = { ...current };
         delete next[id];
@@ -2460,6 +2500,8 @@ export default function App() {
           ? { channelId: selectedChannel.id, messageId: posted.id, agents: recipients }
           : null,
       );
+      // A new message starts a new wait: nothing has streamed for it yet.
+      setStreamedAgents([]);
       setDraft("");
       // The sent message is now in the branch, so a captured draft must not be
       // appended a second time by the context preview.
@@ -4174,8 +4216,8 @@ export default function App() {
                           </div>
                         </div>
                       </li>
-                    ) : replyingHere ? (
-                      pendingReply.agents.map((agent) => (
+                    ) : waitingAgents.length > 0 ? (
+                      waitingAgents.map((agent) => (
                         <li className="chat-row chat-row-agent" key={`typing-${agent.id}`}>
                           <Avatar
                             name={agent.name}
