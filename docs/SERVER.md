@@ -47,7 +47,7 @@ single-machine trial working.
 | `COWBOT_SERVER_PROFILE` | `self-hosted` | `self-hosted` or `hosted` ([ADR-0077](ADR/0077-credits-and-hosted-profile.md)) |
 | `COWBOT_SERVER_REGISTRATION_ENABLED` | `false` (`true` on `hosted`) | Whether `POST /api/v1/auth/register` creates accounts |
 | `COWBOT_SERVER_SIGNUP_BONUS_USD` | `0` | Trial credit a new account receives |
-| `COWBOT_SERVER_PRICING_FILE` | unset (no turn is charged) | JSON price table, USD per million tokens |
+| `COWBOT_SERVER_PRICING_FILE` | unset (required for hosted with an LLM) | JSON price table, USD per million tokens |
 
 ### Credits and the hosted profile
 
@@ -58,7 +58,7 @@ micro-USD; a turn reserves its worst case before the provider is called and
 settles to the actual usage afterwards, and an account with nothing spendable is
 answered with a top-up notice instead of a model reply.
 
-Billing only happens when a price table is configured. Point
+Hosted model traffic requires a price table. Point
 `COWBOT_SERVER_PRICING_FILE` at a JSON file in the same shape the `api-cowbot`
 gateway documents, so its table can be copied as-is:
 
@@ -70,9 +70,11 @@ gateway documents, so its table can be copied as-is:
 ```
 
 Prices are USD per million tokens; `cached` is optional and falls back to the
-input rate. A missing file leaves the table empty and charges nobody — the right
-default for a self-hosted deployment, and a visible mistake on a hosted one
-(the server logs whether it is charging at startup).
+input rate. Hosted startup with an LLM requires an entry for its configured
+model, with finite positive input/output rates and a finite nonnegative cache
+rate if specified. Hosted conversations using another model also need a valid
+entry before they can call the provider. Self-hosted deployments do not bill
+turns.
 
 To put the official server in front of the `api-cowbot` relay, point the four
 `COWBOT_SERVER_LLM_*` variables at it — it speaks `openai-chat`, or `anthropic`
