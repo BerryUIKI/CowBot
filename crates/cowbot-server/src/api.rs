@@ -61,6 +61,11 @@ pub struct UserBody {
     /// member list carries the pictures without a second request.
     pub avatar: String,
     pub created_at: DateTime<Utc>,
+    /// The account's own wallet, on a deployment that charges turns.
+    ///
+    /// Sent with the account so the app can say "top up" before a send is
+    /// attempted, and refresh it after a turn without a second request.
+    pub credit: crate::credits::CreditBody,
 }
 
 impl From<&cowbot_core::identity::User> for UserBody {
@@ -71,8 +76,29 @@ impl From<&cowbot_core::identity::User> for UserBody {
             email: user.email.clone(),
             avatar: user.avatar.clone(),
             created_at: user.created_at,
+            // Overwritten by `user_body` when a wallet has been read; a caller
+            // that has not read one gets the free-mode answer, which is what a
+            // self-hosted deployment wants and a hosted route never uses.
+            credit: crate::credits::CreditBody::free(),
         }
     }
+}
+
+/// A user body with the account's real wallet.
+pub(crate) async fn user_body(
+    state: &AppState,
+    user: &cowbot_core::identity::User,
+) -> Result<UserBody, ApiError> {
+    // A deployment that charges nothing has no wallet to report, and its users
+    // can call whatever the model provider allows.
+    if !state.credits.policy().is_enforced() {
+        return Ok(UserBody::from(user));
+    }
+    let account = state.credits.account(&user.id).await?;
+    Ok(UserBody {
+        credit: crate::credits::CreditBody::from(&account),
+        ..UserBody::from(user)
+    })
 }
 
 #[derive(Debug, Serialize)]
@@ -116,7 +142,7 @@ pub async fn sign_in(
     let workspaces = workspaces_for(&state, &user).await?;
     Ok(Json(sign_in_body(
         issued,
-        UserBody::from(&user),
+        user_body(&state, &user).await?,
         workspaces,
     )))
 }
@@ -191,7 +217,7 @@ pub async fn me(
     let workspaces = workspaces_for(&state, &user.user).await?;
     Ok(Json(MeBody {
         session_expires_at: user.expires_at,
-        user: UserBody::from(&user.user),
+        user: user_body(&state, &user.user).await?,
         workspaces,
     }))
 }
@@ -267,7 +293,7 @@ pub async fn update_profile(
     let workspaces = workspaces_for(&state, &updated).await?;
     Ok(Json(MeBody {
         session_expires_at: user.expires_at,
-        user: UserBody::from(&updated),
+        user: user_body(&state, &updated).await?,
         workspaces,
     }))
 }
@@ -289,7 +315,7 @@ pub async fn change_password(
     let workspaces = workspaces_for(&state, &user.user).await?;
     Ok(Json(sign_in_body(
         issued,
-        UserBody::from(&user.user),
+        user_body(&state, &user.user).await?,
         workspaces,
     )))
 }

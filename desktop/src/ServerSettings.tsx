@@ -5,11 +5,14 @@ import {
   acceptInvite,
   connectServer,
   disconnectServer,
+  getCredit,
   getServerSettings,
   getSession,
   listServerWorkspaces,
   probeServer,
+  redeemCredit,
   redeemInvite,
+  registerServer,
   switchServerWorkspace,
   useLocalBackend,
 } from "./api";
@@ -19,6 +22,8 @@ import SelectMenu from "./SelectMenu";
 import ServerMembers from "./ServerMembers";
 import type {
   ClientSession,
+  CreditStatement,
+  CreditView,
   ServerSettings as ServerSettingsView,
   ServerWorkspace,
 } from "./types";
@@ -62,6 +67,21 @@ export default function ServerSettings() {
   // "Accept an invitation to a second workspace", for an account that already
   // exists here.
   const [acceptToken, setAcceptToken] = useState("");
+
+  // "Create an account", for the hosted profile's open registration (ADR-0076).
+  const [registerOpen, setRegisterOpen] = useState(false);
+  const [registerName, setRegisterName] = useState("");
+  const [registerEmail, setRegisterEmail] = useState("");
+  const [registerPassword, setRegisterPassword] = useState("");
+  const [registerError, setRegisterError] = useState<string | null>(null);
+
+  // The signed-in account's wallet, refreshed after a redemption and after the
+  // server settings load. `null` until the first read.
+  const [credit, setCredit] = useState<CreditView | null>(null);
+  const [ledger, setLedger] = useState<CreditStatement | null>(null);
+  const [redeemInput, setRedeemInput] = useState("");
+  const [redeemError, setRedeemError] = useState<string | null>(null);
+  const [creditNotice, setCreditNotice] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -114,6 +134,26 @@ export default function ServerSettings() {
       cancelled = true;
     };
   }, []);
+
+  // Load the wallet once the connection is known to be live. A device on a
+  // self-hosted server gets a free wallet, and the panel hides itself.
+  useEffect(() => {
+    if (settings?.mode !== "server") return;
+    let cancelled = false;
+    getCredit()
+      .then((next) => {
+        if (cancelled) return;
+        setCredit(next.credit);
+        setLedger(next);
+      })
+      .catch(() => {
+        // A wallet read that fails leaves the panel hidden rather than
+        // breaking the rest of the settings page.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [settings?.mode, settings?.workspace_id]);
 
   async function handleProbe(event?: FormEvent) {
     event?.preventDefault();
@@ -228,6 +268,48 @@ export default function ServerSettings() {
       setNotice(t("settings.server.testOk"));
     } catch (err) {
       setError(t("settings.server.testFailed", { error: errorMessage(err) }));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function handleRegister(event: FormEvent) {
+    event.preventDefault();
+    setBusy("register");
+    setRegisterError(null);
+    try {
+      await registerServer(baseUrl, registerName, registerEmail, registerPassword);
+      // The backend saves the connection and restarts into the new workspace.
+    } catch (err) {
+      setRegisterError(errorMessage(err));
+      setBusy(null);
+    }
+  }
+
+  async function refreshCredit() {
+    try {
+      const next = await getCredit();
+      setCredit(next.credit);
+      setLedger(next);
+    } catch {
+      // Reported where the user acted; the panel keeps its last figure.
+    }
+  }
+
+  async function handleRedeemCode(event: FormEvent) {
+    event.preventDefault();
+    if (!redeemInput.trim()) return;
+    setBusy("redeemCode");
+    setRedeemError(null);
+    setCreditNotice(null);
+    try {
+      const next = await redeemCredit(redeemInput.trim());
+      setCredit(next);
+      setRedeemInput("");
+      setCreditNotice(t("settings.server.creditRedeemed"));
+      await refreshCredit();
+    } catch (err) {
+      setRedeemError(errorMessage(err));
     } finally {
       setBusy(null);
     }
@@ -365,6 +447,93 @@ export default function ServerSettings() {
           </div>
 
           <p className="settings-note">{t("settings.server.localOnlyHint")}</p>
+
+          {/* A hosted deployment charges turns; a self-hosted one reports a
+              free wallet and this panel stays hidden (ADR-0076). */}
+          {credit && !credit.can_call && credit.balance_usd === 0 && ledger ? (
+            <p className="settings-status is-error" role="alert">
+              {t("settings.server.creditEmpty")}
+            </p>
+          ) : null}
+
+          {credit && (credit.balance_usd > 0 || credit.reserved_usd > 0 || ledger) ? (
+            <div className="settings-subsection">
+              <div className="settings-section-head">
+                <h4>{t("settings.server.creditsTitle")}</h4>
+                <p className="settings-hint">{t("settings.server.creditsHint")}</p>
+              </div>
+              <dl className="settings-meta">
+                <div>
+                  <dt>{t("settings.server.creditBalance")}</dt>
+                  <dd>${credit.balance_usd.toFixed(4)}</dd>
+                </div>
+                {credit.reserved_usd > 0 ? (
+                  <div>
+                    <dt>{t("settings.server.creditReserved")}</dt>
+                    <dd>${credit.reserved_usd.toFixed(4)}</dd>
+                  </div>
+                ) : null}
+              </dl>
+
+              <form className="settings-rule-form" onSubmit={handleRedeemCode}>
+                <label className="field">
+                  <span>{t("settings.server.redeemCode")}</span>
+                  <input
+                    type="text"
+                    value={redeemInput}
+                    onChange={(event) => {
+                      setRedeemInput(event.target.value);
+                      setRedeemError(null);
+                    }}
+                    placeholder="CB-XXXX-XXXX-XXXX"
+                    spellCheck={false}
+                    autoComplete="off"
+                    disabled={busy !== null}
+                  />
+                </label>
+                <div className="form-actions">
+                  <button
+                    type="submit"
+                    className="primary-button"
+                    disabled={busy !== null || !redeemInput.trim()}
+                  >
+                    {busy === "redeemCode"
+                      ? t("settings.server.redeemBusy")
+                      : t("settings.server.redeemSubmit")}
+                  </button>
+                </div>
+              </form>
+
+              {redeemError ? (
+                <p className="settings-status is-error" role="alert">
+                  {redeemError}
+                </p>
+              ) : null}
+              {creditNotice ? (
+                <p className="settings-status is-ok" role="status">
+                  {creditNotice}
+                </p>
+              ) : null}
+
+              {ledger && ledger.entries.length > 0 ? (
+                <ul className="settings-ledger">
+                  {ledger.entries.map((entry) => (
+                    <li key={entry.id}>
+                      <span>{entry.kind}</span>
+                      <span
+                        className={
+                          entry.amount_usd < 0 ? "danger-text" : "is-ok"
+                        }
+                      >
+                        {entry.amount_usd >= 0 ? "+" : ""}$
+                        {entry.amount_usd.toFixed(4)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          ) : null}
 
           <div className="settings-subsection">
             <div className="settings-section-head">
@@ -521,6 +690,104 @@ export default function ServerSettings() {
 
           {/* Someone with no account cannot sign in at all, so this is the only
               way in for them and it belongs where they would look for it. */}
+          <div className="settings-subsection">
+            {registerOpen ? (
+              <form className="settings-profile-form" onSubmit={handleRegister}>
+                <div className="settings-section-head">
+                  <h4>{t("settings.server.registerTitle")}</h4>
+                  <p className="settings-hint">{t("settings.server.registerHint")}</p>
+                </div>
+                <label className="field">
+                  <span>{t("settings.server.serverUrl")}</span>
+                  <input
+                    type="url"
+                    value={baseUrl}
+                    onChange={(event) => setBaseUrl(event.target.value)}
+                    placeholder={t("settings.server.serverUrlPlaceholder")}
+                    autoComplete="url"
+                    inputMode="url"
+                    disabled={busy !== null}
+                  />
+                </label>
+                <div className="settings-form-row">
+                  <label className="field">
+                    <span>{t("settings.server.joinName")}</span>
+                    <input
+                      type="text"
+                      value={registerName}
+                      onChange={(event) => setRegisterName(event.target.value)}
+                      autoComplete="name"
+                      disabled={busy !== null}
+                    />
+                  </label>
+                  <label className="field">
+                    <span>{t("settings.server.email")}</span>
+                    <input
+                      type="email"
+                      value={registerEmail}
+                      onChange={(event) => setRegisterEmail(event.target.value)}
+                      autoComplete="username"
+                      disabled={busy !== null}
+                    />
+                  </label>
+                </div>
+                <label className="field">
+                  <span>{t("settings.server.password")}</span>
+                  <input
+                    type="password"
+                    value={registerPassword}
+                    onChange={(event) => setRegisterPassword(event.target.value)}
+                    autoComplete="new-password"
+                    disabled={busy !== null}
+                  />
+                </label>
+
+                {registerError ? (
+                  <p className="settings-status is-error" role="alert">
+                    {registerError}
+                  </p>
+                ) : null}
+
+                <div className="form-actions">
+                  <button
+                    type="submit"
+                    className="primary-button"
+                    disabled={
+                      busy !== null ||
+                      !baseUrl.trim() ||
+                      !registerName.trim() ||
+                      !registerEmail.trim() ||
+                      !registerPassword
+                    }
+                  >
+                    {busy === "register"
+                      ? t("settings.server.registerBusy")
+                      : t("settings.server.registerSubmit")}
+                  </button>
+                  <button
+                    type="button"
+                    className="ghost-button"
+                    onClick={() => {
+                      setRegisterOpen(false);
+                      setRegisterError(null);
+                    }}
+                    disabled={busy !== null}
+                  >
+                    {t("settings.workspace.cancel")}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <button
+                type="button"
+                className="settings-add-button"
+                onClick={() => setRegisterOpen(true)}
+              >
+                {t("settings.server.registerTitle")}
+              </button>
+            )}
+          </div>
+
           <div className="settings-subsection">
             {joinOpen ? (
               <form className="settings-profile-form" onSubmit={handleRedeem}>

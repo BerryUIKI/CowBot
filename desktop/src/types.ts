@@ -485,6 +485,33 @@ export interface ServerSettings {
   email: string | null;
   workspace_id: string | null;
   workspace_name: string | null;
+  /** The account's wallet, read from the live connection (ADR-0076). */
+  credit: CreditView | null;
+}
+
+/** The account's prepaid wallet (ADR-0076). */
+export interface CreditView {
+  balance_usd: number;
+  reserved_usd: number;
+  available_usd: number;
+  can_call: boolean;
+}
+
+/** One movement of credit. */
+export interface LedgerEntryView {
+  id: string;
+  amount_usd: number;
+  /** `signup`, `redeem`, `manual`, `usage`, or `adjust`. */
+  kind: string;
+  note: string | null;
+  created_at: string;
+}
+
+/** A wallet plus a page of its ledger. */
+export interface CreditStatement {
+  credit: CreditView;
+  total: number;
+  entries: LedgerEntryView[];
 }
 
 /** One workspace the signed-in server account can enter. */

@@ -7,6 +7,7 @@ pub mod cancel;
 pub mod channel;
 pub mod command;
 pub mod conversation;
+pub mod credit;
 pub mod error;
 pub mod event;
 pub mod identity;
@@ -53,6 +54,10 @@ pub use conversation::{
     ConversationSettingsUpdate, ConversationTurn, RouteSource, RoutingMode, TurnId,
     CONTEXT_KEEP_RECENT_TOKENS, CONTEXT_SUMMARY_INPUT_TOKENS, CONTEXT_WINDOW_BUFFER_TOKENS,
     DEFAULT_COMPACT_THRESHOLD, MAX_GROUP_PARTICIPANTS, MAX_ROUTED_AGENTS, MIN_GROUP_PARTICIPANTS,
+};
+pub use credit::{
+    micro_to_usd, usd_to_micro, CreditAccount, CreditLedgerEntry, CreditLedgerKind, ModelPrice,
+    PriceTable, RedeemCode, RedeemStatus, MICRO_USD,
 };
 pub use error::{CowError, CowResult};
 pub use event::{Event, EventPayload};

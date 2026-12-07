@@ -357,6 +357,21 @@ export const en = {
         "A connection is saved but not in use. Connect to open it again.",
       sessionDecisionsHint:
         "Session approvals are remembered per CowBot process, so a server workspace does not keep them. Each decision applies to the turn it is made in.",
+      creditsTitle: "Credits",
+      creditsHint:
+        "A prepaid balance pays for the agent turns this account starts. When it runs out, the next message is answered with a top-up notice instead of a model reply.",
+      creditBalance: "Balance",
+      creditReserved: "Held by turns in flight",
+      creditEmpty: "Your credit is empty — redeem a code to continue.",
+      creditRedeemed: "The code was applied to your balance.",
+      redeemCode: "Redeem a code",
+      redeemSubmit: "Redeem",
+      redeemBusy: "Redeeming…",
+      registerTitle: "Create an account",
+      registerHint:
+        "This server allows open registration: create an account with an email and password, and it opens a workspace of your own.",
+      registerSubmit: "Create account",
+      registerBusy: "Creating…",
       roleOwner: "Owner",
       roleAdmin: "Admin",
       roleMember: "Member",

@@ -188,9 +188,78 @@ pub async fn list_channels(state: State<'_, AppState>) -> Result<Vec<Channel>, S
         .map_err(|error| error.to_string())
 }
 
-/// Return every channel, provisioning a direct conversation for each agent
-/// that does not have one yet.
+/// Register an account on a server that allows it, save the connection, and
+/// restart into it.
 ///
+/// The hosted profile's open door (ADR-0076): the account comes with its own
+/// workspace, so the app lands somewhere after signing up instead of asking the
+/// user to create one. A self-hosted server refuses with "registration is
+/// closed", which the form shows.
+#[tauri::command]
+pub async fn register_server(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    base_url: String,
+    name: String,
+    email: String,
+    password: String,
+) -> Result<(), String> {
+    ensure_no_running_tasks(&state)?;
+    let base_url = config::normalize_base_url(&base_url)?;
+    if name.trim().is_empty() || email.trim().is_empty() || password.is_empty() {
+        return Err("Enter your name, email, and a password.".to_string());
+    }
+    let client =
+        cowbot_client::RemoteClient::register(&base_url, name.trim(), email.trim(), &password)
+            .await
+            .map_err(|error| error.to_string())?;
+    let session = client.session().await.map_err(|error| error.to_string())?;
+
+    let mut config = load_config(&state)?;
+    config.backend = config::BackendMode::Server;
+    config.server = Some(config::ServerConnection {
+        base_url,
+        email: session.user.email.clone(),
+        workspace_id: session.workspace.id.0.clone(),
+        workspace_name: session.workspace.name.clone(),
+        token: client.token().to_string(),
+    });
+    config::save(&state.config_path, &config)
+        .map_err(|error| format!("failed to write {}: {error}", state.config_path.display()))?;
+    app.restart();
+}
+
+/// The signed-in account's wallet and newest ledger rows.
+///
+/// Local mode answers a free wallet, which the credits screen hides.
+#[tauri::command]
+pub async fn get_credit(
+    state: State<'_, AppState>,
+    limit: Option<u32>,
+    offset: Option<u32>,
+) -> Result<cowbot_client::CreditStatement, String> {
+    state
+        .client
+        .credit(limit.unwrap_or(50), offset.unwrap_or(0))
+        .await
+        .map_err(|error| error.to_string())
+}
+
+/// Apply a prepaid code to the signed-in account's wallet.
+#[tauri::command]
+pub async fn redeem_credit(
+    state: State<'_, AppState>,
+    code: String,
+) -> Result<cowbot_client::CreditView, String> {
+    state
+        .client
+        .redeem_code(&code)
+        .await
+        .map_err(|error| error.to_string())
+}
+
+/// Return every channel, provisioning a direct conversation for each agent
+/// that does not have one yet.///
 /// Provisioning is a local-runtime write; a server workspace already has its
 /// conversations, so it simply lists what exists.
 #[tauri::command]
@@ -3167,6 +3236,9 @@ pub struct ServerView {
     /// Workspace this device is bound to on that server.
     pub workspace_id: Option<String>,
     pub workspace_name: Option<String>,
+    /// The account's wallet on the connected server, so Settings → Server can
+    /// show it without a second call (ADR-0076).
+    pub credit: Option<cowbot_client::CreditView>,
 }
 
 fn server_view(config: &config::AppConfig) -> ServerView {
@@ -3182,6 +3254,9 @@ fn server_view(config: &config::AppConfig) -> ServerView {
             .server
             .as_ref()
             .map(|saved| saved.workspace_name.clone()),
+        // Filled by `get_server_settings` from the live client; the saved
+        // configuration holds no money figure that could go stale.
+        credit: None,
     }
 }
 
@@ -3194,8 +3269,16 @@ fn backend_name(backend: config::BackendMode) -> &'static str {
 }
 
 #[tauri::command]
-pub fn get_server_settings(state: State<'_, AppState>) -> Result<ServerView, String> {
-    Ok(server_view(&load_config(&state)?))
+pub async fn get_server_settings(state: State<'_, AppState>) -> Result<ServerView, String> {
+    let mut view = server_view(&load_config(&state)?);
+    // A wallet belongs to the live connection, not to the saved file: a
+    // deployment that charges nothing reports `can_call: true` and the screen
+    // hides the credits panel. A failed read leaves it `None` rather than
+    // failing the whole settings page.
+    if let Some(client) = state.server_client.as_deref() {
+        view.credit = client.credit(1, 0).await.ok().map(|page| page.credit);
+    }
+    Ok(view)
 }
 
 /// One workspace the signed-in account can enter, for the sign-in picker.

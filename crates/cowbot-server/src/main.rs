@@ -78,6 +78,26 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let state = AppState::new(store.clone(), auth, cowbot_bus::EventBus::default_bus());
+    // Billing is a deployment property: a hosted profile with a price table
+    // charges every turn, and anything else bills nobody (ADR-0076).
+    let credits = if config.profile.is_hosted() && !config.pricing.is_empty() {
+        cowbot_service::CreditService::new(
+            store.clone(),
+            cowbot_service::CreditPolicy::Enforced,
+            config.pricing.clone(),
+        )
+    } else {
+        cowbot_service::CreditService::free(store.clone())
+    };
+    tracing::info!(
+        profile = config.profile.as_str(),
+        charging = credits.policy().is_enforced(),
+        registration = config.registration_enabled,
+        "Credit billing"
+    );
+    let state = state
+        .with_config(std::sync::Arc::new(config.clone()))
+        .with_credits(credits.clone());
     // The running integrations outlive this scope so a later stop control could
     // reach them; nothing holds a lock while the server serves requests.
     let integrations = tokio::sync::Mutex::new(None);
@@ -90,7 +110,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 &config.workspace_dir,
                 std::time::Duration::from_secs(config.approval_timeout_secs),
             )
-            .await?;
+            .await?
+            .with_credits(credits);
             tracing::info!(
                 protocol = llm.protocol.as_str(),
                 model = %llm.model,

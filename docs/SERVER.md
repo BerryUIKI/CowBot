@@ -44,6 +44,63 @@ single-machine trial working.
 | `COWBOT_SERVER_LLM_MODEL` | unset (or `mock`) | Model every channel turn is answered with |
 | `COWBOT_SERVER_LLM_CONTEXT_WINDOW` | unset | The model's context window, so a full conversation is skipped rather than sent |
 | `COWBOT_SERVER_LLM_MAX_OUTPUT_TOKENS` | unset | The model's output limit, subtracted from the window |
+| `COWBOT_SERVER_PROFILE` | `self-hosted` | `self-hosted` or `hosted` ([ADR-0076](ADR/0076-credits-and-hosted-profile.md)) |
+| `COWBOT_SERVER_REGISTRATION_ENABLED` | `false` (`true` on `hosted`) | Whether `POST /api/v1/auth/register` creates accounts |
+| `COWBOT_SERVER_SIGNUP_BONUS_USD` | `0` | Trial credit a new account receives |
+| `COWBOT_SERVER_PRICING_FILE` | unset (no turn is charged) | JSON price table, USD per million tokens |
+
+### Credits and the hosted profile
+
+`COWBOT_SERVER_PROFILE=hosted` turns the deployment into the official hosted
+server: open registration and per-account credit billing
+([ADR-0076](ADR/0076-credits-and-hosted-profile.md)). Money is stored as
+micro-USD; a turn reserves its worst case before the provider is called and
+settles to the actual usage afterwards, and an account with nothing spendable is
+answered with a top-up notice instead of a model reply.
+
+Billing only happens when a price table is configured. Point
+`COWBOT_SERVER_PRICING_FILE` at a JSON file in the same shape the `api-cowbot`
+gateway documents, so its table can be copied as-is:
+
+```json
+{
+  "deepseek-v4.1-flash-1017": { "input": 0.27, "output": 1.1, "cached": 0.07 },
+  "gpt-4o-mini": { "input": 0.15, "output": 0.6, "cached": 0.075 }
+}
+```
+
+Prices are USD per million tokens; `cached` is optional and falls back to the
+input rate. A missing file leaves the table empty and charges nobody — the right
+default for a self-hosted deployment, and a visible mistake on a hosted one
+(the server logs whether it is charging at startup).
+
+To put the official server in front of the `api-cowbot` relay, point the four
+`COWBOT_SERVER_LLM_*` variables at it — it speaks `openai-chat`, or `anthropic`
+for its `/v1/messages` endpoint:
+
+```bash
+COWBOT_SERVER_PROFILE=hosted \
+COWBOT_SERVER_PRICING_FILE=data/pricing.json \
+COWBOT_SERVER_LLM_PROTOCOL=openai-chat \
+COWBOT_SERVER_LLM_BASE_URL=https://api-cowbot.example/api/v1 \
+COWBOT_SERVER_LLM_API_KEY=sk-... \
+COWBOT_SERVER_LLM_MODEL=deepseek-v4.1-flash-1017 \
+cowbot-server
+```
+
+Only the deployment's owner account (`COWBOT_SERVER_OWNER_EMAIL`) may mint
+redeem codes:
+
+```bash
+curl -X POST https://your-server/api/v1/credit/redeem-codes \
+  -H "Authorization: Bearer $OWNER_SESSION" \
+  -d '{"count": 10, "amount_usd": 5, "batch": "launch"}'
+```
+
+The response carries the plaintext codes once; the database keeps only their
+hashes. A customer redeems one from Settings → Server, or with
+`POST /api/v1/credit/redeem`.
+
 
 A value that does not parse stops the server with a message rather than silently
 falling back — a mistyped listen address should not move the server somewhere

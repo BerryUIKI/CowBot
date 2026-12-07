@@ -331,6 +331,21 @@ export const zhCN: Catalog = {
       savedHint: "已保存连接但未在使用。连接后即可重新打开。",
       sessionDecisionsHint:
         "会话审批按 CowBot 进程记录，因此服务器工作区不会保留。每次决定只对当次回合生效。",
+      creditsTitle: "额度",
+      creditsHint:
+        "预付费余额支付此账户发起的智能体回合。余额用尽后，下一条消息会收到充值提示，而不是模型回复。",
+      creditBalance: "余额",
+      creditReserved: "进行中回合占用",
+      creditEmpty: "额度已用尽——兑换兑换码即可继续。",
+      creditRedeemed: "兑换码已充入余额。",
+      redeemCode: "兑换码",
+      redeemSubmit: "兑换",
+      redeemBusy: "正在兑换…",
+      registerTitle: "创建账户",
+      registerHint:
+        "此服务器允许开放注册：用邮箱和密码创建账户，会为你打开一个自己的工作区。",
+      registerSubmit: "创建账户",
+      registerBusy: "正在创建…",
       roleOwner: "所有者",
       roleAdmin: "管理员",
       roleMember: "成员",

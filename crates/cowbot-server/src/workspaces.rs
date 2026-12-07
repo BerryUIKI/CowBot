@@ -522,7 +522,7 @@ pub async fn redeem_invite(
         StatusCode::CREATED,
         Json(crate::api::sign_in_body(
             issued,
-            crate::api::UserBody::from(&user),
+            crate::api::user_body(&state, &user).await?,
             workspaces,
         )),
     ))
