@@ -109,6 +109,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 llm,
                 &config.workspace_dir,
                 std::time::Duration::from_secs(config.approval_timeout_secs),
+                config.profile,
             )
             .await?
             .with_credits(credits);

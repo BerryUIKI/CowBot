@@ -65,6 +65,9 @@ tracked.
 - **Switching backends restarts CowBot.** The transport is chosen at startup, so
   connecting, switching a server workspace, or returning to local mode reloads
   the window. The saved session survives the restart; only Disconnect forgets it.
+- **Hosted turns cannot run commands or read or write host files through agent tools.**
+  These tools are self-hosted only. Their absence does not establish full tenant
+  isolation ([ADR-0078](ADR/0078-hosted-turns-without-host-tools.md)).
 - **Credits have no payment provider.** A hosted deployment charges an account
   for the turns it starts, and the only way to add money is a redeem code minted
   by the deployment owner — there is no card, app-store purchase, or invoice

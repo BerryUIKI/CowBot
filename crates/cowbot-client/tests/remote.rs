@@ -125,6 +125,7 @@ async fn start_server_with_a_slow_turn() -> Server {
         None,
         &tempfile::tempdir().unwrap().keep(),
         std::time::Duration::from_secs(300),
+        cowbot_server::config::ServerProfile::SelfHosted,
     )
     .await
     .unwrap();
