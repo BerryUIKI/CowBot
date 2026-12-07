@@ -11,6 +11,7 @@ mod channel_agents;
 mod channels;
 mod compaction_locks;
 mod conversations;
+mod credit;
 mod crew_runner;
 mod memory;
 mod permissions;
@@ -38,6 +39,10 @@ pub use channel_agents::{
 pub use channels::ChannelService;
 pub use compaction_locks::{CompactionGuard, CompactionLocks};
 pub use conversations::ConversationService;
+pub use credit::{
+    hash_code, post_credit_notice, random_code, CreditPolicy, CreditService, Redeemed, Reservation,
+    TurnUsage,
+};
 pub use crew_runner::CrewRunner;
 pub use memory::{
     parse_extraction_response, ExtractionCandidate, MemoryFilter, MemorySave, MemoryService,

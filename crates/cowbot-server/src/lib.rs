@@ -16,6 +16,7 @@ pub mod channels;
 pub mod config;
 pub mod conversation_list;
 pub mod conversations;
+pub mod credits;
 pub mod error;
 pub mod integration_startup;
 pub mod integrations;
@@ -34,6 +35,7 @@ pub mod workspaces;
 
 pub use auth::{AuthService, AuthenticatedUser, IssuedSession};
 pub use config::ServerConfig;
+pub use config::ServerProfile;
 pub use error::ApiError;
 pub use router::{app, AppState};
 pub use turn_executor::TurnExecutor;

@@ -65,6 +65,15 @@ tracked.
 - **Switching backends restarts CowBot.** The transport is chosen at startup, so
   connecting, switching a server workspace, or returning to local mode reloads
   the window. The saved session survives the restart; only Disconnect forgets it.
+- **Credits have no payment provider.** A hosted deployment charges an account
+  for the turns it starts, and the only way to add money is a redeem code minted
+  by the deployment owner — there is no card, app-store purchase, or invoice
+  flow ([ADR-0077](ADR-0077-credits-and-hosted-profile.md)). Billing is also
+  one-provider-deployment-wide: there is no per-workspace model or budget yet,
+  and a pair of concurrent turns in the same channel attribute their usage by a
+  channel-level difference, which is exact one-at-a-time and approximate
+  together.
+- **An avatar is stored inside the row.** It is a `data:` URL capped at 64 KB,
 - **An invitation code travels out of band.** The server sends no mail, so an
   inviter copies the code from Settings → Server and delivers it however they
   already talk to that person. The code is shown once — the server keeps only a

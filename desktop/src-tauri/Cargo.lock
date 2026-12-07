@@ -752,6 +752,7 @@ dependencies = [
  "cowbot-tools",
  "serde",
  "serde_json",
+ "sha2",
  "tokio",
  "tracing",
  "uuid",
@@ -767,6 +768,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "sqlx",
+ "uuid",
 ]
 
 [[package]]

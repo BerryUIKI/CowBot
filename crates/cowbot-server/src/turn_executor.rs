@@ -16,13 +16,15 @@ use std::sync::{Arc, Mutex};
 
 use cowbot_bus::EventBus;
 use cowbot_core::agent::AgentId;
-use cowbot_core::channel::{ChannelId, ChannelMessage};
+use cowbot_core::channel::{ChannelId, ChannelMessage, Sender};
 use cowbot_core::conversation::TurnId;
 use cowbot_core::error::CowResult;
-use cowbot_core::identity::WorkspaceId;
+use cowbot_core::identity::{UserId, WorkspaceId};
+use cowbot_core::usage::UsageTotals;
 use cowbot_llm::{token_counter_for_model, LlmProvider};
 use cowbot_service::{
-    ChannelAgentService, ChannelTurnOptions, ParticipantCapacity, SessionDecisions, WhereFrom,
+    ChannelAgentService, ChannelTurnOptions, CreditService, ParticipantCapacity, Reservation,
+    SessionDecisions, WhereFrom,
 };
 use cowbot_store::Store;
 use cowbot_tools::{
@@ -31,6 +33,26 @@ use cowbot_tools::{
 use tracing::{info, warn};
 
 use crate::config::ServerLlmConfig;
+
+/// The channel's usage that grew across one turn.
+fn usage_delta(before: &UsageTotals, after: &UsageTotals) -> UsageTotals {
+    UsageTotals {
+        calls: after.calls.saturating_sub(before.calls),
+        uncached_input_tokens: after
+            .uncached_input_tokens
+            .saturating_sub(before.uncached_input_tokens),
+        cached_input_tokens: after
+            .cached_input_tokens
+            .saturating_sub(before.cached_input_tokens),
+        cache_write_input_tokens: after
+            .cache_write_input_tokens
+            .saturating_sub(before.cache_write_input_tokens),
+        output_tokens: after.output_tokens.saturating_sub(before.output_tokens),
+        reasoning_tokens: after
+            .reasoning_tokens
+            .saturating_sub(before.reasoning_tokens),
+    }
+}
 
 /// Answers the channel turns that mention agents.
 ///
@@ -52,6 +74,8 @@ pub struct TurnExecutor {
     /// instead of a skip, which is the same degradation a group has when the
     /// desktop passes no window.
     usable_window: Option<u32>,
+    /// Output limit the deployment declared, used only to bound a credit hold.
+    max_output_tokens: Option<u32>,
     /// A tool set a server can offer safely: the sandbox, and file access
     /// rooted at one directory the server owns.
     tools: ToolRegistry,
@@ -64,6 +88,8 @@ pub struct TurnExecutor {
     root: PathBuf,
     /// How long an approval waits for a person before it lapses (ADR-0060).
     approval_timeout: std::time::Duration,
+    /// Prices and charges the account that sent the message.
+    credits: CreditService,
     services: Mutex<HashMap<WorkspaceId, Arc<ChannelAgentService>>>,
 }
 
@@ -151,7 +177,7 @@ impl TurnExecutor {
         tools.register(Arc::new(WriteFileTool::new(Some(root.clone()))));
 
         Ok(Arc::new(Self {
-            store,
+            store: store.clone(),
             bus,
             llm,
             model,
@@ -159,12 +185,21 @@ impl TurnExecutor {
                 context_window,
                 max_output_tokens,
             ),
+            max_output_tokens,
             tools,
             session_decisions: SessionDecisions::new(),
             root,
             approval_timeout,
+            credits: CreditService::free(store.clone()),
             services: Mutex::new(HashMap::new()),
         }))
+    }
+
+    /// Attach the credit service a hosted deployment charges turns with.
+    pub fn with_credits(mut self: Arc<Self>, credits: CreditService) -> Arc<Self> {
+        let inner = Arc::get_mut(&mut self).expect("an executor is attached before it is shared");
+        inner.credits = credits;
+        self
     }
 
     /// The model every turn is answered with.
@@ -185,6 +220,29 @@ impl TurnExecutor {
     /// The input window the capacity check enforces, when one was configured.
     pub fn usable_window(&self) -> Option<u32> {
         self.usable_window
+    }
+
+    /// Prompt and output bounds a reservation is computed from.
+    ///
+    /// The real prompt is built inside the service, so this is a bound rather
+    /// than the number that will be used; the settle step charges the actual
+    /// usage. A deployment without a declared window gets a modest fixed
+    /// allowance so a hold still bounds the turn.
+    fn turn_bounds(&self) -> (u64, u64) {
+        (
+            u64::from(self.usable_window.unwrap_or(32_000)),
+            u64::from(self.max_output_tokens.unwrap_or(4_096)),
+        )
+    }
+
+    /// Give back a hold that produced no charge.
+    async fn release_hold(&self, payer: Option<&UserId>, reservation: Reservation) {
+        let Some(payer) = payer else {
+            return;
+        };
+        if let Err(error) = self.credits.release(payer, reservation).await {
+            warn!(error = %error, "Could not release a turn's credit hold");
+        }
     }
 
     /// The tool names this executor offers, for tests and for the startup log.
@@ -281,9 +339,42 @@ impl TurnExecutor {
             // answer, and no one to tell.
             return Ok(());
         };
+
+        // Whoever sent the message pays for the answer. A bridged IM message
+        // carries the integration principal's account, so the same rule covers
+        // it: the person a turn acts for bears its cost.
+        let payer = match &message.sender {
+            Sender::User(id) => Some(UserId(id.clone())),
+            _ => None,
+        };
+        let before = self.store.sum_llm_usage_for_channel(channel_id).await?;
+        let mut reservation = Reservation::none();
+        if let Some(payer) = &payer {
+            // The exact prompt is built inside the service, so the hold uses
+            // the configured window as a generous bound rather than a guess.
+            let (prompt_bound, output_bound) = self.turn_bounds();
+            match self
+                .credits
+                .reserve(payer, &self.model, prompt_bound, output_bound)
+                .await?
+            {
+                Some(held) => reservation = held,
+                None => {
+                    // No money, no upstream call: the notice is the whole
+                    // answer and nothing reached a provider.
+                    warn!(
+                        channel = %channel_id.0,
+                        "Refused a server-side turn: the sender's credit is empty"
+                    );
+                    return cowbot_service::post_credit_notice(&self.store, &self.bus, channel_id)
+                        .await;
+                }
+            }
+        }
+
         let service = self.service(&workspace_id);
         let capacity = self.participant_capacity(&workspace_id, channel_id).await;
-        let report = service
+        let outcome = service
             .reply(
                 channel_id,
                 message,
@@ -301,10 +392,44 @@ impl TurnExecutor {
                     ..ChannelTurnOptions::default()
                 },
             )
-            .await?;
+            .await;
+        let report = match outcome {
+            Ok(report) => report,
+            Err(error) => {
+                self.release_hold(payer.as_ref(), reservation).await;
+                return Err(error);
+            }
+        };
 
+        // A turn that addressed nobody charged nothing and gets its hold back;
+        // one that ran is charged for what it used, referenced by the
+        // message id so a re-run of this path cannot charge twice.
         if report.is_empty() {
+            self.release_hold(payer.as_ref(), reservation).await;
             return Ok(());
+        }
+        if let Some(payer) = &payer {
+            let after = self.store.sum_llm_usage_for_channel(channel_id).await?;
+            let used = usage_delta(&before, &after);
+            if let Err(error) = self
+                .credits
+                .settle(
+                    payer,
+                    reservation,
+                    &self.model,
+                    cowbot_service::TurnUsage {
+                        uncached_input_tokens: used.uncached_input_tokens,
+                        cached_input_tokens: used.cached_input_tokens,
+                        output_tokens: used.output_tokens,
+                    },
+                    &message.id,
+                )
+                .await
+            {
+                // A settlement failure must not fail a turn that already
+                // answered; the operator sees it in the log.
+                warn!(error = %error, "Could not settle a turn's credit");
+            }
         }
         info!(
             channel = %channel_id.0,
@@ -483,5 +608,105 @@ mod tests {
             .iter()
             .any(|stored| matches!(stored.sender, cowbot_core::channel::Sender::Agent(_)));
         assert!(answered, "the agent's answer should be in the timeline");
+    }
+
+    #[tokio::test]
+    async fn an_empty_wallet_refuses_a_turn_before_the_provider_runs() {
+        // The regression that protects money: no balance means no upstream
+        // call at all, and the channel is told why instead of going silent.
+        let (store, workspace_id) = store_with_workspace().await;
+        let agent = AgentProfile::new("Helper", "assistant", "answer questions", "a test agent");
+        store.upsert_agent(&workspace_id, &agent).await.unwrap();
+        let channel = cowbot_service::ChannelService::new(store.clone(), EventBus::default_bus())
+            .create_channel(&workspace_id, "general", "test channel")
+            .await
+            .unwrap();
+        let credits = CreditService::new(
+            store.clone(),
+            cowbot_service::CreditPolicy::Enforced,
+            cowbot_core::credit::PriceTable::new(Default::default()).with_default(
+                cowbot_core::credit::ModelPrice {
+                    input_per_mtok: 1.0,
+                    output_per_mtok: 2.0,
+                    cached_per_mtok: None,
+                },
+            ),
+        );
+        let executor = executor(store.clone()).await.with_credits(credits);
+
+        let message = cowbot_service::ChannelService::new(store.clone(), EventBus::default_bus())
+            .post_thread_message(
+                &channel.id,
+                cowbot_core::channel::Sender::User("someone".to_string()),
+                &format!("@{} what is the plan?", agent.name),
+                None,
+            )
+            .await
+            .unwrap();
+
+        executor.reply(&channel.id, &message).await.unwrap();
+
+        let messages = store.list_messages(&channel.id, 50).await.unwrap();
+        let refused = messages.iter().any(|stored| {
+            stored.sender == cowbot_core::channel::Sender::System
+                && stored.content.contains("credit is empty")
+        });
+        assert!(refused, "the channel should say the credit is empty");
+        let answered = messages
+            .iter()
+            .any(|stored| matches!(stored.sender, cowbot_core::channel::Sender::Agent(_)));
+        assert!(!answered, "no agent may answer without credit");
+    }
+
+    #[tokio::test]
+    async fn a_charged_turn_debits_the_senders_wallet() {
+        let (store, workspace_id) = store_with_workspace().await;
+        let agent = AgentProfile::new("Helper", "assistant", "answer questions", "a test agent");
+        store.upsert_agent(&workspace_id, &agent).await.unwrap();
+        let channel = cowbot_service::ChannelService::new(store.clone(), EventBus::default_bus())
+            .create_channel(&workspace_id, "general", "test channel")
+            .await
+            .unwrap();
+        let sender = cowbot_core::identity::UserId::random();
+        let user = cowbot_core::identity::User {
+            id: sender.clone(),
+            name: "Sender".into(),
+            email: "sender@example.com".into(),
+            password_hash: "hash".into(),
+            avatar: String::new(),
+            created_at: chrono::Utc::now(),
+        };
+        store.create_user(&user).await.unwrap();
+        let credits = CreditService::new(
+            store.clone(),
+            cowbot_service::CreditPolicy::Enforced,
+            cowbot_core::credit::PriceTable::new(Default::default()).with_default(
+                cowbot_core::credit::ModelPrice {
+                    input_per_mtok: 1.0,
+                    output_per_mtok: 2.0,
+                    cached_per_mtok: None,
+                },
+            ),
+        );
+        credits.grant_signup(&sender, 5_000_000).await.unwrap();
+        let executor = executor(store.clone()).await.with_credits(credits);
+
+        let message = cowbot_service::ChannelService::new(store.clone(), EventBus::default_bus())
+            .post_thread_message(
+                &channel.id,
+                cowbot_core::channel::Sender::User(sender.0.clone()),
+                &format!("@{} what is the plan?", agent.name),
+                None,
+            )
+            .await
+            .unwrap();
+        executor.reply(&channel.id, &message).await.unwrap();
+
+        let account = store.credit_account(&sender).await.unwrap();
+        assert!(
+            account.balance_uc < 5_000_000,
+            "the sender pays for the turn that ran"
+        );
+        assert_eq!(account.reserved_uc, 0, "the hold is released by settlement");
     }
 }

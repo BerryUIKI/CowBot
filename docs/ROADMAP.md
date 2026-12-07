@@ -198,6 +198,18 @@ Delivered:
 > ([ADR-0067](ADR/0067-stopping-a-live-turn.md)). A per-workspace provider table
 > remains open.
 
+> **The hosted profile and credits** (the official server): a deployment with
+> `COWBOT_SERVER_PROFILE=hosted` opens registration and charges account credits
+> for the turns it runs. Money is stored per account in micro-USD, a turn reserves
+> its worst case before the provider is called and settles to the actual usage
+> afterwards, and an empty balance answers with a top-up notice instead of a
+> model reply. Redeem codes are the only top-up: the deployment owner mints
+> batches and only their hashes are stored. The desktop signs in, registers,
+> reads its wallet, and redeems a code from Settings → Server; no provider key
+> ever reaches the device
+> ([ADR-0077](ADR/0077-credits-and-hosted-profile.md)). Online payment, external
+> identity (GitHub/Google), and per-workspace providers and budgets remain open.
+
 > **IM integrations** (workstream 3.3): the `cowbot-integrations` crate defines
 > the adapter contract, the inbound pipeline (dedupe, echo suppression, mention
 > translation), the outbound mirror with platform-sized chunking, and per-account

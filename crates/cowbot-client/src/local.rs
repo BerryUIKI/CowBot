@@ -85,11 +85,11 @@ pub fn latest_database_schema_version() -> i64 {
 }
 
 use crate::{
-    AgentUpdate, BindingView, Client, ClientSession, ClientUser, ConversationSummary, EventStream,
-    IntegrationView, InviteGrant, InviteView, MemberView, MemoryFilter, MemoryNotes, MemorySave,
-    MemorySettingsUpdate, MemoryUpdate, NewBinding, NewConversation, NewIntegrationRequest,
-    NewMemory, NewTask, NoteSave, RecalledMemory, RemoteWorkspace, SessionDecisionView,
-    WorkspaceImport,
+    AgentUpdate, BindingView, Client, ClientSession, ClientUser, ConversationSummary,
+    CreditStatement, CreditView, EventStream, IntegrationView, InviteGrant, InviteView, MemberView,
+    MemoryFilter, MemoryNotes, MemorySave, MemorySettingsUpdate, MemoryUpdate, NewBinding,
+    NewConversation, NewIntegrationRequest, NewMemory, NewTask, NoteSave, RecalledMemory,
+    RemoteWorkspace, SessionDecisionView, WorkspaceImport,
 };
 
 /// In-process client backed by `cowbot-store` and `cowbot-service`.
@@ -1381,6 +1381,27 @@ impl Client for LocalClient {
             return Err(CowError::NotFound("the binding was not found".into()));
         }
         Ok(())
+    }
+
+    /// A local workspace charges nobody, so its wallet is always free.
+    ///
+    /// Answering rather than erroring keeps the credits screen's code path one
+    /// shape; the desktop hides the screen in local mode because the wallet it
+    /// draws has no meaning there.
+    async fn credit(&self, _limit: u32, _offset: u32) -> CowResult<CreditStatement> {
+        Ok(CreditStatement {
+            credit: CreditView::free(),
+            total: 0,
+            entries: Vec::new(),
+        })
+    }
+
+    /// There is no wallet to top up locally, and saying so is clearer than
+    /// pretending a code was applied.
+    async fn redeem_code(&self, _code: &str) -> CowResult<CreditView> {
+        Err(CowError::Config(
+            "a local workspace has no credit to redeem".into(),
+        ))
     }
 }
 

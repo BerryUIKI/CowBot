@@ -46,10 +46,11 @@ use tokio::sync::mpsc;
 
 use crate::{
     AgentUpdate, BindingHealthView, BindingView, Client, ClientSession, ClientUser,
-    ConversationPreview, EventStream, IntegrationView, InviteGrant, InviteView, MemberView,
-    MemoryFilter, MemoryNotes, MemorySave, MemorySettingsUpdate, MemoryUpdate, NewBinding,
-    NewConversation, NewIntegrationRequest, NewMemory, NewTask, NoteSave, RecalledMemory,
-    RemoteWorkspace, SessionDecisionView, TaskRunPreview,
+    ConversationPreview, CreditStatement, CreditView, EventStream, IntegrationView, InviteGrant,
+    InviteView, LedgerEntryView, MemberView, MemoryFilter, MemoryNotes, MemorySave,
+    MemorySettingsUpdate, MemoryUpdate, NewBinding, NewConversation, NewIntegrationRequest,
+    NewMemory, NewTask, NoteSave, RecalledMemory, RemoteWorkspace, SessionDecisionView,
+    TaskRunPreview,
 };
 
 /// First wait before the event socket reconnects after a drop.
@@ -291,9 +292,38 @@ impl RemoteClient {
         Self::from_sign_in_body(http, base, response, workspace_id).await
     }
 
-    /// Join a workspace by redeeming an invitation, creating the account if the
-    /// caller has none.
+    /// Create an account on a server that allows it, and sign in.
     ///
+    /// This is the hosted deployment's open door (ADR-0077): the account comes
+    /// with its own workspace, so the caller has somewhere to land. A
+    /// self-hosted server answers `403`, which [`map_error`] reports as a plain
+    /// message.
+    pub async fn register(
+        base_url: &str,
+        name: &str,
+        email: &str,
+        password: &str,
+    ) -> CowResult<Self> {
+        let base = base_url.trim_end_matches('/').to_string();
+        let http = HttpClient::builder().build().map_err(|error| {
+            CowError::Config(format!("the HTTP client could not start: {error}"))
+        })?;
+        check_api_version(&http, &base).await?;
+        let response = http
+            .post(format!("{base}/api/v1/auth/register"))
+            .json(&json!({
+                "name": name,
+                "email": email,
+                "password": password,
+            }))
+            .send()
+            .await
+            .map_err(transport)?;
+        Self::from_sign_in_body(http, base, response, None).await
+    }
+
+    /// Join a workspace by redeeming an invitation, creating the account if the
+    /// caller has none.    ///
     /// The server answers with the same body as sign-in, because redeeming it
     /// both creates the account and issues the session; this binds to the
     /// workspace the invitation named, which is the only one the new account
@@ -577,6 +607,9 @@ fn map_error(status: StatusCode, body: &Value) -> CowError {
         }
         StatusCode::TOO_MANY_REQUESTS => CowError::RateLimited(message),
         StatusCode::NOT_FOUND => CowError::NotFound(message),
+        // A redeem code that expired or was disabled: it existed and is gone,
+        // so the message is the whole answer a screen can show.
+        StatusCode::GONE => CowError::Config(message),
         StatusCode::FORBIDDEN | StatusCode::CONFLICT | StatusCode::BAD_REQUEST => {
             CowError::Config(message)
         }
@@ -1709,6 +1742,84 @@ impl Client for RemoteClient {
         )
         .await
     }
+
+    async fn credit(&self, limit: u32, offset: u32) -> CowResult<CreditStatement> {
+        let body: CreditPageBody = self
+            .request(
+                Method::GET,
+                format!("/api/v1/credit?limit={limit}&offset={offset}"),
+                None,
+            )
+            .await?;
+        Ok(CreditStatement {
+            credit: body.credit,
+            total: body.ledger.total,
+            entries: body
+                .ledger
+                .data
+                .into_iter()
+                .map(|entry| LedgerEntryView {
+                    id: entry.id,
+                    amount_usd: entry.amount_usd,
+                    kind: entry.kind,
+                    note: entry.note,
+                    created_at: entry.created_at,
+                })
+                .collect(),
+        })
+    }
+
+    async fn redeem_code(&self, code: &str) -> CowResult<CreditView> {
+        let body: RedeemBody = self
+            .request(
+                Method::POST,
+                "/api/v1/credit/redeem".to_string(),
+                Some(json!({ "code": code })),
+            )
+            .await?;
+        Ok(CreditView {
+            balance_usd: body.balance_usd,
+            reserved_usd: 0.0,
+            // The server answers the balance after the credit; the hold is
+            // whatever it already reported, so a fresh read is the honest
+            // source. The redeem response is enough to tell the screen the
+            // balance moved, and the caller re-reads for the full picture.
+            available_usd: body.balance_usd,
+            can_call: body.balance_usd > 0.0,
+        })
+    }
+}
+
+/// The wallet page the server sends.
+#[derive(Debug, Deserialize)]
+struct CreditPageBody {
+    credit: CreditView,
+    ledger: LedgerPageBody,
+}
+
+#[derive(Debug, Deserialize)]
+struct LedgerPageBody {
+    total: u64,
+    data: Vec<LedgerEntryBody>,
+}
+
+#[derive(Debug, Deserialize)]
+struct LedgerEntryBody {
+    id: String,
+    amount_usd: f64,
+    kind: String,
+    #[serde(default)]
+    note: Option<String>,
+    created_at: chrono::DateTime<chrono::Utc>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RedeemBody {
+    // Sent so a screen can say what the code was worth; the wallet itself comes
+    // from the balance, which is the number the user acts on.
+    #[allow(dead_code)]
+    amount_usd: f64,
+    balance_usd: f64,
 }
 
 /// The wire shape of an integration, as the server sends it.

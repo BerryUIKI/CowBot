@@ -30,7 +30,7 @@ use cowbot_core::template::TemplateDocument;
 use cowbot_core::tool::ToolDefinition;
 use cowbot_core::usage::{UsageGroupBy, UsageRange, UsageReport};
 use cowbot_core::worktree::TaskWorktree;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 
 mod local;
@@ -126,6 +126,49 @@ pub struct InviteGrant {
 pub struct SessionDecisionView {
     pub key: String,
     pub decision: String,
+}
+
+/// The account's prepaid wallet (ADR-0077).
+///
+/// A deployment that charges nothing answers [`CreditView::free`], so the same
+/// screen works in local mode: nothing to top up, and sending always allowed.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct CreditView {
+    pub balance_usd: f64,
+    pub reserved_usd: f64,
+    pub available_usd: f64,
+    pub can_call: bool,
+}
+
+impl CreditView {
+    /// The answer for a wallet that is never charged.
+    pub fn free() -> Self {
+        Self {
+            balance_usd: 0.0,
+            reserved_usd: 0.0,
+            available_usd: 0.0,
+            can_call: true,
+        }
+    }
+}
+
+/// One movement of credit, as the wallet screen lists it.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct LedgerEntryView {
+    pub id: String,
+    pub amount_usd: f64,
+    /// `signup`, `redeem`, `manual`, `usage`, or `adjust`.
+    pub kind: String,
+    pub note: Option<String>,
+    pub created_at: chrono::DateTime<chrono::Utc>,
+}
+
+/// A wallet plus a page of its ledger.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct CreditStatement {
+    pub credit: CreditView,
+    pub total: u64,
+    pub entries: Vec<LedgerEntryView>,
 }
 
 /// An IM integration as a client sees it (ADR-0056).
@@ -638,4 +681,12 @@ pub trait Client: Send + Sync {
         id: &IntegrationId,
         external_id: &str,
     ) -> CowResult<()>;
+
+    /// The account's wallet and the newest ledger rows.
+    ///
+    /// Local mode answers a free wallet: nothing is charged, and the desktop
+    /// hides the credits screen rather than offering a top-up that cannot work.
+    async fn credit(&self, limit: u32, offset: u32) -> CowResult<CreditStatement>;
+    /// Apply a prepaid code to the account's wallet.
+    async fn redeem_code(&self, code: &str) -> CowResult<CreditView>;
 }

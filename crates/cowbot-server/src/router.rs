@@ -14,8 +14,10 @@ use cowbot_store::Store;
 use crate::api;
 use crate::auth::{AuthService, AuthenticatedUser};
 use crate::channels;
+use crate::config::ServerConfig;
 use crate::conversation_list;
 use crate::conversations;
+use crate::credits;
 use crate::error::ApiError;
 use crate::integrations;
 use crate::memory;
@@ -46,10 +48,16 @@ pub struct AppState {
     /// "nothing is running here" a caller gets from an integration this build
     /// cannot start.
     pub webhooks: Option<Arc<crate::webhooks::WebhookReceiver>>,
+    /// The deployment's settings, including whether registration is open and
+    /// what a turn costs.
+    pub config: Arc<ServerConfig>,
+    /// Prices and charges the turns an account starts (ADR-0077).
+    pub credits: cowbot_service::CreditService,
 }
 
 impl AppState {
     pub fn new(store: Store, auth: Arc<AuthService>, bus: cowbot_bus::EventBus) -> Self {
+        let credits = cowbot_service::CreditService::free(store.clone());
         Self {
             store,
             auth,
@@ -57,7 +65,24 @@ impl AppState {
             session_decisions: cowbot_service::SessionDecisions::new(),
             turns: None,
             webhooks: None,
+            config: Arc::new(ServerConfig::default()),
+            credits,
         }
+    }
+
+    /// Attach the deployment's settings and the credit service it bills with.
+    ///
+    /// `AppState::new` keeps a free service and default settings so the many
+    /// route tests that never touch money stay a one-line setup; a running
+    /// deployment calls this in `main`.
+    pub fn with_config(mut self, config: Arc<ServerConfig>) -> Self {
+        self.config = config;
+        self
+    }
+
+    pub fn with_credits(mut self, credits: cowbot_service::CreditService) -> Self {
+        self.credits = credits;
+        self
     }
 
     /// Attach a turn executor, enabling server-side answers (ADR-0055).
@@ -146,6 +171,9 @@ pub fn app(state: AppState) -> Router {
     let public = Router::new()
         .route("/health", get(api::health))
         .route("/api/v1/auth/sign-in", post(api::sign_in))
+        // Registration is open on the hosted profile and closed otherwise; the
+        // handler checks the switch, so the route exists either way (ADR-0077).
+        .route("/api/v1/auth/register", post(credits::register))
         // Redeeming an invitation is how someone with no account gets one, so
         // the invitation token is the credential and no session is required
         // (ADR-0066).
@@ -161,6 +189,18 @@ pub fn app(state: AppState) -> Router {
     let authenticated = Router::new()
         .route("/api/v1/me", get(api::me))
         .route("/api/v1/me/profile", put(api::update_profile))
+        // The caller's own wallet and redemption; only an owner mints codes
+        // (ADR-0077).
+        .route("/api/v1/credit", get(credits::get_credit))
+        .route("/api/v1/credit/redeem", post(credits::redeem))
+        .route(
+            "/api/v1/credit/redeem-codes",
+            get(credits::list_codes).post(credits::mint_codes),
+        )
+        .route(
+            "/api/v1/credit/redeem-codes/{code_id}",
+            patch(credits::update_code),
+        )
         .route("/api/v1/auth/sign-out", post(api::sign_out))
         .route("/api/v1/auth/password", post(api::change_password))
         // Workspaces (ADR-0044)

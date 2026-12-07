@@ -58,6 +58,8 @@ import type {
   ServerProbe,
   ServerSettings,
   ServerWorkspace,
+  CreditStatement,
+  CreditView,
   SessionDecisionEntry,
   Task,
   TaskOverviewEntry,
@@ -833,6 +835,32 @@ export function redeemInvite(
 /** Everyone in the open workspace, with their role. */
 export function getMembers(): Promise<MemberView[]> {
   return invoke<MemberView[]>("get_members");
+}
+
+/**
+ * Create an account on a server that allows it, save the connection, and
+ * restart into it (ADR-0077).
+ */
+export function registerServer(
+  baseUrl: string,
+  name: string,
+  email: string,
+  password: string,
+): Promise<void> {
+  return invoke<void>("register_server", { baseUrl, name, email, password });
+}
+
+/** The signed-in account's wallet and newest ledger rows. */
+export function getCredit(
+  limit?: number,
+  offset?: number,
+): Promise<CreditStatement> {
+  return invoke<CreditStatement>("get_credit", { limit, offset });
+}
+
+/** Apply a prepaid code to the signed-in account's wallet. */
+export function redeemCredit(code: string): Promise<CreditView> {
+  return invoke<CreditView>("redeem_credit", { code });
 }
 
 /** Change a member's role. The server decides whether this caller may. */

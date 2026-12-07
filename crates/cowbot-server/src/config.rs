@@ -201,6 +201,42 @@ fn parse_optional_number(name: &str, value: Option<String>) -> Result<Option<u32
     }
 }
 
+/// The deployment profile.
+///
+/// A self-hosted deployment keeps every behaviour it had. The hosted profile
+/// turns on the public registration route and charges turns against account
+/// credits. The binary is the same; a profile is configuration.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ServerProfile {
+    #[default]
+    SelfHosted,
+    Hosted,
+}
+
+impl ServerProfile {
+    pub fn parse(value: &str) -> Result<Self, String> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "self-hosted" | "selfhosted" | "self" => Ok(Self::SelfHosted),
+            "hosted" => Ok(Self::Hosted),
+            other => Err(format!(
+                "COWBOT_SERVER_PROFILE is not a known profile: '{other}' \
+                 (expected self-hosted or hosted)"
+            )),
+        }
+    }
+
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::SelfHosted => "self-hosted",
+            Self::Hosted => "hosted",
+        }
+    }
+
+    pub fn is_hosted(&self) -> bool {
+        matches!(self, Self::Hosted)
+    }
+}
+
 /// Everything the server needs to start.
 #[derive(Debug, Clone)]
 pub struct ServerConfig {
@@ -236,6 +272,14 @@ pub struct ServerConfig {
     pub approval_timeout_secs: u64,
     /// The LLM that answers channel turns; `None` runs none.
     pub llm: Option<ServerLlmConfig>,
+    /// The deployment profile: a self-hosted team server or the hosted one.
+    pub profile: ServerProfile,
+    /// Trial credit granted at registration, in micro-USD. Hosted only.
+    pub signup_bonus_uc: i64,
+    /// A price table for turn billing. Empty means no turn is charged.
+    pub pricing: cowbot_core::credit::PriceTable,
+    /// Whether the public registration route is open.
+    pub registration_enabled: bool,
 }
 
 impl Default for ServerConfig {
@@ -254,6 +298,10 @@ impl Default for ServerConfig {
             workspace_dir: PathBuf::from("cowbot-workspace"),
             approval_timeout_secs: 900,
             llm: None,
+            profile: ServerProfile::SelfHosted,
+            signup_bonus_uc: 0,
+            pricing: cowbot_core::credit::PriceTable::default(),
+            registration_enabled: false,
         }
     }
 }
@@ -278,6 +326,10 @@ impl ServerConfig {
     /// | `COWBOT_SERVER_LOGIN_WINDOW_SECS` | `900` |
     /// | `COWBOT_SERVER_WORKSPACE_DIR` | `cowbot-workspace` |
     /// | `COWBOT_SERVER_APPROVAL_TIMEOUT_SECS` | `900` |
+    /// | `COWBOT_SERVER_PROFILE` | `self-hosted` |
+    /// | `COWBOT_SERVER_SIGNUP_BONUS_USD` | `0` |
+    /// | `COWBOT_SERVER_REGISTRATION_ENABLED` | `false` (`true` on the hosted profile) |
+    /// | `COWBOT_SERVER_PRICING_FILE` | none (no turn is charged) |
     ///
     /// The four `COWBOT_SERVER_LLM_*` variables are read by
     /// [`ServerLlmConfig::from_env`] and are all-or-nothing: none of them set
@@ -324,9 +376,91 @@ impl ServerConfig {
                 format!("COWBOT_SERVER_APPROVAL_TIMEOUT_SECS is not a number: '{value}'")
             })?;
         }
+        if let Ok(value) = std::env::var("COWBOT_SERVER_PROFILE") {
+            config.profile = ServerProfile::parse(&value)?;
+        }
+        if let Ok(value) = std::env::var("COWBOT_SERVER_SIGNUP_BONUS_USD") {
+            let usd: f64 = value.parse().map_err(|_| {
+                format!("COWBOT_SERVER_SIGNUP_BONUS_USD is not a number: '{value}'")
+            })?;
+            config.signup_bonus_uc = cowbot_core::credit::usd_to_micro(usd.max(0.0));
+        }
+        if let Ok(value) = std::env::var("COWBOT_SERVER_REGISTRATION_ENABLED") {
+            config.registration_enabled = matches!(
+                value.trim().to_ascii_lowercase().as_str(),
+                "1" | "true" | "yes" | "on"
+            );
+        }
+        if let Ok(value) = std::env::var("COWBOT_SERVER_PRICING_FILE") {
+            config.pricing = load_pricing_file(&PathBuf::from(value))?;
+        }
+        // The hosted profile is a self-describing deployment: open registration
+        // and a trial grant are what makes it the official server rather than a
+        // team server. An explicit switch always wins.
+        if config.profile.is_hosted()
+            && std::env::var("COWBOT_SERVER_REGISTRATION_ENABLED").is_err()
+        {
+            config.registration_enabled = true;
+        }
         config.llm = ServerLlmConfig::from_env()?;
         Ok(config)
     }
+}
+
+/// Read a `pricing.json` table: model name to `{input, output, cached}` in USD
+/// per million tokens.
+///
+/// The shape mirrors the gateway's (`D:\dev\api-cowbot` docs), so an operator
+/// copies its price table rather than rewriting it. A missing file is an empty
+/// table rather than an error; a malformed one stops the server.
+fn load_pricing_file(path: &std::path::Path) -> Result<cowbot_core::credit::PriceTable, String> {
+    let text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(cowbot_core::credit::PriceTable::default())
+        }
+        Err(error) => {
+            return Err(format!(
+                "COWBOT_SERVER_PRICING_FILE could not be read ({}): {error}",
+                path.display()
+            ))
+        }
+    };
+    parse_pricing(&text).map_err(|error| {
+        format!(
+            "COWBOT_SERVER_PRICING_FILE is not a price table ({}): {error}",
+            path.display()
+        )
+    })
+}
+
+/// Parse the price-table JSON. Exposed for tests that must not touch the disk.
+pub fn parse_pricing(text: &str) -> Result<cowbot_core::credit::PriceTable, String> {
+    use cowbot_core::credit::ModelPrice;
+    use std::collections::BTreeMap;
+
+    #[derive(serde::Deserialize)]
+    struct Row {
+        input: f64,
+        output: f64,
+        #[serde(default)]
+        cached: Option<f64>,
+    }
+
+    let raw: BTreeMap<String, Row> =
+        serde_json::from_str(text).map_err(|error| error.to_string())?;
+    let mut models = BTreeMap::new();
+    for (name, row) in raw {
+        models.insert(
+            name,
+            ModelPrice {
+                input_per_mtok: row.input,
+                output_per_mtok: row.output,
+                cached_per_mtok: row.cached,
+            },
+        );
+    }
+    Ok(cowbot_core::credit::PriceTable::new(models))
 }
 
 #[cfg(test)]
@@ -458,6 +592,42 @@ mod tests {
         // The key stays available to the builder but is never serialised; this
         // assertion pins that it survives the parse rather than the default.
         assert_eq!(config.api_key.as_deref(), Some("secret"));
+    }
+
+    #[test]
+    fn a_profile_names_what_is_accepted() {
+        assert_eq!(
+            ServerProfile::parse("hosted").unwrap(),
+            ServerProfile::Hosted
+        );
+        assert_eq!(
+            ServerProfile::parse(" Self-Hosted ").unwrap(),
+            ServerProfile::SelfHosted
+        );
+        assert!(ServerProfile::parse("saas").unwrap_err().contains("hosted"));
+    }
+
+    #[test]
+    fn a_price_table_parses_the_gateway_shape() {
+        // The same JSON the api-cowbot gateway documents, so an operator can
+        // copy its price file instead of inventing one.
+        let table = parse_pricing(
+            r#"{
+                "cheap": { "input": 0.27, "output": 1.1, "cached": 0.07 },
+                "plain": { "input": 2, "output": 8 }
+            }"#,
+        )
+        .unwrap();
+        let cheap = table.price_for("cheap");
+        assert!((cheap.input_per_mtok - 0.27).abs() < 1e-9);
+        assert_eq!(cheap.cached_per_mtok, Some(0.07));
+        let plain = table.price_for("plain");
+        assert_eq!(plain.output_per_mtok, 8.0);
+        assert_eq!(plain.cached_per_mtok, None);
+        // An unlisted model is free unless the deployment sets a default.
+        assert_eq!(table.price_for("absent").input_per_mtok, 0.0);
+        // Malformed JSON is an error rather than an empty table.
+        assert!(parse_pricing("[]").is_err());
     }
 
     #[test]
