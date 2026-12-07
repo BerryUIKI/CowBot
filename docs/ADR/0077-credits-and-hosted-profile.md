@@ -1,4 +1,4 @@
-# ADR 0076: Credits, open registration, and the hosted deployment profile
+# ADR 0077: Credits, open registration, and the hosted deployment profile
 
 - Status: Accepted
 - Date: 2026-12-07

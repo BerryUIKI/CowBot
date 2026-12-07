@@ -68,7 +68,7 @@ export default function ServerSettings() {
   // exists here.
   const [acceptToken, setAcceptToken] = useState("");
 
-  // "Create an account", for the hosted profile's open registration (ADR-0076).
+  // "Create an account", for the hosted profile's open registration (ADR-0077).
   const [registerOpen, setRegisterOpen] = useState(false);
   const [registerName, setRegisterName] = useState("");
   const [registerEmail, setRegisterEmail] = useState("");
@@ -449,7 +449,7 @@ export default function ServerSettings() {
           <p className="settings-note">{t("settings.server.localOnlyHint")}</p>
 
           {/* A hosted deployment charges turns; a self-hosted one reports a
-              free wallet and this panel stays hidden (ADR-0076). */}
+              free wallet and this panel stays hidden (ADR-0077). */}
           {credit && !credit.can_call && credit.balance_usd === 0 && ledger ? (
             <p className="settings-status is-error" role="alert">
               {t("settings.server.creditEmpty")}

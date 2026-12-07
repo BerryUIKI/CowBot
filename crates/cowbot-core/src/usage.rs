@@ -155,6 +155,7 @@ impl LlmCallRecord {
 }
 
 /// Aggregated token counts over a set of calls.
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS), ts(export))]
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UsageTotals {
     /// Number of rows, including rows whose provider reported no usage.
@@ -327,6 +328,158 @@ fn is_cjk(character: char) -> bool {
 /// Estimate the tokens in a JSON value by serializing it deterministically.
 pub fn estimate_json_tokens(value: &serde_json::Value) -> u32 {
     estimate_tokens(&serde_json::to_string(value).expect("a JSON value always serializes"))
+}
+
+/// The window a usage report covers.
+///
+/// A range with no days (`Days { days: 0 }`) is clamped to one day by
+/// [`UsageRange::start`], so a caller that computes a range from user input
+/// never has to special-case zero.
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum UsageRange {
+    /// Calls recorded since UTC midnight.
+    #[default]
+    Today,
+    /// The last `days` days, including today.
+    Days { days: u32 },
+    /// Every call ever recorded.
+    All,
+}
+
+/// What a usage report groups its rows by.
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UsageGroupBy {
+    /// The model that answered, as the provider reported it.
+    #[default]
+    Model,
+    /// The agent that ran the call. Router and summary calls have none.
+    Agent,
+    /// Why the call was made.
+    CallKind,
+    /// The channel a chat turn belongs to. Task calls carry it only when the
+    /// task runs in one.
+    Channel,
+}
+
+impl UsageGroupBy {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Model => "model",
+            Self::Agent => "agent",
+            Self::CallKind => "call_kind",
+            Self::Channel => "channel",
+        }
+    }
+}
+
+impl std::str::FromStr for UsageGroupBy {
+    type Err = ();
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        match value {
+            "model" => Ok(Self::Model),
+            "agent" => Ok(Self::Agent),
+            "call_kind" => Ok(Self::CallKind),
+            "channel" => Ok(Self::Channel),
+            _ => Err(()),
+        }
+    }
+}
+
+/// One day's totals, for the report's chart.
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UsageDay {
+    /// `YYYY-MM-DD` in UTC.
+    pub day: String,
+    pub totals: UsageTotals,
+}
+
+/// One row of a grouped usage report.
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UsageGroupRow {
+    /// The id the rows were grouped by. `None` when the calls carry no value —
+    /// a router call has no agent, and a task call may have no channel.
+    /// Anonymous rows are folded into one bucket whose id is `None`.
+    pub id: Option<String>,
+    /// A name to show instead of the id: the agent or channel name when the
+    /// store can resolve it. Falls back to the id, and to a label the UI
+    /// supplies when the id itself is `None`.
+    pub label: Option<String>,
+    pub totals: UsageTotals,
+}
+
+/// Everything a usage view needs for one range in one pass.
+///
+/// Build it with [`UsageReport::new`] so the totals stay consistent with the
+/// rows they summarise.
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UsageReport {
+    pub range: UsageRange,
+    /// Every call in the range.
+    pub totals: UsageTotals,
+    /// One entry per day that has activity, oldest first. Days with no calls
+    /// are absent rather than zero-filled, so a chart decides its own padding.
+    pub days: Vec<UsageDay>,
+    /// Rows of the outermost grouping, sorted by total tokens descending.
+    pub groups: Vec<UsageGroupRow>,
+    /// Grouping the rows were built with, so a UI can label the column.
+    pub group_by: UsageGroupBy,
+}
+
+impl UsageReport {
+    pub fn new(range: UsageRange, group_by: UsageGroupBy) -> Self {
+        Self {
+            range,
+            totals: UsageTotals::default(),
+            days: Vec::new(),
+            groups: Vec::new(),
+            group_by,
+        }
+    }
+}
+
+impl UsageRange {
+    /// The inclusive start of the range, in UTC. `None` means no lower bound.
+    ///
+    /// Balances are anchored to UTC midnight: the store records `created_at`
+    /// in UTC and has no notion of the device's zone, so a range computed from
+    /// a local clock would silently include or drop calls around the boundary.
+    pub fn start(&self, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
+        let today = start_of_day(now);
+        match self {
+            Self::Today => Some(today),
+            // "7 days" means today plus the six before it, which is what a
+            // person reading a daily chart counts.
+            Self::Days { days } => {
+                let days = u64::from(*days).clamp(1, 3_650);
+                let offset = chrono::Days::new(days - 1);
+                today.date_naive().checked_sub_days(offset).map(|date| {
+                    date.and_hms_opt(0, 0, 0)
+                        .map(|naive| DateTime::from_naive_utc_and_offset(naive, Utc))
+                        .unwrap_or(today)
+                })
+            }
+            Self::All => None,
+        }
+    }
+}
+
+/// Local midnight is not available without a timezone, so the range boundary
+/// is UTC midnight. The desktop's dates are formatted in the device's zone, so
+/// a window that starts at UTC midnight can read as "yesterday" near the edge
+/// of the day; the report says so where it is shown.
+fn start_of_day(now: DateTime<Utc>) -> DateTime<Utc> {
+    now.date_naive()
+        .and_hms_opt(0, 0, 0)
+        .map(|naive| DateTime::from_naive_utc_and_offset(naive, Utc))
+        .unwrap_or(now)
 }
 
 #[cfg(test)]

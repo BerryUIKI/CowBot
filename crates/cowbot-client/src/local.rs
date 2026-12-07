@@ -31,6 +31,7 @@ use cowbot_core::run::{Run, RunId, ToolCallRecord};
 use cowbot_core::task::{Task, TaskId};
 use cowbot_core::template::TemplateDocument;
 use cowbot_core::tool::{ToolDefinition, ToolGate};
+use cowbot_core::usage::{UsageGroupBy, UsageRange, UsageReport};
 use cowbot_core::worktree::{TaskWorktree, TaskWorktreeDiff};
 use cowbot_llm::LlmProvider;
 use cowbot_service::{
@@ -1034,6 +1035,16 @@ impl Client for LocalClient {
     ) -> CowResult<Vec<AuditEvent>> {
         self.store
             .list_audit_events_by_source(&self.session.workspace.id, source, limit)
+            .await
+    }
+
+    async fn usage_report(
+        &self,
+        range: UsageRange,
+        group_by: UsageGroupBy,
+    ) -> CowResult<UsageReport> {
+        self.store
+            .usage_report(&self.session.workspace.id, range, group_by)
             .await
     }
 

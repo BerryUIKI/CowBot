@@ -37,6 +37,9 @@ import type {
   MemorySettingsUpdate,
   ModelMetadata,
   ModelSettings,
+  UsageGroupBy,
+  UsageRange,
+  UsageView,
   NoteSave,
   RoutingMode,
   OnboardingState,
@@ -600,6 +603,13 @@ export function getAuditEvents(
   return invoke<AuditEvent[]>("list_audit_events", { limit, source });
 }
 
+export function getUsageReport(
+  range: UsageRange,
+  groupBy: UsageGroupBy,
+): Promise<UsageView> {
+  return invoke<UsageView>("get_usage_report", { range, groupBy });
+}
+
 export function getModelSettings(): Promise<ModelSettings> {
   return invoke<ModelSettings>("get_model_settings");
 }
@@ -829,7 +839,7 @@ export function getMembers(): Promise<MemberView[]> {
 
 /**
  * Create an account on a server that allows it, save the connection, and
- * restart into it (ADR-0076).
+ * restart into it (ADR-0077).
  */
 export function registerServer(
   baseUrl: string,

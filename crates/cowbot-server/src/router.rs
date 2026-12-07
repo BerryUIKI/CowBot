@@ -51,7 +51,7 @@ pub struct AppState {
     /// The deployment's settings, including whether registration is open and
     /// what a turn costs.
     pub config: Arc<ServerConfig>,
-    /// Prices and charges the turns an account starts (ADR-0076).
+    /// Prices and charges the turns an account starts (ADR-0077).
     pub credits: cowbot_service::CreditService,
 }
 
@@ -172,7 +172,7 @@ pub fn app(state: AppState) -> Router {
         .route("/health", get(api::health))
         .route("/api/v1/auth/sign-in", post(api::sign_in))
         // Registration is open on the hosted profile and closed otherwise; the
-        // handler checks the switch, so the route exists either way (ADR-0076).
+        // handler checks the switch, so the route exists either way (ADR-0077).
         .route("/api/v1/auth/register", post(credits::register))
         // Redeeming an invitation is how someone with no account gets one, so
         // the invitation token is the credential and no session is required
@@ -190,7 +190,7 @@ pub fn app(state: AppState) -> Router {
         .route("/api/v1/me", get(api::me))
         .route("/api/v1/me/profile", put(api::update_profile))
         // The caller's own wallet and redemption; only an owner mints codes
-        // (ADR-0076).
+        // (ADR-0077).
         .route("/api/v1/credit", get(credits::get_credit))
         .route("/api/v1/credit/redeem", post(credits::redeem))
         .route(
@@ -277,6 +277,10 @@ pub fn app(state: AppState) -> Router {
         .route(
             "/api/v1/workspaces/{workspace_id}/audit",
             get(tasks::list_audit),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/usage",
+            get(tasks::usage_report),
         )
         .route(
             "/api/v1/workspaces/{workspace_id}/approvals",

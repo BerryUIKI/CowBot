@@ -125,12 +125,36 @@ pub enum ProviderProtocol {
 /// The desktop never guesses these values: a model without metadata is treated
 /// as having an unknown window, and later context UI falls back to absolute
 /// token counts.
+///
+/// The same map carries optional prices, used only to derive a cost for a
+/// usage report. A price is a statement about the user's contract with their
+/// provider, not a model property CowBot can know: prices change, an endpoint
+/// can alias a name, and a wrong price is worse than none. Every field is
+/// optional and a model without a price simply shows no cost (ADR-0076).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ModelMetadata {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub context_window: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_output_tokens: Option<u32>,
+    /// Cost in `pricing_currency` per one million uncached input tokens.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input_per_million: Option<String>,
+    /// Cost per one million output tokens.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output_per_million: Option<String>,
+    /// Cost per one million input tokens served from a prompt cache. A model
+    /// with a cache price but no write price still reports a cost for cached
+    /// reads; cache writes are priced only when they are given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache_read_per_million: Option<String>,
+    /// Cost per one million input tokens written to a prompt cache.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache_write_per_million: Option<String>,
+    /// ISO 4217 code or a short symbol the user chose. Defaults to USD when a
+    /// price exists without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pricing_currency: Option<String>,
 }
 
 /// One model provider saved by the user.
@@ -1272,6 +1296,7 @@ mod tests {
             ModelMetadata {
                 context_window: Some(128_000),
                 max_output_tokens: Some(8_192),
+                ..ModelMetadata::default()
             },
         );
         metadata.insert("empty-model".to_string(), ModelMetadata::default());

@@ -990,3 +990,56 @@ async fn repeated_failed_redemptions_from_one_source_are_rate_limited() {
     .await;
     assert_eq!(status, StatusCode::CREATED);
 }
+
+/// A member can read usage; the audit log is admin-only for comparison.
+///
+/// Token counts are not content, so this route is open to any member. The test
+/// also proves the query contract: `range` and `group_by` are validated, and a
+/// bad value is a `400` rather than a silently empty report.
+#[tokio::test]
+async fn usage_is_readable_by_every_member_and_validates_its_query() {
+    let f = fixture().await;
+
+    let (status, report) = call(
+        f.router.clone(),
+        "GET",
+        &format!(
+            "/api/v1/workspaces/{}/usage?range=all&group_by=model",
+            f.workspace_id
+        ),
+        None,
+        Some(&f.owner_token),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "body: {report}");
+    assert_eq!(report["totals"]["calls"], 0);
+    assert_eq!(report["group_by"], "model");
+    assert_eq!(report["range"]["kind"], "all");
+    assert!(report["groups"]
+        .as_array()
+        .expect("groups array")
+        .is_empty());
+
+    let (status, _) = call(
+        f.router.clone(),
+        "GET",
+        &format!("/api/v1/workspaces/{}/usage?range=nonsense", f.workspace_id),
+        None,
+        Some(&f.owner_token),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let (status, _) = call(
+        f.router,
+        "GET",
+        &format!(
+            "/api/v1/workspaces/{}/usage?group_by=galaxy",
+            f.workspace_id
+        ),
+        None,
+        Some(&f.owner_token),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}

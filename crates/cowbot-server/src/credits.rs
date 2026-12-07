@@ -1,5 +1,5 @@
 //! Credits over HTTP: a wallet, its ledger, redemption, and the registration
-//! that opens one (ADR-0076).
+//! that opens one (ADR-0077).
 //!
 //! A hosted deployment charges an account for the turns it starts. The routes
 //! here let a person read what is left, redeem a prepaid code, and — on the

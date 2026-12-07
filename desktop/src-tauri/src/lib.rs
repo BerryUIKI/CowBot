@@ -2,6 +2,7 @@ mod commands;
 mod config;
 mod migration;
 mod notify;
+mod pricing;
 mod shell;
 mod startup;
 mod workspace_tools;
@@ -273,6 +274,7 @@ pub fn run() {
             commands::get_workspace_policy,
             commands::set_bypass_critical,
             commands::list_audit_events,
+            commands::get_usage_report,
             commands::get_model_settings,
             commands::save_model_provider,
             commands::delete_model_provider,

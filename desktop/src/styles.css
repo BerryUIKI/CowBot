@@ -6735,3 +6735,53 @@ button {
   color: var(--danger, #d9776a);
   font-size: 13px;
 }
+
+/* Settings → Usage */
+
+.usage-filters {
+  margin-bottom: 4px;
+}
+
+.usage-tiles {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+/* A day is a column with two stacked segments: cached input on top, the rest
+   of the input below. Heights are percentages of the busiest day. */
+.usage-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 88px;
+  margin: 14px 0 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--rule);
+  border-radius: 9px;
+}
+
+.usage-chart-day {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column-reverse;
+  justify-content: flex-start;
+  height: 100%;
+  min-width: 2px;
+}
+
+.usage-chart-bar {
+  display: block;
+  width: 100%;
+  min-height: 0;
+}
+
+.usage-chart-cached {
+  background: #5b9dff;
+}
+
+.usage-chart-uncached {
+  background: #d9b45f;
+}
+
+.usage-groups {
+  margin-top: 12px;
+}

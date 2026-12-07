@@ -138,7 +138,16 @@ export type {
   ToolResult,
   TurnEvent,
   TurnTarget,
+  UsageDay,
+  UsageGroupBy,
+  UsageGroupRow,
+  UsageRange,
+  UsageReport,
+  UsageTotals,
 } from "./generated/index";
+
+type UsageTotals = import("./generated/index").UsageTotals;
+type UsageReport = import("./generated/index").UsageReport;
 
 // Values that the generated surface does not carry: the desktop owns them.
 //
@@ -388,6 +397,34 @@ export type ProviderProtocol = "openai" | "anthropic" | "openai-responses";
 export interface ModelMetadata {
   context_window?: number;
   max_output_tokens?: number;
+  /// Prices are device configuration, used only to derive a usage cost. Each
+  /// is a string so an untouched field stays blank instead of reading as 0.
+  input_per_million?: string;
+  output_per_million?: string;
+  cache_read_per_million?: string;
+  cache_write_per_million?: string;
+  pricing_currency?: string;
+}
+
+/// A row of the usage view: tokens plus the cost this device derives for them.
+export interface UsageCostRow {
+  id: string | null;
+  label: string | null;
+  totals: UsageTotals;
+  cost: number | null;
+}
+
+export interface UsageCosts {
+  rows: UsageCostRow[];
+  total: number;
+  priced: boolean;
+  currency: string | null;
+  unpriced_models: string[];
+}
+
+export interface UsageView {
+  report: UsageReport;
+  costs: UsageCosts;
 }
 
 export interface ModelProvider {
@@ -485,11 +522,11 @@ export interface ServerSettings {
   email: string | null;
   workspace_id: string | null;
   workspace_name: string | null;
-  /** The account's wallet, read from the live connection (ADR-0076). */
+  /** The account's wallet, read from the live connection (ADR-0077). */
   credit: CreditView | null;
 }
 
-/** The account's prepaid wallet (ADR-0076). */
+/** The account's prepaid wallet (ADR-0077). */
 export interface CreditView {
   balance_usd: number;
   reserved_usd: number;

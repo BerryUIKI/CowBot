@@ -44,7 +44,7 @@ single-machine trial working.
 | `COWBOT_SERVER_LLM_MODEL` | unset (or `mock`) | Model every channel turn is answered with |
 | `COWBOT_SERVER_LLM_CONTEXT_WINDOW` | unset | The model's context window, so a full conversation is skipped rather than sent |
 | `COWBOT_SERVER_LLM_MAX_OUTPUT_TOKENS` | unset | The model's output limit, subtracted from the window |
-| `COWBOT_SERVER_PROFILE` | `self-hosted` | `self-hosted` or `hosted` ([ADR-0076](ADR/0076-credits-and-hosted-profile.md)) |
+| `COWBOT_SERVER_PROFILE` | `self-hosted` | `self-hosted` or `hosted` ([ADR-0077](ADR/0077-credits-and-hosted-profile.md)) |
 | `COWBOT_SERVER_REGISTRATION_ENABLED` | `false` (`true` on `hosted`) | Whether `POST /api/v1/auth/register` creates accounts |
 | `COWBOT_SERVER_SIGNUP_BONUS_USD` | `0` | Trial credit a new account receives |
 | `COWBOT_SERVER_PRICING_FILE` | unset (no turn is charged) | JSON price table, USD per million tokens |
@@ -53,7 +53,7 @@ single-machine trial working.
 
 `COWBOT_SERVER_PROFILE=hosted` turns the deployment into the official hosted
 server: open registration and per-account credit billing
-([ADR-0076](ADR/0076-credits-and-hosted-profile.md)). Money is stored as
+([ADR-0077](ADR/0077-credits-and-hosted-profile.md)). Money is stored as
 micro-USD; a turn reserves its worst case before the provider is called and
 settles to the actual usage afterwards, and an account with nothing spendable is
 answered with a top-up notice instead of a model reply.

@@ -908,8 +908,9 @@ short version for the version you are running.
   instead.
 - Sequential Planner → Coder → Reviewer crews; no hierarchical orchestration or
   DAG workflows.
-- No retries or rate limiting, and no cost or billing views. Token usage is
-  recorded per model call.
+- No retries or rate limiting, and no billing. Token usage is recorded per
+  model call and summarised in Settings → Usage, which also shows an estimated
+  cost for a model you priced there (or in Settings → Models).
 - Context occupancy and compaction use a model-aware token count: exact for
   the OpenAI-compatible families CowBot ships a tokenizer for, and a labelled
   character estimate for every other model, including Claude, DeepSeek, and

@@ -7,6 +7,7 @@ import AvatarPicker from "./AvatarPicker";
 import BotTag from "./BotTag";
 import ModelProviderSettings from "./ModelProviderSettings";
 import MemorySettings from "./MemorySettings";
+import UsageSettings from "./UsageSettings";
 import { PromptSnapshotAuditPanel } from "./PromptSnapshotViewer";
 import IntegrationSettings from "./IntegrationSettings";
 import ServerSettings from "./ServerSettings";
@@ -88,6 +89,7 @@ export type SettingsSection =
   | "integrations"
   | "workspace"
   | "server"
+  | "usage"
   | "about";
 
 export const settingsSections: {
@@ -104,6 +106,7 @@ export const settingsSections: {
   { id: "integrations", labelKey: "settings.nav.integrations" },
   { id: "workspace", labelKey: "settings.nav.workspace" },
   { id: "server", labelKey: "settings.nav.server" },
+  { id: "usage", labelKey: "settings.nav.usage" },
   { id: "about", labelKey: "settings.nav.about" },
 ];
 
@@ -1090,6 +1093,8 @@ export default function SettingsView({
               <PromptSnapshotAuditPanel />
             </section>
           ) : null}
+
+          {section === "usage" ? <UsageSettings agents={agents} /> : null}
 
           {section === "projects" ? (
             <section className="settings-section" aria-labelledby="settings-projects">

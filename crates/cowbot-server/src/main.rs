@@ -79,7 +79,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let state = AppState::new(store.clone(), auth, cowbot_bus::EventBus::default_bus());
     // Billing is a deployment property: a hosted profile with a price table
-    // charges every turn, and anything else bills nobody (ADR-0076).
+    // charges every turn, and anything else bills nobody (ADR-0077).
     let credits = if config.profile.is_hosted() && !config.pricing.is_empty() {
         cowbot_service::CreditService::new(
             store.clone(),
