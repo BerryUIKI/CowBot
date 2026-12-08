@@ -133,14 +133,14 @@ neither a key nor an endpoint. It exists so a deployment can be stood up and
 tested end to end without spending on a model, and so the acceptance tests run
 in CI.
 
-**The server's agent is deliberately less capable than a desktop's.** A server
-turn can run code and read or write files inside `COWBOT_SERVER_WORKSPACE_DIR`,
-and nothing else. The desktop's workspace tools — creating a channel,
-instantiating a team, queueing a task, reaching a registered git project —
-assume a local project folder the server does not have, so they are not
-registered. Approvals still apply: a risky tool call in a server turn creates
-the same pending approval the API lists at
-`GET /api/v1/workspaces/{id}/approvals`.
+**Host tools are self-hosted only.** Self-hosted turns can run code and use
+file tools rooted at `COWBOT_SERVER_WORKSPACE_DIR`. Risky calls are subject to
+approvals, listed at `GET /api/v1/workspaces/{id}/approvals`. A subprocess
+working directory is not a tenant isolation boundary. Hosted turns do not
+register `execute_code`, `read_file`, or `write_file`, even if an agent or an
+approval rule names them ([ADR-0078](ADR/0078-hosted-turns-without-host-tools.md)).
+The directory is still used to store IM attachments. Neither profile registers
+the desktop's workspace tools.
 
 Two limits are worth knowing before deploying this: a turn running inside
 someone's desktop process is not streamed to another device, and only the roles

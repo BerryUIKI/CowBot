@@ -81,6 +81,7 @@ These records accompany the [architecture](../ARCHITECTURE.md). A decision descr
 | [0075](0075-a-channel-reply-names-its-channel.md) | A channel reply's turn names its channel |
 | [0076](0076-usage-reports-and-derived-cost.md) | Usage reports, and a cost derived from device-local prices |
 | [0077](0077-credits-and-hosted-profile.md) | Credits, open registration, and the hosted deployment profile |
+| [0078](0078-hosted-turns-without-host-tools.md) | Hosted turns do not get host tools |
 
 For a new decision, copy [the template](TEMPLATE.md), assign the next unused four-digit number, and use a descriptive English filename. Discuss it in a linked issue/PR. Record context, alternatives, consequences, and status; do not silently rewrite an accepted decision when direction changes. Add a superseding record and link both records instead.
 

@@ -35,7 +35,7 @@ use cowbot_tools::{
 };
 use tracing::{info, warn};
 
-use crate::config::ServerLlmConfig;
+use crate::config::{ServerLlmConfig, ServerProfile};
 
 /// Each reply invocation has its own meter, shared by all its provider calls.
 struct ReplyMeter {
@@ -117,8 +117,7 @@ pub struct TurnExecutor {
     usable_window: Option<u32>,
     /// Output limit the deployment declared, used only to bound a credit hold.
     max_output_tokens: Option<u32>,
-    /// A tool set a server can offer safely: the sandbox, and file access
-    /// rooted at one directory the server owns.
+    /// Host tools for self-hosted deployments only (ADR-0078).
     tools: ToolRegistry,
     session_decisions: Arc<SessionDecisions>,
     /// The directory the file tools and the sandbox are rooted at.
@@ -147,9 +146,8 @@ impl std::fmt::Debug for TurnExecutor {
 impl TurnExecutor {
     /// Build an executor for a deployment that configured an LLM.
     ///
-    /// `workspace_dir` roots the file tools and the sandbox working directory.
-    /// A server has no user project folder, so a turn that writes a file must be
-    /// confined to a directory the server owns rather than the host filesystem.
+    /// Uses the default self-hosted profile and approval timeout. Deployments
+    /// pass their configured profile to [`Self::with_approval_timeout`].
     pub async fn new(
         store: Store,
         bus: EventBus,
@@ -162,6 +160,7 @@ impl TurnExecutor {
             config,
             workspace_dir,
             std::time::Duration::from_secs(300),
+            ServerProfile::SelfHosted,
         )
         .await
     }
@@ -177,6 +176,7 @@ impl TurnExecutor {
         config: &ServerLlmConfig,
         workspace_dir: &Path,
         approval_timeout: std::time::Duration,
+        profile: ServerProfile,
     ) -> std::io::Result<Arc<Self>> {
         Self::with_provider(
             store,
@@ -187,6 +187,7 @@ impl TurnExecutor {
             config.max_output_tokens,
             workspace_dir,
             approval_timeout,
+            profile,
         )
         .await
     }
@@ -207,15 +208,18 @@ impl TurnExecutor {
         max_output_tokens: Option<u32>,
         workspace_dir: &Path,
         approval_timeout: std::time::Duration,
+        profile: ServerProfile,
     ) -> std::io::Result<Arc<Self>> {
         std::fs::create_dir_all(workspace_dir)?;
         let root = workspace_dir.to_path_buf();
 
-        let sandbox = Arc::new(SubprocessSandbox::new(Some(root.clone())));
         let mut tools = ToolRegistry::new();
-        tools.register(Arc::new(CodeExecutionTool::new(sandbox)));
-        tools.register(Arc::new(ReadFileTool::new(Some(root.clone()))));
-        tools.register(Arc::new(WriteFileTool::new(Some(root.clone()))));
+        if matches!(profile, ServerProfile::SelfHosted) {
+            let sandbox = Arc::new(SubprocessSandbox::new(Some(root.clone())));
+            tools.register(Arc::new(CodeExecutionTool::new(sandbox)));
+            tools.register(Arc::new(ReadFileTool::new(Some(root.clone()))));
+            tools.register(Arc::new(WriteFileTool::new(Some(root.clone()))));
+        }
 
         Ok(Arc::new(Self {
             store: store.clone(),
@@ -635,6 +639,10 @@ mod tests {
     }
 
     async fn executor(store: Store) -> Arc<TurnExecutor> {
+        executor_for_profile(store, ServerProfile::SelfHosted).await
+    }
+
+    async fn executor_for_profile(store: Store, profile: ServerProfile) -> Arc<TurnExecutor> {
         let directory = tempfile::tempdir().unwrap();
         let config = ServerLlmConfig {
             protocol: crate::config::ServerLlmProtocol::Mock,
@@ -644,9 +652,16 @@ mod tests {
             context_window: None,
             max_output_tokens: None,
         };
-        TurnExecutor::new(store, EventBus::default_bus(), &config, directory.path())
-            .await
-            .unwrap()
+        TurnExecutor::with_approval_timeout(
+            store,
+            EventBus::default_bus(),
+            &config,
+            directory.path(),
+            std::time::Duration::from_secs(300),
+            profile,
+        )
+        .await
+        .unwrap()
     }
 
     #[tokio::test]
@@ -698,7 +713,16 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_server_turn_answers_a_mention() {
+    async fn a_self_hosted_turn_answers_a_mention() {
+        assert_mention_is_answered(ServerProfile::SelfHosted).await;
+    }
+
+    #[tokio::test]
+    async fn a_hosted_turn_answers_without_host_tools() {
+        assert_mention_is_answered(ServerProfile::Hosted).await;
+    }
+
+    async fn assert_mention_is_answered(profile: ServerProfile) {
         // The whole point of S0: a message that mentions an agent produces an
         // agent message, with no desktop in the loop. The mock provider echoes,
         // so this runs without a key.
@@ -709,7 +733,10 @@ mod tests {
             .create_channel(&workspace_id, "general", "test channel")
             .await
             .unwrap();
-        let executor = executor(store.clone()).await;
+        let executor = executor_for_profile(store.clone(), profile).await;
+        if profile.is_hosted() {
+            assert!(executor.tool_names().is_empty());
+        }
 
         let message = cowbot_service::ChannelService::new(store.clone(), EventBus::default_bus())
             .post_thread_message(

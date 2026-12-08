@@ -209,6 +209,7 @@ Delivered:
 > ever reaches the device
 > ([ADR-0077](ADR/0077-credits-and-hosted-profile.md)). Online payment, external
 > identity (GitHub/Google), and per-workspace providers and budgets remain open.
+> Hosted turns do not register host tools ([ADR-0078](ADR/0078-hosted-turns-without-host-tools.md)).
 
 > **IM integrations** (workstream 3.3): the `cowbot-integrations` crate defines
 > the adapter contract, the inbound pipeline (dedupe, echo suppression, mention
