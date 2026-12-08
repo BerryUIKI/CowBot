@@ -625,6 +625,7 @@ mod tests {
             None,
             directory.path(),
             std::time::Duration::from_secs(5),
+            ServerProfile::Hosted,
         )
         .await
         .unwrap()
