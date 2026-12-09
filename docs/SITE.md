@@ -58,34 +58,52 @@ one exception to the no-force-push rule; it applies to `gh-pages` only.
 ## Which locale a visitor gets
 
 `site/dist/index.html` is a bootstrap. It reads `localStorage["cowbot-lang"]` if
-a visitor picked a language before; otherwise `navigator.languages`, mapping any
-`zh`, `zh-CN`, `zh-Hans`, `zh-TW` to Simplified Chinese and everything else to
-English. It then replaces the location with the matching directory. Pages
-declare `hreflang` alternates and a canonical URL, and the bootstrap shows plain
-links for visitors with JavaScript off.
+a visitor picked a language before; otherwise it walks `navigator.languages`
+through the `match` list of each published locale: exact tag first (`pt-br`,
+`zh-hk`, `es-mx`, `in`), then the bare language prefix (`pt`, `es`, `zh`), and
+finally English. Chinese splits by script: `zh`, `zh-CN`, `zh-SG` go to
+Simplified, `zh-TW`, `zh-HK`, `zh-MO` to Traditional. Latin American Spanish
+tags (`es-MX`, `es-AR`, `es-419`, …) go to `es-419`; a plain `es` or `es-ES`
+goes to `es-ES`; `pt-PT` falls back to `pt-BR`. Pages declare `hreflang`
+alternates and a canonical URL, and the bootstrap shows plain links for
+visitors with JavaScript off.
 
-The header carries one switch: it links to the other locale and writes
-`cowbot-lang` on click, which is what makes the choice stick across visits.
+The header carries one switch: a `<select>` built at generation time from every
+published locale. Changing it writes the tag to `cowbot-lang` and jumps to that
+directory, which is what makes the choice stick across visits.
 
 ## Adding a language
 
-1. Copy `site/content/en.json` to `site/content/<tag>.json` (ASCII tag, matching
-   the directory name, e.g. `ja` or `pt-BR`) and translate the values. Keep the
-   keys untouched; the build fails loudly on a missing key.
-2. Add the tag to `LOCALES` in `site/build.mjs` with its display name and
-   `hreflang` value. The bootstrap and the alternates update themselves.
-3. Add the new locale to `site/content/en.json`'s `lang.*` siblings only if the
-   header switch needs a third option; the switch links to the next locale, so
-   more than two locales should turn it into a select first.
+Every locale is a directory plus a content file. The catalog in
+`site/build.mjs` (`CATALOG`) lists all thirteen tags the desktop app speaks,
+but **only locales whose `site/content/<tag>.json` exists are published**; the
+build prints the rest as "not published yet". So:
 
-Terminology: take the desktop's words, not fresh ones. `desktop/src/i18n/zh-CN.ts`
-already fixes how crew, approval, plan, workspace, and task are said in Chinese,
-and the site must not invent a second vocabulary for the same product.
+1. Copy `site/content/en.json` to `site/content/<tag>.json` (ASCII tag, matching
+   the directory name, e.g. `hi` or `es-419`) and translate the values. Keep the
+   keys untouched; the build fails loudly on a missing key.
+2. Run `node site/build.mjs`. The locale directory, its `hreflang` alternates,
+   and its `<option>` in the header select appear on their own. If the tag is
+   new to the site, add one line to `CATALOG` with its `hreflang`, display name,
+   `ogLocale`, and `match` list.
+
+Terminology: take the desktop's words, not fresh ones. The `desktop/src/i18n/`
+files already fix how crew, approval, plan, workspace, and task are said in every
+language the app ships, and the site must not invent a second vocabulary for the
+same product.
+
+Long labels need the layout checked, not just the translation: the header nav
+must stay on one line (Japanese and German labels are wider than English), and
+`h1` must not break mid-word (German compounds and Devanagari matras are the
+usual offenders). `styles.css` carries per-script line-height and measure rules
+for `hi`, `ja`, `zh-CN`, `zh-TW`, and `de`.
 
 ## Checks before publishing
 
 - `node site/build.mjs` and open `site/dist/index.html` — the bootstrap should
-  land on the browser's language.
-- Both locale pages render the release version and resolve a real asset URL.
+  land on the browser's language. Spot-check a few tags with
+  `chrome --headless --lang=xx-XX --dump-dom http://127.0.0.1:8123/` and compare
+  the `<html lang>` it lands on.
+- Every locale page renders the release version and resolves a real asset URL.
 - A screenshot of each locale at 1440 and 390 wide is the fastest way to catch a
   layout break that only one language's string lengths produce.
