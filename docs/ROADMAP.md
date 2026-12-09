@@ -211,6 +211,18 @@ Delivered:
 > identity (GitHub/Google), and per-workspace providers and budgets remain open.
 > Hosted turns do not register host tools ([ADR-0078](ADR/0078-hosted-turns-without-host-tools.md)).
 
+> **The official API as a model provider** (the product we sell): Settings →
+> Models leads with a card that signs in with the same account as `cowbot.top`.
+> CowBot then creates one key for the device, stores it in a provider marked
+> `official`, and selects it, so the user never pastes a key; signing out keeps
+> the key. Two smaller links below the card offer a key the user made on the site
+> (a provider marked `official-key` with CowBot's address and model list) and the
+> vendor catalogue, so the official API leads without being the only way in. An
+> official provider is not editable or deletable as an ordinary connection
+> ([ADR-0079](ADR/0079-official-api-as-a-model-provider.md)). Balances, redeem,
+> and the empty-balance state in the app remain open, as do context windows on
+> the gateway's model list.
+
 > **IM integrations** (workstream 3.3): the `cowbot-integrations` crate defines
 > the adapter contract, the inbound pipeline (dedupe, echo suppression, mention
 > translation), the outbound mirror with platform-sized chunking, and per-account

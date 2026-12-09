@@ -448,6 +448,21 @@ export interface ModelSettings {
   config_path: string;
 }
 
+/**
+ * What Settings → Models knows about the official account (ADR-0079).
+ *
+ * The session and the key stay in the backend: this reports only which of the
+ * three states the card is in, and who is signed in.
+ */
+export interface OfficialStatus {
+  signed_in: boolean;
+  username: string | null;
+  /** The provider CowBot created, when one exists (signed in or key-only). */
+  provider_id: string | null;
+  /** Where the account lives, for the "manage" link. */
+  account_url: string;
+}
+
 export interface OnboardingState {
   completed: boolean;
   /** Absolute path of the workspace database the app opened. */

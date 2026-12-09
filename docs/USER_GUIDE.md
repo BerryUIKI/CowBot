@@ -52,9 +52,37 @@ CowBot runs one window at a time: launching it again focuses the open window.
 
 ## Connect a model
 
-Open **Settings → Models**. The page has two parts: the default model at the
-top, and the connections that supply models below it. CowBot runs the offline
-echo model whenever no connection is active.
+Open **Settings → Models**. The card at the top signs you in to CowBot's own API;
+beneath it are the default model and the connections that supply models. CowBot
+runs the offline echo model whenever no connection is active.
+
+### Sign in with your CowBot account
+
+The card is the quickest way to a working model, and it is the only one that
+needs no key.
+
+1. Enter the same username and password you use on
+   [cowbot.top](https://cowbot.top). CowBot checks them against that account —
+   they are never stored.
+2. **Sign in**. CowBot creates one API key for this device, names it after your
+   account and computer, stores it, and selects the connection it made. You never
+   see or paste the key.
+3. The card then shows who is signed in and which model agents run.
+   **Manage on cowbot.top** opens your account in the browser; **Sign out**
+   removes the connection from this device but keeps the key, so signing back in
+   is instant.
+
+If the password is wrong the card says so and keeps the form. A disabled account
+and too many attempts each say what to do instead of showing a raw error.
+
+### Use an API key
+
+If you already made a key on `cowbot.top`, the **Use an API key** link below the
+card takes it directly. The address, protocol, and model list are CowBot's and
+are not shown, so there is one field: enter the key and CowBot checks it before
+saving. If your balance is still empty that key is accepted — the account simply
+cannot call the model until it is topped up. The card then says an API key is in
+use, with **Remove from this device** to undo it.
 
 ### Default model
 
@@ -67,22 +95,23 @@ the model's known context window.
 
 ### Connections
 
-1. **Add connection** opens a vendor catalogue grouped into model vendors,
-   third-party platforms and relays, cloud providers, and local runtimes. Search
-   the catalogue by name or URL.
-2. Pick a vendor to pre-fill the form, or **Custom** for a blank form and any
+**Use another provider's API**, the quietest link under the card, opens a vendor
+catalogue grouped into model vendors, third-party platforms and relays, cloud
+providers, and local runtimes. Search the catalogue by name or URL.
+
+1. Pick a vendor to pre-fill the form, or **Custom** for a blank form and any
    compatible endpoint. Every field stays editable.
-3. Enter the name, base URL, and the first model. **Fetch models** asks the
+2. Enter the name, base URL, and the first model. **Fetch models** asks the
    endpoint which models the key can use; if it has no usable listing, type a
    model name instead. Discovery is optional and never blocks saving.
-4. Enter the API key if the endpoint needs one. Local endpoints usually do not.
-5. **Advanced** holds the protocol:
+3. Enter the API key if the endpoint needs one. Local endpoints usually do not.
+4. **Advanced** holds the protocol:
    - **OpenAI Chat** — the Chat Completions API, used by OpenAI, DeepSeek,
      Ollama, OpenRouter, and most relays.
    - **Anthropic** — the Messages API, used by Claude and Claude
      Code-compatible relays.
    - **Responses** — the OpenAI Responses API, used by Codex-style endpoints.
-6. **Test connection** sends one small request. **Add connection** saves it.
+5. **Test connection** sends one small request. **Add connection** saves it.
 
 The first connection becomes the default. A saved connection lists its models:
 
@@ -95,6 +124,11 @@ The first connection becomes the default. A saved connection lists its models:
 
 Saving a connection never changes which model runs. A connection can hold
 several models, and each keeps its own limits.
+
+A connection you added is editable as above. CowBot's own two — the account and
+the key-only one — are not: their address, model list, and key belong to CowBot,
+so the card that shows them offers sign-out (or **Remove from this device**)
+instead of edit and delete.
 
 The base URL may be a bare host (`https://api.anthropic.com`), include `/v1`, or
 be the full endpoint (`https://api.anthropic.com/v1/messages`). CowBot appends

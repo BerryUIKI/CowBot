@@ -75,6 +75,16 @@ tracked.
   one-provider-deployment-wide: there is no per-workspace provider or budget
   yet. Settlement uses provider-reported usage per reply; the initial hold is
   sized for one call, not every possible call in a multi-call reply.
+- **The official API card manages a connection, not a wallet.** Signing in, the
+  key, and sign-out are in Settings → Models, but the balance, its ledger, and
+  redeem remain on `cowbot.top`; an empty balance surfaces only as a failed turn
+  ([ADR-0079](ADR/0079-official-api-as-a-model-provider.md)). A key entered
+  through **Use an API key** is checked against `/v1/models` and is accepted even
+  when the balance is empty — every account starts at $0 — and the provider it
+  creates takes the gateway's public model list, not what that particular key may
+  call. Removing it from the device leaves the key itself on `cowbot.top`, where
+  it has to be revoked. The official model list reports no context windows yet,
+  so those models are counted with the estimator.
 - **An avatar is stored inside the row.** It is a `data:` URL capped at 64 KB,
 - **An invitation code travels out of band.** The server sends no mail, so an
   inviter copies the code from Settings → Server and delivers it however they

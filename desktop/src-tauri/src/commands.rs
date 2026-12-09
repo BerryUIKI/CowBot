@@ -2795,6 +2795,14 @@ fn upsert_provider(
                 .iter()
                 .position(|provider| provider.id == id)
                 .ok_or_else(|| format!("provider '{id}' was not found"))?;
+            // Saving here would rewrite the provider as a manual one and take
+            // it out of CowBot's hands while the account or the key still backs
+            // it (ADR-0079).
+            if config.providers[index].source.is_official() {
+                return Err(
+                    "This provider is managed by CowBot and cannot be edited here.".to_string(),
+                );
+            }
             let key = if draft.clear_api_key {
                 None
             } else {
@@ -2896,7 +2904,7 @@ pub async fn delete_model_provider(
         // in with no provider, which is a state only sign-out may create.
         if provider.source.is_official() {
             return Err(
-                "This provider belongs to your CowBot account. Sign out instead.".to_string(),
+                "CowBot manages this provider. Sign out instead of deleting it.".to_string(),
             );
         }
     }
@@ -2981,18 +2989,13 @@ pub fn official_status(state: State<'_, AppState>) -> Result<OfficialStatus, Str
 }
 
 fn official_status_of(config: &config::AppConfig) -> OfficialStatus {
-    let provider_id = config
-        .providers
-        .iter()
-        .find(|provider| provider.source.is_official())
-        .map(|provider| provider.id.clone());
     OfficialStatus {
         signed_in: config.official.is_some(),
         username: config
             .official
             .as_ref()
             .map(|account| account.username.clone()),
-        provider_id,
+        provider_id: official_slot(config),
         account_url: official::account_url(),
     }
 }
@@ -3067,11 +3070,7 @@ pub async fn official_sign_in(
 pub async fn official_sign_out(state: State<'_, AppState>) -> Result<ModelSettings, String> {
     ensure_no_running_tasks(&state)?;
     let config = load_config(&state)?;
-    let provider_id = config
-        .providers
-        .iter()
-        .find(|provider| provider.source.is_official())
-        .map(|provider| provider.id.clone());
+    let provider_id = official_slot(&config);
     if provider_id.is_none() && config.official.is_none() {
         return Err("This device is not signed in to the CowBot API.".to_string());
     }
@@ -3111,7 +3110,63 @@ pub async fn official_remove_key(state: State<'_, AppState>) -> Result<ModelSett
 }
 
 fn official_error(error: official::OfficialError) -> String {
-    error.to_string()
+    // The card localizes the failure, and it needs to know which kind it was.
+    // The message travels too, because the gateway knows things this build does
+    // not; the code is the part the interface switches on.
+    format!("official:{}:{error}", error.code())
+}
+
+/// Where the official provider lives in the configuration.
+///
+/// One slot serves both the account and a key the user made on the site, so a
+/// switch between them keeps its id: conversations pinned to it survive.
+fn official_slot(config: &config::AppConfig) -> Option<String> {
+    config
+        .providers
+        .iter()
+        .find(|provider| provider.source.is_official())
+        .map(|provider| provider.id.clone())
+}
+
+/// Sign in to CowBot's relay with a key made on `cowbot.top`.
+///
+/// The account path needs a password and mints a key; this one asks for nothing
+/// but the key, and arranges the provider around it the same way. The address,
+/// protocol, and model list stay CowBot's, so nothing here is editable.
+#[tauri::command]
+pub async fn official_use_key(
+    state: State<'_, AppState>,
+    api_key: String,
+) -> Result<ModelSettings, String> {
+    ensure_no_running_tasks(&state)?;
+    let api_key = config::normalize_api_key(Some(&api_key))
+        .ok_or_else(|| "Enter the API key you created on cowbot.top.".to_string())?;
+
+    let mut config = load_config(&state)?;
+    if config.official.is_some() {
+        return Err(
+            "This device is signed in to a CowBot account. Sign out before using a key."
+                .to_string(),
+        );
+    }
+
+    let client = official::OfficialClient::with_base(official::BASE_URL);
+    client.verify_key(&api_key).await.map_err(official_error)?;
+    let models = client.models().await.map_err(official_error)?;
+    let provider_id = official_slot(&config).unwrap_or_else(|| "official-key".to_string());
+    let provider = official_key_provider(&models, &api_key, &config, provider_id)?;
+    let provider_id = provider.id.clone();
+    upsert_official_provider(&mut config, provider);
+
+    config.active_provider_id = Some(provider_id.clone());
+    let config = persist_config(&state, config)?;
+
+    let model = config
+        .provider(&provider_id)
+        .map(|provider| provider.model.clone())
+        .unwrap_or_default();
+    sync_following_conversations(&state, Some(provider_id), &model).await?;
+    Ok(model_settings(&state, &config))
 }
 
 /// The stored key when the account still lists it as active.
@@ -3123,7 +3178,7 @@ async fn reusable_official_key(
     let provider = config
         .providers
         .iter()
-        .find(|provider| provider.source.is_official())?;
+        .find(|provider| provider.source.is_account())?;
     let key = provider.api_key.clone()?;
     let keys = client.keys(&account.session).await.ok()?;
     let listed = keys
@@ -3132,37 +3187,75 @@ async fn reusable_official_key(
     listed.is_active().then_some((key, account.key_id))
 }
 
+/// The metadata every model of CowBot's relay carries.
+fn official_metadata(
+    models: &[official::OfficialModel],
+) -> BTreeMap<String, config::ModelMetadata> {
+    models
+        .iter()
+        .map(|model| (model.id.clone(), model.metadata()))
+        .collect()
+}
+
+fn official_model_ids(models: &[official::OfficialModel]) -> Vec<String> {
+    models.iter().map(|model| model.id.clone()).collect()
+}
+
 /// A provider that points at the official relay for this account.
 ///
-/// The id is stable per account, so a second sign-in replaces the provider
-/// rather than adding a second one with the same purpose.
+/// The id is the slot's existing one when there is one, so signing in after a
+/// key-only session replaces the provider in place and every conversation
+/// pinned to it keeps working (ADR-0079).
 fn official_provider(
     signed_in: &official::SignIn,
     models: &[official::OfficialModel],
     key: &str,
     config: &config::AppConfig,
 ) -> Result<config::ProviderConfig, String> {
-    let mut metadata = BTreeMap::new();
-    let mut model_ids = Vec::new();
-    for model in models {
-        model_ids.push(model.id.clone());
-        metadata.insert(model.id.clone(), model.metadata());
-    }
+    let id = official_slot(config)
+        .unwrap_or_else(|| config::AppConfig::official_provider_id(signed_in.user.id));
+    let model_ids = official_model_ids(models);
     let model = config
-        .provider(&config::AppConfig::official_provider_id(signed_in.user.id))
+        .provider(&id)
         .map(|provider| provider.model.clone())
         .or_else(|| model_ids.first().cloned())
         .ok_or_else(|| "The CowBot API reported no models.".to_string())?;
 
     config::make_official_provider(
-        config::AppConfig::official_provider_id(signed_in.user.id),
+        id,
         "CowBot",
         config::ProviderProtocol::OpenAi,
         &official::relay_url(),
         &model_ids,
         &model,
         Some(key),
-        metadata,
+        official_metadata(models),
+    )
+}
+
+/// A provider for CowBot's relay that holds a key the user made on the site.
+fn official_key_provider(
+    models: &[official::OfficialModel],
+    key: &str,
+    config: &config::AppConfig,
+    id: String,
+) -> Result<config::ProviderConfig, String> {
+    let model_ids = official_model_ids(models);
+    let model = config
+        .provider(&id)
+        .map(|provider| provider.model.clone())
+        .or_else(|| model_ids.first().cloned())
+        .ok_or_else(|| "The CowBot API reported no models.".to_string())?;
+
+    config::make_official_key_provider(
+        id,
+        "CowBot",
+        config::ProviderProtocol::OpenAi,
+        &official::relay_url(),
+        &model_ids,
+        &model,
+        Some(key),
+        official_metadata(models),
     )
 }
 
@@ -4452,6 +4545,144 @@ mod tests {
             Some(settings.providers[0].id.as_str())
         );
         assert_eq!(settings.providers[0].api_key.as_deref(), Some("secret"));
+    }
+
+    /// The provider form must not be able to take an official provider out of
+    /// CowBot's hands: a save here would rewrite its source as a manual one.
+    #[test]
+    fn editing_an_official_provider_is_refused() {
+        let mut settings = config::AppConfig::default();
+        settings.providers.push(
+            config::make_official_provider(
+                "official-2".to_string(),
+                "CowBot",
+                config::ProviderProtocol::OpenAi,
+                "https://api.cowbot.top/v1",
+                &["m".to_string()],
+                "m",
+                Some("sk-1"),
+                BTreeMap::new(),
+            )
+            .unwrap(),
+        );
+        let mut attempt = draft("Renamed", "https://elsewhere.example/v1", "m", None);
+        attempt.provider_id = Some("official-2".to_string());
+
+        let error = upsert_provider(&mut settings, &attempt).unwrap_err();
+
+        assert!(error.contains("managed by CowBot"));
+        assert_eq!(settings.providers[0].name, "CowBot");
+        assert!(settings.providers[0].source.is_official());
+    }
+
+    /// A key-only session and an account session share one slot. Signing in
+    /// after a key replaces the provider in place, so conversations pinned to
+    /// the slot are not stranded on a provider that no longer exists.
+    #[test]
+    fn the_official_slot_keeps_its_id_across_a_sign_in() {
+        let mut settings = config::AppConfig::default();
+        settings.providers.push(
+            config::make_official_key_provider(
+                "official-key".to_string(),
+                "CowBot",
+                config::ProviderProtocol::OpenAi,
+                "https://api.cowbot.top/v1",
+                &["m".to_string()],
+                "m",
+                Some("sk-1"),
+                BTreeMap::new(),
+            )
+            .unwrap(),
+        );
+        let signed_in = official::SignIn {
+            session: "usc_abc".to_string(),
+            expires_in_ms: None,
+            user: official::SignedInUser {
+                id: 2,
+                username: "alice".to_string(),
+            },
+        };
+
+        assert_eq!(official_slot(&settings).as_deref(), Some("official-key"));
+
+        let provider = official_provider(&signed_in, &models(), "sk-2", &settings).unwrap();
+
+        assert_eq!(provider.id, "official-key");
+        assert!(provider.source.is_account());
+    }
+
+    fn models() -> Vec<official::OfficialModel> {
+        vec![official::OfficialModel {
+            id: "m".to_string(),
+            ..official::OfficialModel::default()
+        }]
+    }
+
+    /// With no official provider yet, each path names its own slot: the account
+    /// one by user id, the key one by a constant.
+    #[test]
+    fn the_first_official_provider_gets_the_paths_own_id() {
+        let settings = config::AppConfig::default();
+        let signed_in = official::SignIn {
+            session: "usc_abc".to_string(),
+            expires_in_ms: None,
+            user: official::SignedInUser {
+                id: 2,
+                username: "alice".to_string(),
+            },
+        };
+
+        assert_eq!(official_slot(&settings), None);
+        assert_eq!(
+            official_provider(&signed_in, &models(), "sk-1", &settings)
+                .unwrap()
+                .id,
+            "official-2"
+        );
+        assert_eq!(
+            official_key_provider(&models(), "sk-1", &settings, "official-key".to_string())
+                .unwrap()
+                .id,
+            "official-key"
+        );
+    }
+
+    /// A key made on the site carries the gateway's prices, so Settings → Usage
+    /// can price official turns without the user typing anything.
+    #[test]
+    fn a_key_only_provider_carries_the_gateways_prices() {
+        let settings = config::AppConfig::default();
+        let priced = vec![official::OfficialModel {
+            id: "m".to_string(),
+            input_price_usd_per_mtok: Some(0.27),
+            output_price_usd_per_mtok: Some(1.1),
+            ..official::OfficialModel::default()
+        }];
+
+        let provider =
+            official_key_provider(&priced, "sk-1", &settings, "official-key".to_string()).unwrap();
+
+        let metadata = &provider.model_metadata["m"];
+        assert_eq!(metadata.input_per_million.as_deref(), Some("0.27"));
+        assert_eq!(metadata.pricing_currency.as_deref(), Some("USD"));
+    }
+
+    /// The card answers a failure in its own language, so the kind has to reach
+    /// the frontend; the gateway's message rides along after it.
+    #[test]
+    fn an_official_failure_names_its_kind() {
+        let refused = official_error(official::OfficialError::Unauthorized(
+            "Invalid username or password".to_string(),
+        ));
+
+        assert_eq!(
+            refused,
+            "official:unauthorized:Invalid username or password"
+        );
+        let mut parts = refused.splitn(3, ':');
+        assert_eq!(parts.next(), Some("official"));
+        assert_eq!(parts.next(), Some("unauthorized"));
+        assert_eq!(parts.next(), Some("Invalid username or password"));
     }
 
     #[test]

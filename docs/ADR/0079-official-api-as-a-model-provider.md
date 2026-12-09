@@ -140,3 +140,10 @@ prompted this work.
   and the app reuses or re-mints as needed.
 - The customer-deployed server is untouched. A deployment can still point at
   the official relay through `COWBOT_SERVER_LLM_*` as it always could.
+- A second source, `official-key`, covers the user who already made a key on
+  `cowbot.top`: CowBot still owns the address, protocol, and model list, but no
+  account is signed in. Both sources share one slot — the id of whichever
+  official provider exists — so switching between them replaces the provider in
+  place and conversations pinned to it keep working. `is_official()` covers both
+  (they cannot be edited or deleted as connections); `is_account()` tells the
+  sign-in state apart.
