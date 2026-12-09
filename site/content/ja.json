@@ -1,0 +1,304 @@
+{
+  "meta": {
+    "lang": "ja",
+    "title": "CowBot — ワークスペースはあなたの手に、エージェントはチームで",
+    "description": "CowBot は Rust で作られたオープンソースのローカル優先マルチエージェント協調プラットフォームです。計画・実装・レビューをひとつのワークスペースで。承認、ローカル履歴、任意のモデルエンドポイントに対応します。",
+    "ogTitle": "CowBot",
+    "ogDescription": "オープンソースでローカル優先のエージェントチーム。ワークスペースはあなたが管理します。Windows・macOS・Linux のデスクトップ版を提供。",
+    "ogLocale": "ja_JP"
+  },
+  "a11y": {
+    "skip": "本文へスキップ",
+    "brandHome": "CowBot ホーム",
+    "primaryNav": "メインナビゲーション",
+    "language": "言語",
+    "demoLabel": "CowBot チャンネル会話の例"
+  },
+  "nav": {
+    "download": "ダウンロード",
+    "features": "機能",
+    "approvals": "承認",
+    "architecture": "アーキテクチャ",
+    "quickstart": "クイックスタート",
+    "github": "GitHub",
+    "getApp": "アプリを入手"
+  },
+  "theme": {
+    "toDark": "ダーク",
+    "toLight": "ライト",
+    "titleDark": "ダークモードに切り替える",
+    "titleLight": "ライトモードに切り替える"
+  },
+  "hero": {
+    "status": "Apache-2.0 でオープンソース · フェーズ 1 完了",
+    "title": "エージェントが協働し、ワークスペースはあなたの手に。",
+    "lede": "CowBot はプランナー、コーダー、レビュアーにひとつのタイムラインを渡します。すべてのツール呼び出しはあなたが決めた承認ポリシーを通り、メッセージ・タスク・実行のすべてが自分のディスクの SQLite ファイルに書かれます。Rust 製。サーバーは不要です。",
+    "primary": "デスクトップ版をダウンロード",
+    "platform": "{os} 版をダウンロード",
+    "secondary": "仕組みを見る",
+    "note": "Windows・macOS・Linux で無料。ビルドは未署名です — <span data-release-version>最新リリース</span>。"
+  },
+  "demo": {
+    "channel": "# エンジニアリング",
+    "members": "プランナー · コーダー · レビュアー · あなた",
+    "you": "あなた",
+    "youText": "@team 小さなコマンドライン電卓を計画して。",
+    "planner": "プランナー",
+    "plannerText": "パーサーは1モジュール、四則演算、不正入力のテストを用意します。",
+    "deliverable": "implementation-plan.md",
+    "coder": "コーダー",
+    "coderText": "プロジェクトのテストスイートでパーサーを検証する準備ができました。",
+    "approvalLabel": "承認 · execute_code",
+    "command": "cargo test --workspace",
+    "approve": "承認",
+    "reject": "拒否",
+    "approved": "承認済み — cargo test --workspace を実行中",
+    "rejected": "拒否しました — コーダーが計画を修正します",
+    "reviewer": "レビュアー",
+    "reviewerText": "テストは通り、CLI の契約も計画どおりです。出荷できます。",
+    "foot": "説明用の会話で、スクリーンショットではありません。"
+  },
+  "how": {
+    "title": "1 つの依頼に、4 つの見えるステップ。",
+    "lede": "チームは毎回同じループを回ります。各ステップはワークスペースに書き込まれるので、その場で追いかけても、あとから読み直しても構いません。",
+    "steps": [
+      {
+        "title": "あなたがタスクを伝える",
+        "body": "チャンネルに書くか、タスクを作成します。依頼は予算とライフサイクルを持つアサインメントになり、ランタイムが追跡します。"
+      },
+      {
+        "title": "プランナーが計画を起草する",
+        "body": "最初のロールが目標を読み、成果物を書きます。その出力が次のロールのコンテキストになります。"
+      },
+      {
+        "title": "コーダーが動く。ツールはまず確認",
+        "body": "ツール呼び出しは実行前に分類されます。ポリシーのしきい値を超えるものは、あなたの判断を待ちます。"
+      },
+      {
+        "title": "レビュアーが締めくくる",
+        "body": "最後のロールが計画に対して成果を確認します。実行、ツール呼び出し、承認の判断はその場で保存されます。"
+      }
+    ]
+  },
+  "download": {
+    "title": "CowBot をダウンロード",
+    "lede": "各プラットフォームのネイティブ版と、ソースからビルドできる <code>cowbot</code> CLI。",
+    "winTitle": "Windows",
+    "winNote": "Windows 10 / 11、64 ビット",
+    "winExe": "インストーラー（.exe）",
+    "winMsi": "MSI パッケージ",
+    "winHint": "初回起動時に SmartScreen が出る場合：[詳細情報] → [実行] を選んでください。",
+    "macTitle": "macOS",
+    "macNote": "ユニバーサル — Apple Silicon と Intel",
+    "macDmg": "ディスクイメージ（.dmg）",
+    "macGuide": "インストールガイド",
+    "macHint": "アプリを右クリックして[開く]を選ぶか、[システム設定 → プライバシーとセキュリティ]で許可してください。",
+    "linuxTitle": "Linux",
+    "linuxNote": "x64 デスクトップ向け",
+    "linuxAppImage": "AppImage",
+    "linuxDeb": "Debian パッケージ（.deb）",
+    "linuxHint": "AppImage は <code>chmod +x</code>、または <code>apt install ./CowBot-*.deb</code> で deb を入れてください。",
+    "foot": "ビルドは未署名です。0.1.2 以降、CowBot は起動時に更新を確認し、[設定 → このアプリについて] からインストールします。<a href=\"https://github.com/BerryUIKI/CowBot/blob/main/docs/USER_GUIDE.md\">ユーザーガイド</a> を読むか、<a href=\"https://github.com/BerryUIKI/CowBot/releases\">すべてのリリース</a> を見てください。"
+  },
+  "features": {
+    "title": "小さなチームに、本物の境界を。",
+    "lede": "CowBot はエージェントループ、承認ゲート、そして起きたことを証明する記録を別々の場所に保ちます — どれも検査できます。",
+    "items": [
+      {
+        "title": "役割と目標を持つチーム",
+        "body": "プランナー、コーダー、レビュアーが順次チームとして動き、コンテキストを引き継ぎます。ロール定義は編集・インポートできるテンプレートにあります。",
+        "crate": "cowbot-agent"
+      },
+      {
+        "title": "何かが動く前に承認",
+        "body": "すべてのツール呼び出しは静的なリスクで分類されます。[手動][自動][計画][バイパス] から選べ、判断は監査ログとともに保存されます。",
+        "crate": "cowbot-service"
+      },
+      {
+        "title": "開ける履歴",
+        "body": "ワークスペース、チャンネル、タスク、アサインメント、ツール呼び出し、監査イベントはローカル SQLite に、マイグレーション込みで残ります。",
+        "crate": "cowbot-store"
+      },
+      {
+        "title": "自前のモデルエンドポイント",
+        "body": "OpenAI Chat Completions、Anthropic Messages、OpenAI Responses の 3 プロトコル。OpenAI、DeepSeek、Ollama、OpenRouter、Claude リレー、オフライン mock が使えます。",
+        "crate": "cowbot-llm"
+      },
+      {
+        "title": "持ち運べるワークスペース",
+        "body": "ファイル単位の SHA-256 チェックサム付き <code>.cowpkg</code> をエクスポート。インポートは常に新しいワークスペースを作り、既存のものは決して変更しません。",
+        "crate": "cowbot-package"
+      },
+      {
+        "title": "デスクトップと CLI で 1 つのコア",
+        "body": "Tauri アプリと <code>cowbot</code> バイナリは、Tokio のイベントバス上で動く転送非依存のクライアントを共有します。",
+        "crate": "cowbot-client"
+      }
+    ]
+  },
+  "approvals": {
+    "title": "エージェントがどこまで一人でやれるかを決める。",
+    "lede": "リスクはツール呼び出しの前に決定的に分類され、どの段階を確認なしで動かすかはあなたのポリシーが決めます。判断できないものは決して自動承認されません。",
+    "tabsLabel": "承認ポリシー",
+    "foot": "ポリシーが統べるのはツールの使い方で、OS ではありません。サブプロセス側はあなたのユーザー権限でコマンドを実行します — <a href=\"https://github.com/BerryUIKI/CowBot/blob/main/SECURITY.md\">セキュリティ</a> を参照。",
+    "policies": [
+      {
+        "id": "ask",
+        "name": "手動",
+        "badge": "既定",
+        "body": "読み取り専用の呼び出しは実行されます。書き込みとコマンドはすべて承認ビューであなたの返答を待ちます。",
+        "tiers": [
+          { "name": "読み取り専用", "desc": "読み取りと一覧", "state": "自動実行", "stateClass": "is-auto" },
+          { "name": "低リスク", "desc": "ワークスペース内の可逆な書き込み", "state": "確認", "stateClass": "is-ask" },
+          { "name": "中リスク", "desc": "通常のコマンド実行", "state": "確認", "stateClass": "is-ask" },
+          { "name": "高リスク", "desc": "削除、force push、ワークスペースの外", "state": "確認", "stateClass": "is-ask" },
+          { "name": "重大", "desc": "システム破壊やサンドボックス回避", "state": "拒否", "stateClass": "is-deny" }
+        ]
+      },
+      {
+        "id": "safe",
+        "name": "自動",
+        "badge": "",
+        "body": "通常の読み取りとワークスペース内の書き込みは自動で進みます。実行とより危険な操作は依然として確認します。",
+        "tiers": [
+          { "name": "読み取り専用", "desc": "読み取りと一覧", "state": "自動実行", "stateClass": "is-auto" },
+          { "name": "低リスク", "desc": "ワークスペース内の可逆な書き込み", "state": "自動実行", "stateClass": "is-auto" },
+          { "name": "中リスク", "desc": "通常のコマンド実行", "state": "確認", "stateClass": "is-ask" },
+          { "name": "高リスク", "desc": "削除、force push、ワークスペースの外", "state": "確認", "stateClass": "is-ask" },
+          { "name": "重大", "desc": "システム破壊やサンドボックス回避", "state": "拒否", "stateClass": "is-deny" }
+        ]
+      },
+      {
+        "id": "plan",
+        "name": "計画",
+        "badge": "",
+        "body": "厳格な読み取り専用の境界。エージェントは計画と読み取りだけができ、書き込みと実行はすべて拒否されます。",
+        "tiers": [
+          { "name": "読み取り専用", "desc": "読み取りと一覧", "state": "自動実行", "stateClass": "is-auto" },
+          { "name": "低リスク", "desc": "ワークスペース内の可逆な書き込み", "state": "拒否", "stateClass": "is-deny" },
+          { "name": "中リスク", "desc": "通常のコマンド実行", "state": "拒否", "stateClass": "is-deny" },
+          { "name": "高リスク", "desc": "削除、force push、ワークスペースの外", "state": "拒否", "stateClass": "is-deny" },
+          { "name": "重大", "desc": "システム破壊やサンドボックス回避", "state": "拒否", "stateClass": "is-deny" }
+        ]
+      },
+      {
+        "id": "trusted",
+        "name": "バイパス",
+        "badge": "",
+        "body": "重大リスク以外はすべて無人で進みます。重大コマンドはこのバージョンでは拒否されたままです。",
+        "tiers": [
+          { "name": "読み取り専用", "desc": "読み取りと一覧", "state": "自動実行", "stateClass": "is-auto" },
+          { "name": "低リスク", "desc": "ワークスペース内の可逆な書き込み", "state": "自動実行", "stateClass": "is-auto" },
+          { "name": "中リスク", "desc": "通常のコマンド実行", "state": "自動実行", "stateClass": "is-auto" },
+          { "name": "高リスク", "desc": "削除、force push、ワークスペースの外", "state": "自動実行", "stateClass": "is-auto" },
+          { "name": "重大", "desc": "システム破壊やサンドボックス回避", "state": "拒否", "stateClass": "is-deny" }
+        ]
+      }
+    ]
+  },
+  "arch": {
+    "title": "ローカル優先は、構造から来ている。",
+    "p1": "デスクトップシェルは現在のワークスペースのデータベースを直接開きます。サービスが先に永続化し、そのあとバスにイベントを流します。バックグラウンドサーバーも、アカウントも、テレメトリもありません。",
+    "p2": "ネットワーク通信は、設定したエンドポイントへのモデル要求と、有効にしている場合の起動時の GitHub 更新確認だけです。",
+    "li1": "<strong>サンドボックス:</strong> タイムアウトと出力上限を持つサブプロセス／ファイルツール。",
+    "li2": "<strong>境界:</strong> 承認はポリシーであり OS 分離ではありません — モデルが生成したコマンドはあなたのユーザー権限で動きます。",
+    "li3": "<strong>ロードマップ:</strong> セルフホスト型チームモード、分離サンドボックス、DAG ワークフローは計画中で未出荷です。",
+    "links": "<a href=\"https://github.com/BerryUIKI/CowBot/blob/main/docs/ARCHITECTURE.md\">アーキテクチャを読む</a>\n              <a href=\"https://github.com/BerryUIKI/CowBot/tree/main/docs/ADR\">設計判断の記録</a>",
+    "alt": "図：CLI と Tauri デスクトップはどちらもローカルクライアントを使います。サービスは cowbot-store 経由で SQLite に永続化し、エージェントと承認を調停します。エージェントはモデルとツールのアダプターを呼び、イベントは cowbot-bus を流れます。",
+    "caption": "現在のローカルランタイム：10 個の Rust crate とデスクトップシェル。"
+  },
+  "quick": {
+    "title": "ソースから動かす。",
+    "lede": "Rust ツールチェーンを入れ、リポジトリを複製し、オフラインでチームを試してください。mock プロバイダーは API キー不要です。",
+    "links": "<a href=\"https://github.com/BerryUIKI/CowBot/blob/main/docs/DEVELOPMENT.md\">開発者ガイド</a>\n              <a href=\"https://github.com/BerryUIKI/CowBot/blob/main/docs/USER_GUIDE.md\">ユーザーガイド</a>",
+    "terminal": "ターミナル",
+    "copy": "コピー",
+    "copied": "コピー済み",
+    "copyManual": "Ctrl+C を押してください",
+    "lines": [
+      { "prompt": true, "text": "git clone https://github.com/BerryUIKI/CowBot.git CowBot" },
+      { "prompt": true, "text": "cd CowBot" },
+      { "prompt": true, "text": "cargo build --workspace --locked" },
+      { "prompt": true, "text": "cargo run -p cowbot-cli -- run \\" },
+      { "prompt": false, "text": "    --task \"タスク管理サービスの REST API を計画\" \\" },
+      { "prompt": false, "text": "    --dry-run" }
+    ]
+  },
+  "workspace": {
+    "title": "4 つのビュー、1 つのローカルワークスペース。",
+    "lede": "デスクトップアプリは SQLite に直接触れません。どのビューも CLI と同じクライアントを使います。",
+    "cards": [
+      { "title": "チャンネル", "body": "チャンネルを作り、タイムラインを読み、メンションでエージェントを会話に引き込みます。" },
+      { "title": "タスク", "body": "開始チーム付きでタスクを作り、アサインメントとイベントを見、取り消すか、チーム実行を始めます。" },
+      { "title": "承認", "body": "待機中のツール呼び出しと、そのコマンド、リスク段階、実行者。承認または拒否します。" },
+      { "title": "設定", "body": "プロバイダー、エージェント、テンプレート、ワークスペース、更新 — ワークスペースのインポートとエクスポートも。" }
+    ]
+  },
+  "roadmap": {
+    "title": "この先の行き先。",
+    "lede": "フェーズ 1 は完了し、今日出荷されています。次のフェーズは計画であって、まだ作られていません — 日付の約束はここにありません。",
+    "link": "<a href=\"https://github.com/BerryUIKI/CowBot/blob/main/docs/ROADMAP.md\">ロードマップを読む</a>",
+    "phases": [
+      { "title": "フェーズ 1 · ローカル MVP", "body": "デスクトップアプリ、CLI、チーム、承認、永続化、パッケージ、更新。", "status": "出荷済み", "stateClass": "is-current" },
+      { "title": "フェーズ 2 · セルフホストのチーム", "body": "サーバー API、アカウントとロール、リモートクライアント、Docker 配備。", "status": "計画中", "stateClass": "is-planned" },
+      { "title": "フェーズ 3 · エコシステム", "body": "Docker サンドボックス、長期記憶、連携、プラグイン、MCP。", "status": "計画中", "stateClass": "is-planned" }
+    ],
+    "alt": "CowBot ワークスペースのイメージ：左にチャンネル、中央にプランナーとコーダーの議論、右にタスクの流れ、そして承認カード。",
+    "caption": "概念レイアウトで、スクリーンショットではありません — 出荷済みのシェルは雰囲気として近いものです。"
+  },
+  "faq": {
+    "title": "最初によく聞かれること。",
+    "lede": "短い答えと、より深い文書へのリンク。",
+    "items": [
+      {
+        "q": "データはどこかに送られますか？",
+        "a": "設定したエンドポイントへのモデル要求と、有効にしている場合の起動時の GitHub 更新確認だけです。メッセージ、タスク、承認、実行履歴はローカル SQLite に残ります。"
+      },
+      {
+        "q": "どのモデルが使えますか？",
+        "a": "OpenAI Chat Completions、Anthropic Messages、OpenAI Responses を話す端点ならどれでも — OpenAI、DeepSeek、Ollama、OpenRouter、Claude リレー、独自 URL。プロバイダー未設定ならオフライン mock が使われます。"
+      },
+      {
+        "q": "これはサンドボックスですか？",
+        "a": "OS レベルのサンドボックスではありません。ツールはあなたのユーザーとして、タイムアウトと出力上限付きで動きます。何を動かすかは承認ポリシーが決めます。Docker と WASM のサンドボックスはフェーズ 3 で計画中です。"
+      },
+      {
+        "q": "ダウンロードが未署名なのはなぜ？",
+        "a": "ビルドにまだコード署名をしていません。macOS ではシステム設定での許可が要る場合があり、Windows では SmartScreen が出ることがあります。アプリ内アップデーターは各リリースで更新署名を検証します。"
+      },
+      {
+        "q": "ワークスペースを別のマシンへ移すには？",
+        "a": "[設定] か CLI から <code>.cowpkg</code> としてエクスポートし、別のマシンでインポートします。インポートは常に新しいワークスペースを作り、既存のものを上書きしません。"
+      },
+      {
+        "q": "貢献できますか？",
+        "a": "はい。<code>main</code> から <code>feature/&lt;name&gt;</code> で分岐し、コミットは小さく保ち、<code>main</code> 宛に pull request を開いてください。貢献ガイドと行動規範を参照。"
+      }
+    ]
+  },
+  "close": {
+    "title": "あなたのマシン。あなたのモデル。あなたの記録。",
+    "lede": "デスクトップアプリをダウンロードするか、数分でソースからビルドしてください。",
+    "primary": "CowBot をダウンロード",
+    "github": "GitHub で見る"
+  },
+  "footer": {
+    "blurb": "オープンソースでローカル優先のマルチエージェント協調プラットフォーム。",
+    "product": "製品",
+    "project": "プロジェクト",
+    "elsewhere": "その他",
+    "download": "ダウンロード",
+    "features": "機能",
+    "userGuide": "ユーザーガイド",
+    "releases": "リリース",
+    "roadmap": "ロードマップ",
+    "architecture": "アーキテクチャ",
+    "contributing": "貢献",
+    "security": "セキュリティ",
+    "github": "GitHub",
+    "issues": "イシュー",
+    "license": "ライセンス",
+    "licenseNote": "CowBot は Apache-2.0 で提供されます。第三者依存はそれぞれのライセンスを保ちます。",
+    "disclaimer": "いかなるモデル提供者とも関係がありません。"
+  }
+}
