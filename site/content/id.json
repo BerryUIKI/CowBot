@@ -1,0 +1,304 @@
+{
+  "meta": {
+    "lang": "id",
+    "title": "CowBot — satu tim agen dalam ruang kerja milik Anda",
+    "description": "CowBot adalah platform kolaborasi multiagen sumber terbuka yang mengutamakan lokal, ditulis dalam Rust. Rencanakan, kodekan, dan tinjau dalam satu ruang kerja — dengan persetujuan, riwayat lokal, dan endpoint model apa pun.",
+    "ogTitle": "CowBot",
+    "ogDescription": "Tim agen sumber terbuka yang mengutamakan lokal, dalam ruang kerja yang Anda kendalikan. Build desktop untuk Windows, macOS, dan Linux.",
+    "ogLocale": "id_ID"
+  },
+  "a11y": {
+    "skip": "Lompat ke konten",
+    "brandHome": "Beranda CowBot",
+    "primaryNav": "Navigasi utama",
+    "language": "Bahasa",
+    "demoLabel": "Contoh percakapan kanal CowBot"
+  },
+  "nav": {
+    "download": "Unduh",
+    "features": "Fitur",
+    "approvals": "Persetujuan",
+    "architecture": "Arsitektur",
+    "quickstart": "Mulai cepat",
+    "github": "GitHub",
+    "getApp": "Dapatkan"
+  },
+  "theme": {
+    "toDark": "Gelap",
+    "toLight": "Terang",
+    "titleDark": "Beralih ke mode gelap",
+    "titleLight": "Beralih ke mode terang"
+  },
+  "hero": {
+    "status": "Sumber terbuka Apache-2.0 · Fase 1 selesai",
+    "title": "Agen yang bekerja bersama, dalam ruang kerja yang Anda kendalikan.",
+    "lede": "CowBot memberi perencana, pembuat kode, dan peninjau satu garis waktu yang sama. Setiap pemanggilan alat melewati kebijakan persetujuan yang Anda tetapkan, dan setiap pesan, tugas, serta eksekusi ditulis ke berkas SQLite di disk Anda sendiri. Dibangun dengan Rust. Tanpa server.",
+    "primary": "Unduh untuk desktop Anda",
+    "platform": "Unduh untuk {os}",
+    "secondary": "Lihat cara kerjanya",
+    "note": "Gratis untuk Windows, macOS, dan Linux. Build belum ditandatangani — <span data-release-version>versi terbaru</span>."
+  },
+  "demo": {
+    "channel": "# teknik",
+    "members": "Perencana · Pembuat kode · Peninjau · Anda",
+    "you": "Anda",
+    "youText": "@team Rencanakan kalkulator baris perintah yang kecil.",
+    "planner": "Perencana",
+    "plannerText": "Parser dalam satu modul, empat operasi, dan tes untuk input yang tidak valid.",
+    "deliverable": "implementation-plan.md",
+    "coder": "Pembuat kode",
+    "coderText": "Siap memverifikasi parser dengan rangkaian tes proyek.",
+    "approvalLabel": "Persetujuan · execute_code",
+    "command": "cargo test --workspace",
+    "approve": "Setujui",
+    "reject": "Tolak",
+    "approved": "Disetujui — menjalankan cargo test --workspace",
+    "rejected": "Ditolak — pembuat kode akan merevisi rencana",
+    "reviewer": "Peninjau",
+    "reviewerText": "Tes lulus dan kontrak CLI cocok dengan rencana. Siap dirilis.",
+    "foot": "Percakapan ilustratif, bukan tangkapan layar."
+  },
+  "how": {
+    "title": "Satu permintaan, empat langkah terlihat.",
+    "lede": "Tim menjalankan siklus yang sama setiap kali. Setiap langkah menulis ke ruang kerja: Anda bisa mengikuti langsung dan membacanya lagi nanti.",
+    "steps": [
+      {
+        "title": "Anda menyatakan tugasnya",
+        "body": "Tulis di kanal atau buat tugas. Permintaan menjadi penugasan dengan anggaran dan siklus hidup yang dilacak runtime."
+      },
+      {
+        "title": "Perencana menulis rencana",
+        "body": "Peran pertama membaca tujuan dan menghasilkan artefak. Keluarannya menjadi konteks bagi peran berikutnya."
+      },
+      {
+        "title": "Pembuat kode bertindak, alat bertanya lebih dulu",
+        "body": "Setiap pemanggilan alat diklasifikasikan sebelum dijalankan. Apa pun yang melewati ambang kebijakan Anda menunggu keputusan Anda."
+      },
+      {
+        "title": "Peninjau menutup siklus",
+        "body": "Peran terakhir membandingkan hasil kerja dengan rencana. Eksekusi, pemanggilan alat, dan keputusan persetujuan disimpan saat terjadi."
+      }
+    ]
+  },
+  "download": {
+    "title": "Unduh CowBot",
+    "lede": "Build desktop native untuk setiap platform, plus CLI <code>cowbot</code> untuk dibangun dari sumber.",
+    "winTitle": "Windows",
+    "winNote": "Windows 10 dan 11, 64-bit",
+    "winExe": "Pemasang (.exe)",
+    "winMsi": "Paket MSI",
+    "winHint": "SmartScreen bisa muncul saat pertama kali dibuka: pilih «Informasi selengkapnya» → «Tetap jalankan».",
+    "macTitle": "macOS",
+    "macNote": "Universal — Apple Silicon dan Intel",
+    "macDmg": "Image disk (.dmg)",
+    "macGuide": "Panduan pemasangan",
+    "macHint": "Klik kanan aplikasi lalu pilih «Buka», atau izinkan di Pengaturan Sistem → Privasi dan Keamanan.",
+    "linuxTitle": "Linux",
+    "linuxNote": "Distribusi desktop x64",
+    "linuxAppImage": "AppImage",
+    "linuxDeb": "Paket Debian (.deb)",
+    "linuxHint": "Jalankan <code>chmod +x</code> pada AppImage, atau pasang .deb dengan <code>apt install ./CowBot-*.deb</code>.",
+    "foot": "Build belum ditandatangani. Sejak 0.1.2 CowBot memeriksa pembaruan saat mulai dan memasangnya dari Pengaturan → Tentang. Baca <a href=\"https://github.com/BerryUIKI/CowBot/blob/main/docs/USER_GUIDE.md\">panduan pengguna</a> atau <a href=\"https://github.com/BerryUIKI/CowBot/releases\">lihat semua rilis</a>."
+  },
+  "features": {
+    "title": "Tim kecil, tetapi dengan batas nyata.",
+    "lede": "CowBot menjaga siklus agen, gerbang persetujuan, dan catatan yang membuktikan apa yang terjadi di tempat yang terpisah — Anda bisa memeriksa masing-masing.",
+    "items": [
+      {
+        "title": "Tim dengan peran dan tujuan",
+        "body": "Perencana, pembuat kode, dan peninjau berjalan sebagai tim berurutan dengan serah-terima konteks. Definisi peran ada di templat yang bisa Anda sunting atau impor.",
+        "crate": "cowbot-agent"
+      },
+      {
+        "title": "Persetujuan sebelum apa pun berjalan",
+        "body": "Setiap pemanggilan alat diklasifikasikan berdasarkan risiko statis. Pilih Manual, Auto, Rencana, atau Lewati — keputusan disimpan dengan jejak audit.",
+        "crate": "cowbot-service"
+      },
+      {
+        "title": "Riwayat yang bisa Anda buka",
+        "body": "Ruang kerja, kanal, tugas, penugasan, pemanggilan alat, dan peristiwa audit berada di SQLite lokal, lengkap dengan migrasi.",
+        "crate": "cowbot-store"
+      },
+      {
+        "title": "Endpoint model Anda sendiri",
+        "body": "Protokol OpenAI Chat Completions, Anthropic Messages, dan OpenAI Responses. Gunakan OpenAI, DeepSeek, Ollama, OpenRouter, relay Claude, atau model tiruan luring.",
+        "crate": "cowbot-llm"
+      },
+      {
+        "title": "Ruang kerja yang bisa dibawa",
+        "body": "Ekspor arsip <code>.cowpkg</code> dengan SHA-256 per berkas. Impor selalu membuat ruang kerja baru; yang sudah ada tidak pernah diubah.",
+        "crate": "cowbot-package"
+      },
+      {
+        "title": "Satu inti untuk desktop dan CLI",
+        "body": "Aplikasi Tauri dan biner <code>cowbot</code> berbagi klien yang tidak bergantung transport di atas bus peristiwa Tokio.",
+        "crate": "cowbot-client"
+      }
+    ]
+  },
+  "approvals": {
+    "title": "Tentukan apa yang boleh dilakukan agen sendiri.",
+    "lede": "Risiko diklasifikasikan secara deterministik sebelum setiap pemanggilan alat, dan kebijakan Anda menentukan tingkat mana yang berjalan tanpa bertanya. Yang tak bisa diklasifikasi tidak pernah disetujui otomatis.",
+    "tabsLabel": "Kebijakan persetujuan",
+    "foot": "Kebijakan mengatur penggunaan alat, bukan sistem operasi. Subproses menjalankan perintah dengan izin pengguna Anda — lihat <a href=\"https://github.com/BerryUIKI/CowBot/blob/main/SECURITY.md\">Keamanan</a>.",
+    "policies": [
+      {
+        "id": "ask",
+        "name": "Manual",
+        "badge": "bawaan",
+        "body": "Pemanggilan hanya-baca lolos. Setiap penulisan atau perintah menunggu jawaban Anda di tampilan persetujuan.",
+        "tiers": [
+          { "name": "Hanya baca", "desc": "membaca dan mendaftar", "state": "Dijalankan", "stateClass": "is-auto" },
+          { "name": "Risiko rendah", "desc": "penulisan yang bisa dibalik di dalam ruang kerja", "state": "Bertanya", "stateClass": "is-ask" },
+          { "name": "Risiko sedang", "desc": "eksekusi perintah biasa", "state": "Bertanya", "stateClass": "is-ask" },
+          { "name": "Risiko tinggi", "desc": "penghapusan, force push, di luar ruang kerja", "state": "Bertanya", "stateClass": "is-ask" },
+          { "name": "Kritis", "desc": "kerusakan sistem atau lolos dari sandbox", "state": "Ditolak", "stateClass": "is-deny" }
+        ]
+      },
+      {
+        "id": "safe",
+        "name": "Auto",
+        "badge": "",
+        "body": "Pembacaan biasa dan penulisan di dalam ruang kerja berjalan sendiri. Eksekusi dan hal yang lebih berisiko tetap bertanya.",
+        "tiers": [
+          { "name": "Hanya baca", "desc": "membaca dan mendaftar", "state": "Dijalankan", "stateClass": "is-auto" },
+          { "name": "Risiko rendah", "desc": "penulisan yang bisa dibalik di dalam ruang kerja", "state": "Dijalankan", "stateClass": "is-auto" },
+          { "name": "Risiko sedang", "desc": "eksekusi perintah biasa", "state": "Bertanya", "stateClass": "is-ask" },
+          { "name": "Risiko tinggi", "desc": "penghapusan, force push, di luar ruang kerja", "state": "Bertanya", "stateClass": "is-ask" },
+          { "name": "Kritis", "desc": "kerusakan sistem atau lolos dari sandbox", "state": "Ditolak", "stateClass": "is-deny" }
+        ]
+      },
+      {
+        "id": "plan",
+        "name": "Rencana",
+        "badge": "",
+        "body": "Batas ketat hanya-baca. Agen hanya bisa merencanakan dan membaca; semua penulisan dan eksekusi ditolak.",
+        "tiers": [
+          { "name": "Hanya baca", "desc": "membaca dan mendaftar", "state": "Dijalankan", "stateClass": "is-auto" },
+          { "name": "Risiko rendah", "desc": "penulisan yang bisa dibalik di dalam ruang kerja", "state": "Ditolak", "stateClass": "is-deny" },
+          { "name": "Risiko sedang", "desc": "eksekusi perintah biasa", "state": "Ditolak", "stateClass": "is-deny" },
+          { "name": "Risiko tinggi", "desc": "penghapusan, force push, di luar ruang kerja", "state": "Ditolak", "stateClass": "is-deny" },
+          { "name": "Kritis", "desc": "kerusakan sistem atau lolos dari sandbox", "state": "Ditolak", "stateClass": "is-deny" }
+        ]
+      },
+      {
+        "id": "trusted",
+        "name": "Lewati",
+        "badge": "",
+        "body": "Semua kecuali risiko kritis berjalan tanpa pengawasan. Perintah kritis tetap ditolak di versi ini.",
+        "tiers": [
+          { "name": "Hanya baca", "desc": "membaca dan mendaftar", "state": "Dijalankan", "stateClass": "is-auto" },
+          { "name": "Risiko rendah", "desc": "penulisan yang bisa dibalik di dalam ruang kerja", "state": "Dijalankan", "stateClass": "is-auto" },
+          { "name": "Risiko sedang", "desc": "eksekusi perintah biasa", "state": "Dijalankan", "stateClass": "is-auto" },
+          { "name": "Risiko tinggi", "desc": "penghapusan, force push, di luar ruang kerja", "state": "Dijalankan", "stateClass": "is-auto" },
+          { "name": "Kritis", "desc": "kerusakan sistem atau lolos dari sandbox", "state": "Ditolak", "stateClass": "is-deny" }
+        ]
+      }
+    ]
+  },
+  "arch": {
+    "title": "Lokal sejak awal.",
+    "p1": "Shell desktop membuka basis data ruang kerja aktif secara langsung. Layanan menyimpan lebih dulu, lalu menerbitkan peristiwa ke bus. Tanpa server latar belakang, tanpa akun, tanpa telemetri.",
+    "p2": "Satu-satunya lalu lintas jaringan adalah permintaan model ke endpoint yang Anda konfigurasi, plus pemeriksaan pembaruan GitHub saat mulai jika Anda membiarkannya aktif.",
+    "li1": "<strong>Sandbox:</strong> alat subproses dan berkas, dengan batas waktu dan batas keluaran.",
+    "li2": "<strong>Batas:</strong> persetujuan adalah kebijakan, bukan isolasi sistem operasi — perintah buatan model berjalan dengan izin pengguna Anda.",
+    "li3": "<strong>Peta jalan:</strong> mode tim mandiri, sandbox terisolasi, dan alur DAG direncanakan, belum dirilis.",
+    "links": "<a href=\"https://github.com/BerryUIKI/CowBot/blob/main/docs/ARCHITECTURE.md\">Baca arsitektur</a>\n              <a href=\"https://github.com/BerryUIKI/CowBot/tree/main/docs/ADR\">Keputusan arsitektur</a>",
+    "alt": "Diagram: CLI dan desktop Tauri sama-sama memakai klien lokal. Layanan menyimpan lewat cowbot-store ke SQLite dan mengoordinasikan agen serta persetujuan. Agen memanggil adaptor model dan alat, dan peristiwa mengalir lewat cowbot-bus.",
+    "caption": "Runtime lokal saat ini: sepuluh crate Rust plus shell desktop."
+  },
+  "quick": {
+    "title": "Jalankan dari sumber.",
+    "lede": "Pasang toolchain Rust, klon repositori, lalu coba tim secara luring. Penyedia tiruan tidak butuh kunci.",
+    "links": "<a href=\"https://github.com/BerryUIKI/CowBot/blob/main/docs/DEVELOPMENT.md\">Panduan pengembang</a>\n              <a href=\"https://github.com/BerryUIKI/CowBot/blob/main/docs/USER_GUIDE.md\">Panduan pengguna</a>",
+    "terminal": "Terminal",
+    "copy": "Salin",
+    "copied": "Tersalin",
+    "copyManual": "Tekan Ctrl+C",
+    "lines": [
+      { "prompt": true, "text": "git clone https://github.com/BerryUIKI/CowBot.git CowBot" },
+      { "prompt": true, "text": "cd CowBot" },
+      { "prompt": true, "text": "cargo build --workspace --locked" },
+      { "prompt": true, "text": "cargo run -p cowbot-cli -- run \\" },
+      { "prompt": false, "text": "    --task \"Rencanakan REST API untuk pelacakan tugas\" \\" },
+      { "prompt": false, "text": "    --dry-run" }
+    ]
+  },
+  "workspace": {
+    "title": "Empat tampilan, satu ruang kerja lokal.",
+    "lede": "Aplikasi desktop tidak pernah menyentuh SQLite secara langsung. Setiap tampilan berbicara dengan klien yang sama seperti CLI.",
+    "cards": [
+      { "title": "Kanal", "body": "Buat kanal, baca garis waktu, dan kirim dengan sebutan agar agen ikut lagi." },
+      { "title": "Tugas", "body": "Buat tugas dengan tim awal, ikuti penugasan dan peristiwa, batalkan, atau mulai eksekusi tim." },
+      { "title": "Persetujuan", "body": "Pemanggilan alat yang menunggu, dengan perintah, tingkat risikonya, dan penugasan yang sedang berjalan. Setujui atau tolak." },
+      { "title": "Pengaturan", "body": "Penyedia, agen, templat, ruang kerja, dan pembaruan — termasuk impor dan ekspor ruang kerja." }
+    ]
+  },
+  "roadmap": {
+    "title": "Ke mana arahnya.",
+    "lede": "Fase 1 selesai dan dirilis hari ini. Fase berikutnya direncanakan, belum dibangun — tidak ada janji tanggal di sini.",
+    "link": "<a href=\"https://github.com/BerryUIKI/CowBot/blob/main/docs/ROADMAP.md\">Baca peta jalan</a>",
+    "phases": [
+      { "title": "Fase 1 · MVP lokal", "body": "Aplikasi desktop, CLI, tim, persetujuan, persistensi, paket, pembaruan.", "status": "Dirilis", "stateClass": "is-current" },
+      { "title": "Fase 2 · Tim mandiri", "body": "API server, akun dan peran, klien jarak jauh, deploy Docker.", "status": "Direncanakan", "stateClass": "is-planned" },
+      { "title": "Fase 3 · Ekosistem", "body": "Sandbox Docker, memori jangka panjang, integrasi, plugin, MCP.", "status": "Direncanakan", "stateClass": "is-planned" }
+    ],
+    "alt": "Ilustrasi ruang kerja CowBot: kanal di kiri, percakapan dengan perencana dan pembuat kode di tengah, antrean tugas di kanan, dan kartu persetujuan.",
+    "caption": "Tata letak konseptual, bukan tangkapan layar — shell yang dirilis mirip dalam semangat."
+  },
+  "faq": {
+    "title": "Yang paling sering ditanyakan.",
+    "lede": "Jawaban singkat, dengan tautan ke dokumen yang lebih dalam.",
+    "items": [
+      {
+        "q": "Apakah CowBot mengirim data saya ke suatu tempat?",
+        "a": "Hanya permintaan model yang dikirim ke endpoint yang dikonfigurasi, plus pemeriksaan pembaruan GitHub saat mulai jika Anda membiarkannya aktif. Pesan, tugas, persetujuan, dan riwayat eksekusi tetap di SQLite lokal."
+      },
+      {
+        "q": "Model apa saja yang bisa saya pakai?",
+        "a": "Endpoint apa pun yang berbicara OpenAI Chat Completions, Anthropic Messages, atau OpenAI Responses — OpenAI, DeepSeek, Ollama, OpenRouter, relay Claude, dan URL sendiri. Tanpa penyedia, CowBot memakai model tiruan luring."
+      },
+      {
+        "q": "Apakah ini sandbox?",
+        "a": "Bukan pada tingkat sistem operasi. Alat berjalan dengan pengguna Anda, dengan batas waktu dan keluaran; kebijakan persetujuan menentukan apa yang berjalan. Sandbox Docker dan WASM direncanakan untuk fase 3."
+      },
+      {
+        "q": "Mengapa unduhan saya tampak tidak ditandatangani?",
+        "a": "Build memang belum ditandatangani. macOS bisa meminta izin di pengaturan, Windows bisa menampilkan SmartScreen. Pembaru bawaan memverifikasi tanda tangan setiap rilis."
+      },
+      {
+        "q": "Bagaimana memindahkan ruang kerja ke mesin lain?",
+        "a": "Ekspor paket <code>.cowpkg</code> dari pengaturan atau CLI, lalu impor di mesin lain. Impor selalu membuat ruang kerja baru dan tidak pernah menimpa yang sudah ada."
+      },
+      {
+        "q": "Bisakah saya berkontribusi?",
+        "a": "Bisa. Bercabang dari <code>main</code> ke <code>feature/&lt;name&gt;</code>, jaga commit tetap kecil, lalu buka pull request ke <code>main</code>. Lihat panduan kontribusi dan kode etik."
+      }
+    ]
+  },
+  "close": {
+    "title": "Mesin Anda. Model Anda. Catatan Anda.",
+    "lede": "Unduh aplikasi desktop atau bangun dari sumber dalam beberapa menit.",
+    "primary": "Unduh CowBot",
+    "github": "Lihat di GitHub"
+  },
+  "footer": {
+    "blurb": "Platform kolaborasi multiagen sumber terbuka yang mengutamakan lokal.",
+    "product": "Produk",
+    "project": "Proyek",
+    "elsewhere": "Di tempat lain",
+    "download": "Unduh",
+    "features": "Fitur",
+    "userGuide": "Panduan pengguna",
+    "releases": "Rilis",
+    "roadmap": "Peta jalan",
+    "architecture": "Arsitektur",
+    "contributing": "Berkontribusi",
+    "security": "Keamanan",
+    "github": "GitHub",
+    "issues": "Masalah",
+    "license": "Lisensi",
+    "licenseNote": "CowBot dirilis dengan Apache-2.0. Dependensi pihak ketiga tetap memakai lisensinya sendiri.",
+    "disclaimer": "Tidak berafiliasi dengan penyedia model mana pun."
+  }
+}
