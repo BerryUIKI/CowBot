@@ -38,6 +38,7 @@ import type {
   ModelMetadata,
   ModelSettings,
   OfficialStatus,
+  OfficialCredit,
   UsageGroupBy,
   UsageRange,
   UsageView,
@@ -639,6 +640,16 @@ export function officialSignOut(): Promise<ModelSettings> {
 /** Arrange CowBot's relay around a key made on cowbot.top. */
 export function officialUseKey(apiKey: string): Promise<ModelSettings> {
   return invoke<ModelSettings>("official_use_key", { apiKey });
+}
+
+/** The official account's balance and recent movements (ADR-0079). */
+export function officialCredit(): Promise<OfficialCredit> {
+  return invoke<OfficialCredit>("official_credit");
+}
+
+/** Credit a redeem code and read the wallet back. */
+export function officialRedeem(code: string): Promise<OfficialCredit> {
+  return invoke<OfficialCredit>("official_redeem", { code });
 }
 
 export function saveModelProvider(input: {

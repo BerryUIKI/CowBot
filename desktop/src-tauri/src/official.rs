@@ -192,6 +192,60 @@ impl CreatedKey {
     }
 }
 
+/// The account's prepaid balance, as `GET /api/user/billing` reports it.
+///
+/// `can_call` is the gateway's own verdict, not a derivation here: it already
+/// folds in the quota ceiling as well as the balance, and a second opinion that
+/// disagreed with the relay would be worse than none.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Billing {
+    #[serde(default)]
+    pub balance_usd: f64,
+    /// Held against requests still in flight.
+    #[serde(default)]
+    pub reserved_usd: f64,
+    #[serde(default)]
+    pub available_usd: f64,
+    // `quota_usd` and `used_usd` are in the documented answer and deliberately
+    // not here: `can_call` already folds the quota ceiling in, so parsing them
+    // would add fields nothing reads.
+    #[serde(default)]
+    pub can_call: bool,
+    /// Whether the deployment accepts redeem codes at all.
+    #[serde(default)]
+    pub redeem_enabled: bool,
+    /// The most recent movements, newest first.
+    #[serde(default)]
+    pub ledger: DataList<LedgerEntry>,
+}
+
+/// One movement of the balance.
+#[derive(Debug, Clone, Deserialize)]
+pub struct LedgerEntry {
+    #[serde(default)]
+    pub amount_usd: f64,
+    /// `manual`, `redeem`, `adjust`, or `crypto`.
+    #[serde(default)]
+    pub kind: String,
+    #[serde(default)]
+    pub note: Option<String>,
+    /// Epoch milliseconds; the desktop renders it in the device's locale.
+    #[serde(default)]
+    pub created_at: i64,
+}
+
+/// What a successful `POST /api/user/redeem` returns.
+///
+/// Only its success matters: the panel re-reads `billing` afterwards, because
+/// the holds and `can_call` move with the balance and one figure cannot stand
+/// for the panel. Parsed rather than ignored so an unusable answer is reported
+/// before the second request is made.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Redeemed {
+    #[serde(default, rename = "ok")]
+    _ok: bool,
+}
+
 /// Map a gateway model into the metadata a provider stores.
 ///
 /// A field the gateway did not send stays unknown rather than becoming zero: an
@@ -236,9 +290,21 @@ struct ErrorDetail {
 }
 
 /// The listings are wrapped in `{ data: [...] }` on every list route.
-#[derive(Debug, Deserialize)]
-struct DataList<T> {
-    data: Vec<T>,
+///
+/// `Default` because the ledger is optional in a billing answer: a deployment
+/// that reports no movements still reports a balance. Written by hand rather
+/// than derived, because a derive would also demand `T: Default` from every
+/// element type.
+#[derive(Debug, Clone, Deserialize)]
+pub struct DataList<T> {
+    /// Public because a billing answer's ledger is read outside this module.
+    pub data: Vec<T>,
+}
+
+impl<T> Default for DataList<T> {
+    fn default() -> Self {
+        Self { data: Vec::new() }
+    }
 }
 
 /// A typed client for the official API's account routes.
@@ -317,6 +383,26 @@ impl OfficialClient {
             .await
             .map_err(unavailable)?;
         self.expect_success(response).await.map(|_| ())
+    }
+
+    /// The account's prepaid balance and the newest movements in it.
+    ///
+    /// This is the *official API's* wallet, which is a different account from a
+    /// customer-deployed CowBot server's credits (ADR-0077): a device can have
+    /// both at once, and the two are labelled apart wherever they are shown.
+    pub async fn billing(&self, session: &str) -> Result<Billing, OfficialError> {
+        self.get_json("/api/user/billing", Some(session)).await
+    }
+
+    /// Credit a redeem code against the account.
+    ///
+    /// The gateway refuses an unknown code with `404`, a used one with `409`,
+    /// and an expired or disabled one with `410`; every one of those arrives as
+    /// a distinct [`OfficialError`] so the panel can say which happened.
+    pub async fn redeem(&self, session: &str, code: &str) -> Result<Redeemed, OfficialError> {
+        let body = serde_json::json!({ "code": code });
+        self.post_json("/api/user/redeem", Some(session), &body)
+            .await
     }
 
     /// Check that a key is one the relay accepts.
@@ -577,5 +663,73 @@ mod tests {
 
         assert_eq!(error, OfficialError::Unauthorized("Invalid token".into()));
         assert_eq!(error.code(), "unauthorized");
+    }
+
+    /// The panel's whole state comes from this one answer, so a field the
+    /// gateway omits must read as "nothing" rather than fail the parse: a
+    /// deployment that never enables redeem codes still has to render a balance.
+    #[tokio::test]
+    async fn billing_reads_the_balance_and_survives_a_missing_field() {
+        let stub = Stub::serve(
+            200,
+            r#"{"balance_usd":12.999961,"reserved_usd":0.012,"available_usd":12.987961,
+                "used_usd":0.03,"can_call":true,"ledger":{"total":1,"data":[
+                {"id":1,"amount_usd":3.5,"kind":"redeem","redeem_code_id":1,
+                 "note":"Redeemed CB-PYXN (t1)","created_by":"redeem",
+                 "created_at":1796586923419}]}}"#,
+        )
+        .await;
+        let client = OfficialClient::with_base(&stub.base);
+
+        let billing = client.billing("usc_abc").await.unwrap();
+
+        assert_eq!(billing.balance_usd, 12.999961);
+        assert_eq!(billing.reserved_usd, 0.012);
+        assert!(billing.can_call);
+        // Absent from the answer, and absent is a valid state.
+        assert!(!billing.redeem_enabled);
+        assert_eq!(billing.ledger.data.len(), 1);
+        assert_eq!(billing.ledger.data[0].kind, "redeem");
+        assert_eq!(billing.ledger.data[0].amount_usd, 3.5);
+        let request = stub.received().await;
+        assert!(request.starts_with("GET /api/user/billing"));
+        assert!(request
+            .to_ascii_lowercase()
+            .contains("authorization: bearer usc_abc"));
+    }
+
+    /// A used code is `409`, which the gateway describes as a conflict. The
+    /// panel says "already used" rather than showing a status number, so the
+    /// variant has to be the conflict one and not the generic malformed one.
+    #[tokio::test]
+    async fn a_used_redeem_code_is_a_conflict() {
+        let stub = Stub::serve(
+            409,
+            r#"{"error":{"message":"This code has already been used","type":"redeem_error"}}"#,
+        )
+        .await;
+        let client = OfficialClient::with_base(&stub.base);
+
+        let error = client.redeem("usc_abc", "CB-USED").await.unwrap_err();
+
+        assert_eq!(error.code(), "conflict");
+        assert_eq!(error.to_string(), "This code has already been used");
+        let request = stub.received().await;
+        assert!(request.starts_with("POST /api/user/redeem"));
+        assert!(request.contains(r#""code":"CB-USED""#));
+    }
+
+    /// The redeem answer's own figures are not what the panel shows — it
+    /// re-reads billing — so this only has to parse.
+    #[tokio::test]
+    async fn an_accepted_code_parses() {
+        let stub = Stub::serve(
+            200,
+            r#"{"ok":true,"amount_usd":3.5,"balance_usd":16.499961}"#,
+        )
+        .await;
+        let client = OfficialClient::with_base(&stub.base);
+
+        assert!(client.redeem("usc_abc", "CB-XXXX").await.is_ok());
     }
 }

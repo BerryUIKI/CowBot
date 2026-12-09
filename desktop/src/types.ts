@@ -463,6 +463,32 @@ export interface OfficialStatus {
   account_url: string;
 }
 
+/**
+ * The official API's prepaid wallet (ADR-0079).
+ *
+ * A different account from a customer-deployed server's credits (ADR-0077), so
+ * the two are labelled apart wherever they appear.
+ */
+export interface OfficialCredit {
+  balance_usd: number;
+  reserved_usd: number;
+  available_usd: number;
+  /** The gateway's verdict, which also folds in any quota ceiling. */
+  can_call: boolean;
+  redeem_enabled: boolean;
+  entries: OfficialLedgerEntry[];
+}
+
+/** One movement of the official wallet. */
+export interface OfficialLedgerEntry {
+  amount_usd: number;
+  /** `manual`, `redeem`, `adjust`, or `crypto`. */
+  kind: string;
+  note: string | null;
+  /** RFC 3339. */
+  created_at: string;
+}
+
 export interface OnboardingState {
   completed: boolean;
   /** Absolute path of the workspace database the app opened. */

@@ -284,6 +284,8 @@ pub fn run() {
             commands::official_use_key,
             commands::official_sign_out,
             commands::official_remove_key,
+            commands::official_credit,
+            commands::official_redeem,
             commands::activate_model_provider,
             commands::set_active_model,
             commands::test_model_provider,

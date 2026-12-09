@@ -147,3 +147,15 @@ prompted this work.
   place and conversations pinned to it keep working. `is_official()` covers both
   (they cannot be edited or deleted as connections); `is_account()` tells the
   sign-in state apart.
+- The account's wallet is shown where the account is managed. Settings → Models
+  reads `GET /api/user/billing` and prints the balance, the reserved hold, and
+  the recent ledger, and `POST /api/user/redeem` credits a code from there. Two
+  facts shape it: the panel appears only for a signed-in account, because a key
+  made on `cowbot.top` carries no session to read a balance with; and it is
+  labelled as the **CowBot API's** wallet, never a bare "balance", because a
+  device may also be connected to a customer's server that keeps its own credits
+  (ADR-0077). Nothing here creates money — a top-up still happens on
+  `cowbot.top`, and `redeem_enabled` decides whether the code form is offered at
+  all. The empty state is named twice, once in the panel and once in place of a
+  turn's provider error when the relay answers `402 Insufficient balance`, since
+  every new account starts in exactly that state.

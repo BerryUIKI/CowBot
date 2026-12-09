@@ -826,6 +826,30 @@ export const zhTW: Catalog = {
       "cancel": "取消",
       "otherProviders": "使用其他供應商 API",
       "switchToAccount": "改用帳號登入",
+      "credit": {
+        "title": "CowBot API 額度",
+        "hint": "這是你 cowbot.top 帳號的餘額，不是 CowBot 伺服器的額度。CowBot 的 API 每次回覆都從這裡扣款。",
+        "balance": "餘額",
+        "available": "可用",
+        "reserved": "凍結中",
+        "empty":
+          "你的 CowBot API 額度已用完，API 會對每次回覆回傳「Insufficient balance」。在 cowbot.top 兌換代碼即可儲值。",
+        "codeLabel": "兌換碼",
+        "redeem": "兌換",
+        "redeeming": "正在兌換…",
+        "redeemed": "兌換成功，餘額已更新。",
+      "turnFailed": "CowBot API 額度已用完，這則回覆沒有送出。在 cowbot.top 兌換代碼後再試一次。",
+        "kind": {
+          "manual": "儲值",
+          "redeem": "兌換碼",
+          "adjust": "調整",
+          "crypto": "加密貨幣儲值",
+        },
+        "error": {
+          "used": "此兌換碼已被使用。",
+          "expired": "此兌換碼已過期或已停用。",
+        },
+      },
       "notice": {
         "signedIn": "已登入，CowBot 已為本裝置設定好官方 API。",
         "removed": "已從本裝置移除 CowBot 的連線。",

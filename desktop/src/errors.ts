@@ -49,3 +49,16 @@ export function officialFailure(error: unknown): OfficialFailure | null {
   if (!officialKinds.includes(kind)) return null;
   return { kind, message: parts.slice(2).join(":") };
 }
+
+/**
+ * Whether a failed turn was the official relay refusing an empty balance.
+ *
+ * The gateway answers `/v1/*` with `402 Insufficient balance` until an account
+ * is topped up, and every account starts at $0.00 — so this is what a first
+ * chat meets, not an edge case (ADR-0079). The provider stack reports the
+ * status and the body verbatim, so both are matched rather than a rewrite of
+ * that layer, which other providers share.
+ */
+export function mayBeOutOfCredit(error: string): boolean {
+  return /status 402\b/i.test(error) || /insufficient balance/i.test(error);
+}

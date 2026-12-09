@@ -4209,6 +4209,25 @@ button {
   border-top: 1px solid var(--rule);
 }
 
+/* The official API's own wallet, under the account card. Its balance is a
+   different account from a customer-deployed server's credits (ADR-0077), so
+   the panel is set apart from the connections below it rather than folded in. */
+.official-credit {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 12px 16px;
+  border: 1px solid var(--rule);
+  border-radius: 9px;
+}
+
+.official-credit-meta {
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  margin-top: 0;
+  padding: 10px 12px;
+}
+
 .settings-default {
   margin-top: 14px;
   padding: 14px 16px;

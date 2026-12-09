@@ -894,6 +894,30 @@ export const en = {
       cancel: "Cancel",
       otherProviders: "Use another provider's API",
       switchToAccount: "Sign in with an account instead",
+      credit: {
+        title: "CowBot API credit",
+        hint: "This is the balance on your cowbot.top account, not a CowBot server's credits. CowBot's API spends from it on every reply.",
+        balance: "Balance",
+        available: "Available",
+        reserved: "Held",
+        empty:
+          "Your CowBot API credit is empty, so the API answers every reply with \"Insufficient balance\". Redeem a code on cowbot.top to top it up.",
+        codeLabel: "Redeem code",
+        redeem: "Redeem",
+        redeeming: "Redeeming…",
+        redeemed: "Code redeemed. Your balance is updated.",
+      turnFailed: "CowBot API credit is empty, so this reply could not be sent. Redeem a code on cowbot.top, then try again.",
+        kind: {
+          manual: "Top-up",
+          redeem: "Redeem code",
+          adjust: "Adjustment",
+          crypto: "Crypto top-up",
+        },
+        error: {
+          used: "That code has already been used.",
+          expired: "That code has expired or was disabled.",
+        },
+      },
       notice: {
         signedIn: "Signed in. CowBot set up its API for this device.",
         removed: "CowBot's connection removed from this device.",

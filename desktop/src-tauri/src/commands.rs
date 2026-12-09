@@ -3000,6 +3000,112 @@ fn official_status_of(config: &config::AppConfig) -> OfficialStatus {
     }
 }
 
+/// The official API's prepaid wallet (ADR-0079).
+///
+/// This is not the customer-deployed server's credits (ADR-0077) — a device can
+/// hold both at once — so the panel labels the two apart by name.
+#[derive(Debug, Clone, Serialize)]
+pub struct OfficialCredit {
+    /// Prepaid money on the account.
+    pub balance_usd: f64,
+    /// Held against requests still in flight.
+    pub reserved_usd: f64,
+    /// What the relay will actually spend against: balance minus holds.
+    pub available_usd: f64,
+    /// The gateway's own verdict, which also folds in any quota ceiling.
+    pub can_call: bool,
+    /// Whether this deployment accepts redeem codes at all.
+    pub redeem_enabled: bool,
+    /// Newest movements first.
+    pub entries: Vec<OfficialLedgerEntry>,
+}
+
+/// One movement of the official wallet.
+#[derive(Debug, Clone, Serialize)]
+pub struct OfficialLedgerEntry {
+    pub amount_usd: f64,
+    /// `manual`, `redeem`, `adjust`, or `crypto`.
+    pub kind: String,
+    pub note: Option<String>,
+    /// RFC 3339, so the interface formats it in the device's locale.
+    pub created_at: String,
+}
+
+/// Read the official account's balance and recent movements.
+///
+/// Needs a signed-in account: a key the user made on `cowbot.top` carries no
+/// session, so the panel is not offered in that state.
+#[tauri::command]
+pub async fn official_credit(state: State<'_, AppState>) -> Result<OfficialCredit, String> {
+    let config = load_config(&state)?;
+    let account = config
+        .official
+        .as_ref()
+        .ok_or_else(|| "This device is not signed in to a CowBot account.".to_string())?;
+    let client = official::OfficialClient::with_base(&account.base_url);
+    let billing = client
+        .billing(&account.session)
+        .await
+        .map_err(official_error)?;
+    Ok(official_credit_of(billing))
+}
+
+/// Credit a redeem code to the official account and report the new balance.
+///
+/// The code is the credential here, so nothing else is asked for; the gateway's
+/// refusal of unknown, used, and expired codes arrives as distinct errors the
+/// panel words for itself.
+#[tauri::command]
+pub async fn official_redeem(
+    state: State<'_, AppState>,
+    code: String,
+) -> Result<OfficialCredit, String> {
+    let code = code.trim().to_string();
+    if code.is_empty() {
+        return Err("Enter the redeem code.".to_string());
+    }
+    let config = load_config(&state)?;
+    let account = config
+        .official
+        .as_ref()
+        .ok_or_else(|| "This device is not signed in to a CowBot account.".to_string())?;
+    let client = official::OfficialClient::with_base(&account.base_url);
+    client
+        .redeem(&account.session, &code)
+        .await
+        .map_err(official_error)?;
+    // Re-read rather than trusting the redeem answer's single figure: the panel
+    // shows holds, the ledger, and `can_call` too, and they change together.
+    let billing = client
+        .billing(&account.session)
+        .await
+        .map_err(official_error)?;
+    Ok(official_credit_of(billing))
+}
+
+fn official_credit_of(billing: official::Billing) -> OfficialCredit {
+    OfficialCredit {
+        balance_usd: billing.balance_usd,
+        reserved_usd: billing.reserved_usd,
+        available_usd: billing.available_usd,
+        can_call: billing.can_call,
+        redeem_enabled: billing.redeem_enabled,
+        entries: billing
+            .ledger
+            .data
+            .into_iter()
+            .map(|entry| OfficialLedgerEntry {
+                amount_usd: entry.amount_usd,
+                kind: entry.kind,
+                note: entry.note,
+                created_at: chrono::DateTime::from_timestamp_millis(entry.created_at)
+                    .map(|at| at.to_rfc3339())
+                    .unwrap_or_default(),
+            })
+            .collect(),
+    }
+}
+
 /// Sign in with the account shared by `cowbot.top`, and set CowBot up with it.
 ///
 /// The password is used here and dropped. What is written is the session, and

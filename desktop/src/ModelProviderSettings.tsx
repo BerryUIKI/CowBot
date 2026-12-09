@@ -14,6 +14,7 @@ import {
 import type { FetchedModel } from "./api";
 import { errorMessage } from "./errors";
 import OfficialAccountCard from "./OfficialAccountCard";
+import OfficialCreditPanel from "./OfficialCreditPanel";
 import { t, type TranslationKey } from "./i18n/catalog";
 import SelectMenu from "./SelectMenu";
 import type {
@@ -601,6 +602,16 @@ export default function ModelProviderSettings({
           onStatus={setOfficial}
           onUseCatalogue={openCatalogue}
           disabled={busy !== null}
+        />
+      ) : null}
+
+      {/* The account's own wallet, directly under the card that manages it, and
+          only while signed in: a key the user made on cowbot.top has no session
+          to read a balance with (ADR-0079). */}
+      {!editor && !catalogueOpen ? (
+        <OfficialCreditPanel
+          signedIn={official?.signed_in ?? false}
+          busy={busy !== null}
         />
       ) : null}
 

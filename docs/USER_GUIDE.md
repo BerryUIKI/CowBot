@@ -75,6 +75,22 @@ needs no key.
 If the password is wrong the card says so and keeps the form. A disabled account
 and too many attempts each say what to do instead of showing a raw error.
 
+### Your CowBot API credit
+
+Under the card, while you are signed in, sits the balance of the account you just
+signed in with — the same money `cowbot.top` shows. It is a different wallet from
+a CowBot server's credits, which live in **Settings → Server**; a device can have
+both, so they are labelled apart.
+
+Every new account starts at $0.00, and the API refuses every reply until the
+balance is above zero. When it is empty, the panel says so and a failed reply
+says so too, rather than showing the gateway's own error text.
+
+**Redeem a code** credits a code bought on `cowbot.top`. After a successful
+redeem the panel re-reads the balance, the amount held against replies still in
+flight, and the recent movements. CowBot does not sell credit and takes no
+payment itself; topping up happens on the website.
+
 ### Use an API key
 
 If you already made a key on `cowbot.top`, the **Use an API key** link below the
