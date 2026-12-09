@@ -1,0 +1,307 @@
+{
+  "meta": {
+    "lang": "zh-CN",
+    "title": "CowBot —— 工作区归你，智能体协同作战",
+    "description": "CowBot 是一个开源、本地优先的多智能体协作平台，用 Rust 构建。规划、编码、审查在同一条工作区里完成 —— 有审批，有本地历史，任意模型端点都能接。",
+    "ogTitle": "CowBot",
+    "ogDescription": "开源、本地优先的智能体团队，工作区由你掌控。提供 Windows、macOS 与 Linux 桌面版本。",
+    "ogLocale": "zh_CN",
+    "langHref": "../en/",
+    "langTag": "en",
+    "langLabel": "English",
+    "langTitle": "切换到英文"
+  },
+  "a11y": {
+    "skip": "跳到正文",
+    "brandHome": "CowBot 首页",
+    "primaryNav": "主导航",
+    "demoLabel": "CowBot 频道对话示例"
+  },
+  "nav": {
+    "download": "下载",
+    "features": "功能",
+    "approvals": "审批",
+    "architecture": "架构",
+    "quickstart": "快速开始",
+    "github": "GitHub",
+    "getApp": "下载应用"
+  },
+  "theme": {
+    "toDark": "深色",
+    "toLight": "浅色",
+    "titleDark": "切换到深色模式",
+    "titleLight": "切换到浅色模式"
+  },
+  "hero": {
+    "status": "Apache-2.0 开源 · 第一阶段已完成",
+    "title": "智能体并肩协作，工作区由你掌控。",
+    "lede": "CowBot 让规划者、编码者和审查者共享同一条时间线。每次工具调用都要过你设的审批策略，每条消息、每项任务、每次运行都写进你自己磁盘上的 SQLite 文件。用 Rust 构建，不需要服务器。",
+    "primary": "下载桌面版",
+    "platform": "下载 {os} 版",
+    "secondary": "看看它怎么运作",
+    "note": "Windows、macOS、Linux 免费使用。构建包未签名 —— <span data-release-version>最新版本</span>。"
+  },
+  "demo": {
+    "channel": "# 工程",
+    "members": "规划者 · 编码者 · 审查者 · 你",
+    "you": "你",
+    "youText": "@team 规划一个小型命令行计算器。",
+    "planner": "规划者",
+    "plannerText": "解析器放在一个模块里，四个运算，针对非法输入写测试。",
+    "deliverable": "implementation-plan.md",
+    "coder": "编码者",
+    "coderText": "准备用项目测试套件验证这个解析器。",
+    "approvalLabel": "审批 · execute_code",
+    "command": "cargo test --workspace",
+    "approve": "通过",
+    "reject": "拒绝",
+    "approved": "已通过 —— 正在执行 cargo test --workspace",
+    "rejected": "已拒绝 —— 编码者将修改方案",
+    "reviewer": "审查者",
+    "reviewerText": "测试通过，CLI 契约与方案一致。可以发布了。",
+    "foot": "示例对话，不是截图。"
+  },
+  "how": {
+    "title": "一次请求，四个看得见的步骤。",
+    "lede": "团队每次运行的循环都一样。每一步都写入工作区，所以你能实时跟进，也能事后回看。",
+    "steps": [
+      {
+        "title": "你提出任务",
+        "body": "在频道里写下来，或者新建一个任务。请求会变成一份带预算和生命周期的指派，由运行时跟踪。"
+      },
+      {
+        "title": "规划者起草方案",
+        "body": "第一个角色读取目标并产出交付物。它的输出成为后续角色的上下文。"
+      },
+      {
+        "title": "编码者动手，工具先请示",
+        "body": "每次工具调用都会在执行前分级。超过你策略阈值的调用，会等你的决定。"
+      },
+      {
+        "title": "审查者收尾",
+        "body": "最后一个角色对照方案检查成果。运行、工具调用和审批决定都在发生时写入。"
+      }
+    ]
+  },
+  "download": {
+    "title": "下载 CowBot",
+    "lede": "各平台的原生桌面版本，以及可以从源码构建的 <code>cowbot</code> CLI。",
+    "winTitle": "Windows",
+    "winNote": "Windows 10 与 11，64 位",
+    "winExe": "安装包（.exe）",
+    "winMsi": "MSI 包",
+    "winHint": "首次运行可能弹出 SmartScreen：选择「更多信息」→「仍要运行」。",
+    "macTitle": "macOS",
+    "macNote": "通用包 —— Apple Silicon 与 Intel",
+    "macDmg": "磁盘映像（.dmg）",
+    "macGuide": "安装指南",
+    "macHint": "右键点击应用选择「打开」，或在「系统设置 → 隐私与安全性」中放行。",
+    "linuxTitle": "Linux",
+    "linuxNote": "x64 桌面发行版",
+    "linuxAppImage": "AppImage",
+    "linuxDeb": "Debian 包（.deb）",
+    "linuxHint": "先 <code>chmod +x</code> AppImage，或用 <code>apt install ./CowBot-*.deb</code> 安装 deb。",
+    "foot": "构建包未签名。从 0.1.2 起，CowBot 会在启动时检查更新，并在「设置 → 关于」中安装。阅读 <a href=\"https://github.com/BerryUIKI/CowBot/blob/main/docs/USER_GUIDE.md\">用户指南</a> 或 <a href=\"https://github.com/BerryUIKI/CowBot/releases\">浏览全部版本</a>。"
+  },
+  "features": {
+    "title": "一个小团队，边界分明。",
+    "lede": "CowBot 把智能体循环、审批闸门，以及能证明发生过什么的记录，分开存放 —— 哪一处你都能查。",
+    "items": [
+      {
+        "title": "有角色、有目标的团队",
+        "body": "规划者、编码者与审查者按顺序团队运行，上下文逐级传递。角色定义放在你可编辑或导入的模板里。",
+        "crate": "cowbot-agent"
+      },
+      {
+        "title": "任何操作先过审批",
+        "body": "每次工具调用都按静态风险分级。可选「手动」「自动」「计划」或「绕过」—— 决定连同审计记录一并留存。",
+        "crate": "cowbot-service"
+      },
+      {
+        "title": "随时能打开的历史",
+        "body": "工作区、频道、任务、指派、工具调用和审计事件都存在本地 SQLite，迁移脚本内嵌。",
+        "crate": "cowbot-store"
+      },
+      {
+        "title": "自带模型端点",
+        "body": "支持 OpenAI Chat Completions、Anthropic Messages 与 OpenAI Responses 三种协议。可用 OpenAI、DeepSeek、Ollama、OpenRouter、Claude 中转，或离线 mock。",
+        "crate": "cowbot-llm"
+      },
+      {
+        "title": "能带走的工作区",
+        "body": "导出带逐文件 SHA-256 校验的 <code>.cowpkg</code> 归档。导入总是新建工作区，已有的绝不被改动。",
+        "crate": "cowbot-package"
+      },
+      {
+        "title": "桌面与 CLI 共用一个内核",
+        "body": "Tauri 应用和 <code>cowbot</code> 二进制共用同一个与传输无关的客户端，跑在 Tokio 事件总线上。",
+        "crate": "cowbot-client"
+      }
+    ]
+  },
+  "approvals": {
+    "title": "决定智能体能独自做到哪一步。",
+    "lede": "每次工具调用前都会确定性地分级风险，你的策略决定哪些等级不用请示就运行。凡是判不清的，一律不自动放行。",
+    "tabsLabel": "审批策略",
+    "foot": "策略管的是工具使用，不是操作系统。子进程后端以你当前用户的权限执行命令 —— 参见 <a href=\"https://github.com/BerryUIKI/CowBot/blob/main/SECURITY.md\">安全说明</a>。",
+    "policies": [
+      {
+        "id": "ask",
+        "name": "手动",
+        "badge": "默认",
+        "body": "只读调用直接执行。每次写入或命令，都会在审批视图里等你答复。",
+        "tiers": [
+          { "name": "只读", "desc": "读取与列举", "state": "自动运行", "stateClass": "is-auto" },
+          { "name": "低风险", "desc": "工作区内的可逆写入", "state": "询问", "stateClass": "is-ask" },
+          { "name": "中风险", "desc": "普通命令执行", "state": "询问", "stateClass": "is-ask" },
+          { "name": "高风险", "desc": "删除、force push、工作区之外", "state": "询问", "stateClass": "is-ask" },
+          { "name": "关键", "desc": "系统损坏或沙箱绕过", "state": "拒绝", "stateClass": "is-deny" }
+        ]
+      },
+      {
+        "id": "safe",
+        "name": "自动",
+        "badge": "",
+        "body": "常规读取和工作区内写入自动运行。执行以及更高风险的操作，仍然会询问。",
+        "tiers": [
+          { "name": "只读", "desc": "读取与列举", "state": "自动运行", "stateClass": "is-auto" },
+          { "name": "低风险", "desc": "工作区内的可逆写入", "state": "自动运行", "stateClass": "is-auto" },
+          { "name": "中风险", "desc": "普通命令执行", "state": "询问", "stateClass": "is-ask" },
+          { "name": "高风险", "desc": "删除、force push、工作区之外", "state": "询问", "stateClass": "is-ask" },
+          { "name": "关键", "desc": "系统损坏或沙箱绕过", "state": "拒绝", "stateClass": "is-deny" }
+        ]
+      },
+      {
+        "id": "plan",
+        "name": "计划",
+        "badge": "",
+        "body": "一道硬性只读边界。智能体可以规划和读取，但每次写入、每次执行都拒绝。",
+        "tiers": [
+          { "name": "只读", "desc": "读取与列举", "state": "自动运行", "stateClass": "is-auto" },
+          { "name": "低风险", "desc": "工作区内的可逆写入", "state": "拒绝", "stateClass": "is-deny" },
+          { "name": "中风险", "desc": "普通命令执行", "state": "拒绝", "stateClass": "is-deny" },
+          { "name": "高风险", "desc": "删除、force push、工作区之外", "state": "拒绝", "stateClass": "is-deny" },
+          { "name": "关键", "desc": "系统损坏或沙箱绕过", "state": "拒绝", "stateClass": "is-deny" }
+        ]
+      },
+      {
+        "id": "trusted",
+        "name": "绕过",
+        "badge": "",
+        "body": "除关键风险外，全部无需人工运行。关键命令在当前版本仍会被拒绝。",
+        "tiers": [
+          { "name": "只读", "desc": "读取与列举", "state": "自动运行", "stateClass": "is-auto" },
+          { "name": "低风险", "desc": "工作区内的可逆写入", "state": "自动运行", "stateClass": "is-auto" },
+          { "name": "中风险", "desc": "普通命令执行", "state": "自动运行", "stateClass": "is-auto" },
+          { "name": "高风险", "desc": "删除、force push、工作区之外", "state": "自动运行", "stateClass": "is-auto" },
+          { "name": "关键", "desc": "系统损坏或沙箱绕过", "state": "拒绝", "stateClass": "is-deny" }
+        ]
+      }
+    ]
+  },
+  "arch": {
+    "title": "本地优先，是架构决定的。",
+    "p1": "桌面外壳直接打开当前工作区的数据库。应用服务先落盘，再在总线上发布事件。没有后台服务器、没有账号、没有遥测。",
+    "p2": "唯一的网络流量，是发往你配置的模型端点的请求；以及你保留开关时，启动时对 GitHub 的一次更新检查。",
+    "li1": "<strong>沙箱：</strong>子进程与文件工具，带超时和输出上限。",
+    "li2": "<strong>边界：</strong>审批是策略，不是操作系统隔离 —— 模型生成的命令以你的用户权限运行。",
+    "li3": "<strong>路线图：</strong>自托管团队模式、隔离沙箱后端和 DAG 工作流仍在计划中，尚未交付。",
+    "links": "<a href=\"https://github.com/BerryUIKI/CowBot/blob/main/docs/ARCHITECTURE.md\">阅读架构说明</a>\n              <a href=\"https://github.com/BerryUIKI/CowBot/tree/main/docs/ADR\">架构决策记录</a>",
+    "alt": "示意图：CLI 与 Tauri 桌面都使用本地客户端。服务通过 cowbot-store 持久化到 SQLite，并协调智能体与审批。智能体调用模型与工具适配层，事件经 cowbot-bus 流转。",
+    "caption": "当前的本地运行时：十个 Rust crate 加桌面外壳。"
+  },
+  "quick": {
+    "title": "从源码跑起来。",
+    "lede": "装好 Rust 工具链，克隆仓库，离线试用一个团队。mock 提供方不需要 API key。",
+    "links": "<a href=\"https://github.com/BerryUIKI/CowBot/blob/main/docs/DEVELOPMENT.md\">开发者指南</a>\n              <a href=\"https://github.com/BerryUIKI/CowBot/blob/main/docs/USER_GUIDE.md\">用户指南</a>",
+    "terminal": "终端",
+    "copy": "复制",
+    "copied": "已复制",
+    "copyManual": "请按 Ctrl+C",
+    "lines": [
+      { "prompt": true, "text": "git clone https://github.com/BerryUIKI/CowBot.git CowBot" },
+      { "prompt": true, "text": "cd CowBot" },
+      { "prompt": true, "text": "cargo build --workspace --locked" },
+      { "prompt": true, "text": "cargo run -p cowbot-cli -- run \\" },
+      { "prompt": false, "text": "    --task \"为一个任务追踪服务规划 REST API\" \\" },
+      { "prompt": false, "text": "    --dry-run" }
+    ]
+  },
+  "workspace": {
+    "title": "四个视图，一个本地工作区。",
+    "lede": "桌面应用从不直接碰 SQLite。每个视图和 CLI 用的是同一个客户端。",
+    "cards": [
+      { "title": "频道", "body": "建一个频道，读时间线，靠提及把智能体拉进讨论。" },
+      { "title": "任务", "body": "带着起始团队新建任务，跟踪指派与事件，取消，或发起一次团队运行。" },
+      { "title": "审批", "body": "待处理的工具调用，附命令、风险等级和执行中的指派。通过或拒绝。" },
+      { "title": "设置", "body": "提供方、智能体、模板、工作区和更新 —— 也包括工作区的导入与导出。" }
+    ]
+  },
+  "roadmap": {
+    "title": "接下来往哪走。",
+    "lede": "第一阶段已完成，正在交付。后面几个阶段是计划，不是已建成 —— 这里没有任何关于日期的承诺。",
+    "link": "<a href=\"https://github.com/BerryUIKI/CowBot/blob/main/docs/ROADMAP.md\">阅读路线图</a>",
+    "phases": [
+      { "title": "第一阶段 · 本地 MVP", "body": "桌面应用、CLI、团队、审批、持久化、打包、更新。", "status": "已交付", "stateClass": "is-current" },
+      { "title": "第二阶段 · 自托管团队", "body": "服务端 API、账号与角色、远程客户端、Docker 部署。", "status": "计划中", "stateClass": "is-planned" },
+      { "title": "第三阶段 · 生态", "body": "Docker 沙箱、长期记忆、集成、插件、MCP。", "status": "计划中", "stateClass": "is-planned" }
+    ],
+    "alt": "CowBot 工作区示意：左侧频道，中间是规划者与编码者的讨论，右侧任务流水线，以及一张审批卡片。",
+    "caption": "概念布局，不是截图 —— 已交付的外壳在气质上接近。"
+  },
+  "faq": {
+    "title": "大家最先问的几个问题。",
+    "lede": "简短回答，附更深入的文档链接。",
+    "items": [
+      {
+        "q": "CowBot 会把我的数据发出去吗？",
+        "a": "只有发往你配置端点的模型请求；以及你保持开启时，启动时对 GitHub 的一次更新检查。消息、任务、审批和运行历史都留在本地 SQLite。"
+      },
+      {
+        "q": "能用哪些模型？",
+        "a": "任何支持 OpenAI Chat Completions、Anthropic Messages 或 OpenAI Responses 的端点 —— OpenAI、DeepSeek、Ollama、OpenRouter、Claude 中转，以及自定义地址。没配提供方时，CowBot 用离线 mock 模型。"
+      },
+      {
+        "q": "这算沙箱吗？",
+        "a": "不是操作系统级沙箱。工具以你的用户身份运行，带超时和输出上限；审批策略决定哪些能跑。Docker 与 WASM 沙箱后端计划在第三阶段。"
+      },
+      {
+        "q": "为什么我的下载看起来没签名？",
+        "a": "构建包还没做代码签名。macOS 可能要求你在系统设置里放行，Windows 可能弹出 SmartScreen。应用内更新器会在每次发布时校验更新签名。"
+      },
+      {
+        "q": "怎么把工作区换到另一台机器？",
+        "a": "在「设置」或 CLI 里导出成 <code>.cowpkg</code> 包，再在另一台机器导入。导入总是新建工作区，绝不覆盖已有工作区。"
+      },
+      {
+        "q": "我能参与贡献吗？",
+        "a": "可以。从 <code>main</code> 拉出 <code>feature/&lt;name&gt;</code> 分支，保持提交细碎，然后向 <code>main</code> 提 pull request。详见贡献指南与行为准则。"
+      }
+    ]
+  },
+  "close": {
+    "title": "你的机器。你的模型。你的记录。",
+    "lede": "下载桌面应用，或者几分钟内从源码构建。",
+    "primary": "下载 CowBot",
+    "github": "在 GitHub 上查看"
+  },
+  "footer": {
+    "blurb": "开源、本地优先的多智能体协作平台。",
+    "product": "产品",
+    "project": "项目",
+    "elsewhere": "其他",
+    "download": "下载",
+    "features": "功能",
+    "userGuide": "用户指南",
+    "releases": "版本发布",
+    "roadmap": "路线图",
+    "architecture": "架构",
+    "contributing": "参与贡献",
+    "security": "安全",
+    "github": "GitHub",
+    "issues": "问题反馈",
+    "license": "许可证",
+    "licenseNote": "CowBot 以 Apache-2.0 许可发布。第三方依赖各自保留其许可。",
+    "disclaimer": "与任何模型提供方均无关联。"
+  }
+}

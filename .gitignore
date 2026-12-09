@@ -31,3 +31,6 @@ desktop/src-tauri/gen/
 /tmp/
 /output/
 /sandbox_workspace/
+
+# Generated landing pages
+site/dist/

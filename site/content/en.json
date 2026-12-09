@@ -1,0 +1,307 @@
+{
+  "meta": {
+    "lang": "en",
+    "title": "CowBot — a team of agents in a workspace you own",
+    "description": "CowBot is an open-source, local-first multi-agent collaboration platform built in Rust. Plan, code, and review in one shared workspace — with approvals, local history, and any model endpoint.",
+    "ogTitle": "CowBot",
+    "ogDescription": "Open-source, local-first agent teams in a workspace you control. Desktop builds for Windows, macOS, and Linux.",
+    "ogLocale": "en_US",
+    "langHref": "../zh-CN/",
+    "langTag": "zh-CN",
+    "langLabel": "中文",
+    "langTitle": "Switch to Simplified Chinese"
+  },
+  "a11y": {
+    "skip": "Skip to content",
+    "brandHome": "CowBot home",
+    "primaryNav": "Primary",
+    "demoLabel": "Illustrative CowBot channel conversation"
+  },
+  "nav": {
+    "download": "Download",
+    "features": "Features",
+    "approvals": "Approvals",
+    "architecture": "Architecture",
+    "quickstart": "Quick start",
+    "github": "GitHub",
+    "getApp": "Get the app"
+  },
+  "theme": {
+    "toDark": "Dark",
+    "toLight": "Light",
+    "titleDark": "Switch to dark mode",
+    "titleLight": "Switch to light mode"
+  },
+  "hero": {
+    "status": "Open source under Apache-2.0 · Phase 1 complete",
+    "title": "Agents that work together, in a workspace you control.",
+    "lede": "CowBot gives planners, coders, and reviewers one shared timeline. Every tool call passes the approval policy you set, and every message, task, and run is written to a SQLite file on your own disk. Built in Rust. No server required.",
+    "primary": "Download for your desktop",
+    "platform": "Download for {os}",
+    "secondary": "See how it works",
+    "note": "Free for Windows, macOS, and Linux. Builds are unsigned — <span data-release-version>latest release</span>."
+  },
+  "demo": {
+    "channel": "# engineering",
+    "members": "Planner · Coder · Reviewer · you",
+    "you": "You",
+    "youText": "@team Plan a small command-line calculator.",
+    "planner": "Planner",
+    "plannerText": "Parser in one module, four operations, tests for bad input.",
+    "deliverable": "implementation-plan.md",
+    "coder": "Coder",
+    "coderText": "Ready to verify the parser against the project test suite.",
+    "approvalLabel": "Approval · execute_code",
+    "command": "cargo test --workspace",
+    "approve": "Approve",
+    "reject": "Reject",
+    "approved": "Approved — running cargo test --workspace",
+    "rejected": "Rejected — the coder will revise the plan",
+    "reviewer": "Reviewer",
+    "reviewerText": "Tests pass and the CLI contract matches the plan. Ship it.",
+    "foot": "Illustrative conversation, not a screenshot."
+  },
+  "how": {
+    "title": "One request, four visible steps.",
+    "lede": "A crew runs the same loop every time. Each step writes to the workspace, so you can follow it live and read it again later.",
+    "steps": [
+      {
+        "title": "You state the task",
+        "body": "Write it in a channel or create a task. The request becomes an assignment with a budget and a lifecycle the runtime tracks."
+      },
+      {
+        "title": "Planner drafts the plan",
+        "body": "The first role reads the goal and writes a deliverable. Its output becomes context for the roles after it."
+      },
+      {
+        "title": "Coder works, tools ask first",
+        "body": "Every tool call is classified before it runs. Anything above your policy's threshold waits for your decision."
+      },
+      {
+        "title": "Reviewer closes the loop",
+        "body": "The final role checks the work against the plan. Runs, tool calls, and approval decisions are persisted as they happen."
+      }
+    ]
+  },
+  "download": {
+    "title": "Download CowBot",
+    "lede": "Native desktop builds for every platform, plus the <code>cowbot</code> CLI you can build from source.",
+    "winTitle": "Windows",
+    "winNote": "Windows 10 and 11, 64-bit",
+    "winExe": "Installer (.exe)",
+    "winMsi": "MSI package",
+    "winHint": "SmartScreen may warn on first run: choose More info → Run anyway.",
+    "macTitle": "macOS",
+    "macNote": "Universal — Apple Silicon and Intel",
+    "macDmg": "Disk image (.dmg)",
+    "macGuide": "Installation guide",
+    "macHint": "Right-click the app and choose Open, or allow it in System Settings → Privacy &amp; Security.",
+    "linuxTitle": "Linux",
+    "linuxNote": "x64 desktop distributions",
+    "linuxAppImage": "AppImage",
+    "linuxDeb": "Debian package (.deb)",
+    "linuxHint": "<code>chmod +x</code> the AppImage, or install the .deb with <code>apt install ./CowBot-*.deb</code>.",
+    "foot": "Builds are unsigned. From 0.1.2 onward CowBot checks for updates at launch and installs them from Settings → About. Read the <a href=\"https://github.com/BerryUIKI/CowBot/blob/main/docs/USER_GUIDE.md\">user guide</a> or <a href=\"https://github.com/BerryUIKI/CowBot/releases\">browse all releases</a>."
+  },
+  "features": {
+    "title": "A small team, with real boundaries.",
+    "lede": "CowBot keeps the agent loop, the approval gate, and the records that prove what happened in separate places — so you can inspect any of them.",
+    "items": [
+      {
+        "title": "Crews with roles and goals",
+        "body": "Planner, Coder, and Reviewer run as a sequential crew with context chaining. Role definitions live in templates you can edit or import.",
+        "crate": "cowbot-agent"
+      },
+      {
+        "title": "Approval before anything runs",
+        "body": "Every tool call is classified by static risk. Choose Ask, SafeAuto, PlanOnly, or Trusted — decisions are persisted with an audit trail.",
+        "crate": "cowbot-service"
+      },
+      {
+        "title": "History you can open",
+        "body": "Workspaces, channels, tasks, assignments, tool calls, and audit events live in local SQLite with embedded migrations.",
+        "crate": "cowbot-store"
+      },
+      {
+        "title": "Bring your own model endpoint",
+        "body": "OpenAI Chat Completions, Anthropic Messages, and OpenAI Responses protocols. Use OpenAI, DeepSeek, Ollama, OpenRouter, a Claude relay, or the offline mock.",
+        "crate": "cowbot-llm"
+      },
+      {
+        "title": "Workspaces that travel",
+        "body": "Export a <code>.cowpkg</code> archive with per-file SHA-256 checksums. Import always creates a new workspace; existing ones are never modified.",
+        "crate": "cowbot-package"
+      },
+      {
+        "title": "One core for desktop and CLI",
+        "body": "The Tauri app and the <code>cowbot</code> binary share a transport-neutral client over a Tokio event bus.",
+        "crate": "cowbot-client"
+      }
+    ]
+  },
+  "approvals": {
+    "title": "Decide how much an agent may do alone.",
+    "lede": "Risk is classified deterministically before every tool call, and your policy decides which tiers run without asking you. Nothing undecidable is ever auto-approved.",
+    "tabsLabel": "Approval policies",
+    "foot": "Policies govern tool use, not the operating system. The subprocess backend runs commands with your user's permissions — see <a href=\"https://github.com/BerryUIKI/CowBot/blob/main/SECURITY.md\">Security</a>.",
+    "policies": [
+      {
+        "id": "ask",
+        "name": "Ask",
+        "badge": "default",
+        "body": "Read-only calls proceed. Every write or command waits for your answer in the Approvals view.",
+        "tiers": [
+          { "name": "Read-only", "desc": "reads and listings", "state": "Runs", "stateClass": "is-auto" },
+          { "name": "Low", "desc": "reversible writes in the workspace", "state": "Asks", "stateClass": "is-ask" },
+          { "name": "Medium", "desc": "ordinary command execution", "state": "Asks", "stateClass": "is-ask" },
+          { "name": "High", "desc": "deletion, force-push, outside the workspace", "state": "Asks", "stateClass": "is-ask" },
+          { "name": "Critical", "desc": "system damage or sandbox bypass", "state": "Denied", "stateClass": "is-deny" }
+        ]
+      },
+      {
+        "id": "safe",
+        "name": "SafeAuto",
+        "badge": "",
+        "body": "Routine reads and in-workspace writes run automatically. Execution and anything riskier still asks.",
+        "tiers": [
+          { "name": "Read-only", "desc": "reads and listings", "state": "Runs", "stateClass": "is-auto" },
+          { "name": "Low", "desc": "reversible writes in the workspace", "state": "Runs", "stateClass": "is-auto" },
+          { "name": "Medium", "desc": "ordinary command execution", "state": "Asks", "stateClass": "is-ask" },
+          { "name": "High", "desc": "deletion, force-push, outside the workspace", "state": "Asks", "stateClass": "is-ask" },
+          { "name": "Critical", "desc": "system damage or sandbox bypass", "state": "Denied", "stateClass": "is-deny" }
+        ]
+      },
+      {
+        "id": "plan",
+        "name": "PlanOnly",
+        "badge": "",
+        "body": "A hard read-only boundary. Agents may plan and read, but every write and every execution is denied.",
+        "tiers": [
+          { "name": "Read-only", "desc": "reads and listings", "state": "Runs", "stateClass": "is-auto" },
+          { "name": "Low", "desc": "reversible writes in the workspace", "state": "Denied", "stateClass": "is-deny" },
+          { "name": "Medium", "desc": "ordinary command execution", "state": "Denied", "stateClass": "is-deny" },
+          { "name": "High", "desc": "deletion, force-push, outside the workspace", "state": "Denied", "stateClass": "is-deny" },
+          { "name": "Critical", "desc": "system damage or sandbox bypass", "state": "Denied", "stateClass": "is-deny" }
+        ]
+      },
+      {
+        "id": "trusted",
+        "name": "Trusted",
+        "badge": "",
+        "body": "Everything except critical risk runs unattended. Critical commands are still denied in this version.",
+        "tiers": [
+          { "name": "Read-only", "desc": "reads and listings", "state": "Runs", "stateClass": "is-auto" },
+          { "name": "Low", "desc": "reversible writes in the workspace", "state": "Runs", "stateClass": "is-auto" },
+          { "name": "Medium", "desc": "ordinary command execution", "state": "Runs", "stateClass": "is-auto" },
+          { "name": "High", "desc": "deletion, force-push, outside the workspace", "state": "Runs", "stateClass": "is-auto" },
+          { "name": "Critical", "desc": "system damage or sandbox bypass", "state": "Denied", "stateClass": "is-deny" }
+        ]
+      }
+    ]
+  },
+  "arch": {
+    "title": "Local by construction.",
+    "p1": "The desktop shell opens the active workspace database directly. Application services persist first, then publish events on the bus. There is no background server, no account, and no telemetry.",
+    "p2": "The only network traffic is the model request to the endpoint you configure, plus one update check against GitHub at launch when you leave it enabled.",
+    "li1": "<strong>Sandbox:</strong> subprocess and file tools with timeouts and output limits.",
+    "li2": "<strong>Boundary:</strong> approvals are policy, not OS isolation — model-generated commands run with your user's permissions.",
+    "li3": "<strong>Roadmap:</strong> self-hosted team mode, isolated sandbox backends, and DAG workflows are planned, not shipped.",
+    "links": "<a href=\"https://github.com/BerryUIKI/CowBot/blob/main/docs/ARCHITECTURE.md\">Read the architecture</a>\n              <a href=\"https://github.com/BerryUIKI/CowBot/tree/main/docs/ADR\">Architecture decisions</a>",
+    "alt": "Diagram: the CLI and Tauri desktop both use the local client. Services persist through cowbot-store to SQLite and coordinate agents and approvals. Agents call model and tool adapters, and events flow through cowbot-bus.",
+    "caption": "The current local runtime: ten Rust crates plus the desktop shell."
+  },
+  "quick": {
+    "title": "Run it from source.",
+    "lede": "Install the Rust toolchain, clone the repository, and try a crew offline. The mock provider needs no API key.",
+    "links": "<a href=\"https://github.com/BerryUIKI/CowBot/blob/main/docs/DEVELOPMENT.md\">Developer guide</a>\n              <a href=\"https://github.com/BerryUIKI/CowBot/blob/main/docs/USER_GUIDE.md\">User guide</a>",
+    "terminal": "Terminal",
+    "copy": "Copy",
+    "copied": "Copied",
+    "copyManual": "Press Ctrl+C",
+    "lines": [
+      { "prompt": true, "text": "git clone https://github.com/BerryUIKI/CowBot.git CowBot" },
+      { "prompt": true, "text": "cd CowBot" },
+      { "prompt": true, "text": "cargo build --workspace --locked" },
+      { "prompt": true, "text": "cargo run -p cowbot-cli -- run \\" },
+      { "prompt": false, "text": "    --task \"Plan a REST API for a task tracker\" \\" },
+      { "prompt": false, "text": "    --dry-run" }
+    ]
+  },
+  "workspace": {
+    "title": "Four views, one local workspace.",
+    "lede": "The desktop app never touches SQLite directly. Each view talks to the same client the CLI uses.",
+    "cards": [
+      { "title": "Channels", "body": "Create a channel, read the timeline, and post with mentions so agents pick up the thread." },
+      { "title": "Tasks", "body": "Create a task with a starter team, watch assignments and events, cancel, or start a crew run." },
+      { "title": "Approvals", "body": "Pending tool calls with the command, its risk tier, and the acting assignment. Approve or reject." },
+      { "title": "Settings", "body": "Providers, agents, templates, workspaces, and updates — including import and export of workspaces." }
+    ]
+  },
+  "roadmap": {
+    "title": "Where this is going.",
+    "lede": "Phase 1 is complete and ships today. The next phases are planned, not built — nothing here is a promise about a date.",
+    "link": "<a href=\"https://github.com/BerryUIKI/CowBot/blob/main/docs/ROADMAP.md\">Read the roadmap</a>",
+    "phases": [
+      { "title": "Phase 1 · Local MVP", "body": "Desktop app, CLI, crews, approvals, persistence, packages, updates.", "status": "Shipped", "stateClass": "is-current" },
+      { "title": "Phase 2 · Self-hosted teams", "body": "Server API, accounts and roles, remote client, Docker deployment.", "status": "Planned", "stateClass": "is-planned" },
+      { "title": "Phase 3 · Ecosystem", "body": "Docker sandbox, long-term memory, integrations, plugins, MCP.", "status": "Planned", "stateClass": "is-planned" }
+    ],
+    "alt": "Illustrative CowBot workspace: channels on the left, a discussion with Planner and Coder in the center, a task pipeline on the right, and an approval card.",
+    "caption": "Concept layout, not a screenshot — the shipped shell is close in spirit."
+  },
+  "faq": {
+    "title": "Questions people ask first.",
+    "lede": "Short answers, with links to the documents that go deeper.",
+    "items": [
+      {
+        "q": "Does CowBot send my data anywhere?",
+        "a": "Only the model request goes to the endpoint you configure, plus one update check against GitHub at launch if you leave it on. Messages, tasks, approvals, and run history stay in local SQLite."
+      },
+      {
+        "q": "Which models can I use?",
+        "a": "Any endpoint speaking OpenAI Chat Completions, Anthropic Messages, or OpenAI Responses — OpenAI, DeepSeek, Ollama, OpenRouter, Claude relays, and custom URLs. Without a provider, CowBot uses the offline mock model."
+      },
+      {
+        "q": "Is this a sandbox?",
+        "a": "Not an OS-level one. Tools run as your user with timeouts and output limits; approval policies decide what runs at all. Docker and WASM sandbox backends are planned for Phase 3."
+      },
+      {
+        "q": "Why do my downloads look unsigned?",
+        "a": "Builds are not code-signed yet. macOS may ask you to allow the app in System Settings, and Windows may show SmartScreen. The in-app updater verifies update signatures on every release."
+      },
+      {
+        "q": "How do I move a workspace to another machine?",
+        "a": "Export it as a <code>.cowpkg</code> package from Settings or the CLI, then import it on the other machine. Import always creates a new workspace and never overwrites an existing one."
+      },
+      {
+        "q": "Can I contribute?",
+        "a": "Yes. Branch from <code>main</code> as <code>feature/&lt;name&gt;</code>, keep commits small, and open a pull request against <code>main</code>. See the contribution guide and the code of conduct."
+      }
+    ]
+  },
+  "close": {
+    "title": "Your machine. Your models. Your records.",
+    "lede": "Download the desktop app, or build it from source in a few minutes.",
+    "primary": "Download CowBot",
+    "github": "View on GitHub"
+  },
+  "footer": {
+    "blurb": "An open-source, local-first multi-agent collaboration platform.",
+    "product": "Product",
+    "project": "Project",
+    "elsewhere": "Elsewhere",
+    "download": "Download",
+    "features": "Features",
+    "userGuide": "User guide",
+    "releases": "Releases",
+    "roadmap": "Roadmap",
+    "architecture": "Architecture",
+    "contributing": "Contributing",
+    "security": "Security",
+    "github": "GitHub",
+    "issues": "Issues",
+    "license": "License",
+    "licenseNote": "CowBot is licensed under Apache-2.0. Third-party dependencies retain their own licenses.",
+    "disclaimer": "Not affiliated with any model provider."
+  }
+}

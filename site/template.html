@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="{{meta.lang}}">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{{meta.title}}</title>
+    <meta name="description" content="{{meta.description}}" />
+    <meta name="theme-color" content="#f6f4ee" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#191814" media="(prefers-color-scheme: dark)" />
+    <link rel="canonical" href="{{meta.canonical}}" />
+{{meta.alternates}}
+    <meta property="og:title" content="{{meta.ogTitle}}" />
+    <meta property="og:description" content="{{meta.ogDescription}}" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="{{meta.canonical}}" />
+    <meta property="og:locale" content="{{meta.ogLocale}}" />
+    <meta property="og:image" content="{{meta.ogImage}}" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="../assets/brand/cowbot-icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="../styles.css" />
+    <script src="../main.js" defer></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">{{a11y.skip}}</a>
+
+    <header class="site-header">
+      <div class="wrap header-inner">
+        <a class="brand" href="#top" aria-label="{{a11y.brandHome}}">
+          <span class="mark" aria-hidden="true">
+            <img src="../assets/brand/cowbot-icon.svg" alt="" width="32" height="32" />
+          </span>
+          <span class="brand-name">CowBot</span>
+        </a>
+        <nav class="site-nav" aria-label="{{a11y.primaryNav}}">
+          <a href="#download">{{nav.download}}</a>
+          <a href="#features">{{nav.features}}</a>
+          <a href="#approvals">{{nav.approvals}}</a>
+          <a href="#architecture">{{nav.architecture}}</a>
+          <a href="#quickstart">{{nav.quickstart}}</a>
+          <a href="https://github.com/BerryUIKI/CowBot" rel="noopener">{{nav.github}}</a>
+        </nav>
+        <div class="header-right">
+          <a class="lang-switch" href="{{meta.langHref}}" hreflang="{{meta.langTag}}" lang="{{meta.langTag}}" title="{{meta.langTitle}}" data-lang-switch="{{meta.langTag}}">{{meta.langLabel}}</a>
+          <button class="theme-toggle" id="theme-toggle" type="button" aria-pressed="false" title="{{theme.titleDark}}" data-label-dark="{{theme.toDark}}" data-label-light="{{theme.toLight}}" data-title-dark="{{theme.titleDark}}" data-title-light="{{theme.titleLight}}">
+            <span class="theme-icon" aria-hidden="true"></span>
+            <span class="theme-label">{{theme.toDark}}</span>
+          </button>
+          <a class="button button-small" href="#download">{{nav.getApp}}</a>
+        </div>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="hero" id="top">
+        <div class="wrap hero-grid">
+          <div class="hero-copy">
+            <p class="status-line">
+              <span class="status-dot" aria-hidden="true"></span>
+              {{hero.status}}
+            </p>
+            <h1>{{hero.title}}</h1>
+            <p class="lede">{{hero.lede}}</p>
+            <div class="hero-actions">
+              <a class="button button-primary" id="hero-download" href="https://github.com/BerryUIKI/CowBot/releases/latest" data-label-format="{{hero.platform}}">{{hero.primary}}</a>
+              <a class="button button-quiet" href="#how">{{hero.secondary}}</a>
+            </div>
+            <p class="hero-note">{{hero.note}}</p>
+          </div>
+
+          <div class="demo" aria-label="{{a11y.demoLabel}}">
+            <div class="demo-bar">
+              <span class="demo-channel">{{demo.channel}}</span>
+              <span class="demo-members">{{demo.members}}</span>
+            </div>
+            <ol class="thread">
+              <li class="msg from-human" data-reveal style="--i: 0">
+                <span class="avatar avatar-human" aria-hidden="true">H</span>
+                <div class="msg-body">
+                  <p class="who">{{demo.you}}</p>
+                  <p>{{demo.youText}}</p>
+                </div>
+              </li>
+              <li class="msg from-planner" data-reveal style="--i: 1">
+                <span class="avatar avatar-planner" aria-hidden="true">P</span>
+                <div class="msg-body">
+                  <p class="who">{{demo.planner}}</p>
+                  <p>{{demo.plannerText}}</p>
+                  <p class="deliverable">{{demo.deliverable}}</p>
+                </div>
+              </li>
+              <li class="msg from-coder" data-reveal style="--i: 2">
+                <span class="avatar avatar-coder" aria-hidden="true">C</span>
+                <div class="msg-body">
+                  <p class="who">{{demo.coder}}</p>
+                  <p>{{demo.coderText}}</p>
+                  <div class="approval" id="approval">
+                    <p class="approval-label">{{demo.approvalLabel}}</p>
+                    <code>{{demo.command}}</code>
+                    <div class="approval-actions">
+                      <button class="button button-approve" id="approve" type="button">{{demo.approve}}</button>
+                      <button class="button button-quiet" id="reject" type="button">{{demo.reject}}</button>
+                    </div>
+                    <p class="approval-result" id="approval-result" role="status" data-approved="{{demo.approved}}" data-rejected="{{demo.rejected}}" hidden></p>
+                  </div>
+                </div>
+              </li>
+              <li class="msg from-reviewer is-hidden" id="reviewer-msg">
+                <span class="avatar avatar-reviewer" aria-hidden="true">R</span>
+                <div class="msg-body">
+                  <p class="who">{{demo.reviewer}}</p>
+                  <p>{{demo.reviewerText}}</p>
+                </div>
+              </li>
+            </ol>
+            <p class="demo-foot">{{demo.foot}}</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="section section-rule" id="how">
+        <div class="wrap">
+          <div class="section-head">
+            <h2>{{how.title}}</h2>
+            <p>{{how.lede}}</p>
+          </div>
+          <ol class="flow" data-reveal-group>
+{{#how.steps}}
+            <li class="flow-step" data-reveal>
+              <span class="flow-index">{{_num}}</span>
+              <h3>{{title}}</h3>
+              <p>{{body}}</p>
+            </li>
+{{/how.steps}}
+          </ol>
+        </div>
+      </section>
+
+      <section class="section section-rule" id="download">
+        <div class="wrap">
+          <div class="section-head">
+            <h2>{{download.title}}</h2>
+            <p>{{download.lede}}</p>
+          </div>
+
+          <div class="download-desk">
+            <article class="download-cell">
+              <h3>{{download.winTitle}}</h3>
+              <p class="platform-note">{{download.winNote}}</p>
+              <ul class="file-list">
+                <li><a data-os-link="windows" data-asset="exe" href="https://github.com/BerryUIKI/CowBot/releases/latest">{{download.winExe}}</a></li>
+                <li><a data-os-link="windows" data-asset="msi" href="https://github.com/BerryUIKI/CowBot/releases/latest">{{download.winMsi}}</a></li>
+              </ul>
+              <p class="platform-hint">{{download.winHint}}</p>
+            </article>
+            <article class="download-cell">
+              <h3>{{download.macTitle}}</h3>
+              <p class="platform-note">{{download.macNote}}</p>
+              <ul class="file-list">
+                <li><a data-os-link="macos" data-asset="dmg" href="https://github.com/BerryUIKI/CowBot/releases/latest">{{download.macDmg}}</a></li>
+                <li><a href="https://github.com/BerryUIKI/CowBot/blob/main/docs/USER_GUIDE.md#install">{{download.macGuide}}</a></li>
+              </ul>
+              <p class="platform-hint">{{download.macHint}}</p>
+            </article>
+            <article class="download-cell">
+              <h3>{{download.linuxTitle}}</h3>
+              <p class="platform-note">{{download.linuxNote}}</p>
+              <ul class="file-list">
+                <li><a data-os-link="linux" data-asset="appimage" href="https://github.com/BerryUIKI/CowBot/releases/latest">{{download.linuxAppImage}}</a></li>
+                <li><a data-os-link="linux" data-asset="deb" href="https://github.com/BerryUIKI/CowBot/releases/latest">{{download.linuxDeb}}</a></li>
+              </ul>
+              <p class="platform-hint">{{download.linuxHint}}</p>
+            </article>
+          </div>
+
+          <p class="download-foot">{{download.foot}}</p>
+        </div>
+      </section>
+
+      <section class="section section-rule" id="features">
+        <div class="wrap split">
+          <div class="split-head">
+            <h2>{{features.title}}</h2>
+            <p>{{features.lede}}</p>
+          </div>
+          <ul class="feature-list">
+{{#features.items}}
+            <li>
+              <div>
+                <h3>{{title}}</h3>
+                <p>{{body}}</p>
+              </div>
+              <code class="crate">{{crate}}</code>
+            </li>
+{{/features.items}}
+          </ul>
+        </div>
+      </section>
+
+      <section class="section section-rule" id="approvals">
+        <div class="wrap">
+          <div class="section-head">
+            <h2>{{approvals.title}}</h2>
+            <p>{{approvals.lede}}</p>
+          </div>
+
+          <div class="policy-board">
+            <div class="policy-tabs" role="tablist" aria-label="{{approvals.tabsLabel}}">
+{{#approvals.policies}}
+              <button class="policy-tab" role="tab" id="{{tabId}}" aria-controls="{{panelId}}" aria-selected="{{ariaSelected}}" tabindex="{{tabindex}}" data-policy="{{id}}" type="button">{{name}}</button>
+{{/approvals.policies}}
+            </div>
+
+            <div class="policy-panels">
+{{#approvals.policies}}
+              <div class="policy-panel" role="tabpanel" id="{{panelId}}" aria-labelledby="{{tabId}}" data-panel="{{id}}"{{hiddenAttr}}>
+                <div class="policy-copy">
+                  <h3>{{name}}{{#badge}} <span class="policy-badge">{{badge}}</span>{{/badge}}</h3>
+                  <p>{{body}}</p>
+                </div>
+                <ul class="tier-list">
+{{#tiers}}
+                  <li><span class="tier-name">{{name}}</span><span class="tier-desc">{{desc}}</span><span class="tier-state {{stateClass}}">{{state}}</span></li>
+{{/tiers}}
+                </ul>
+              </div>
+{{/approvals.policies}}
+            </div>
+          </div>
+
+          <p class="download-foot">{{approvals.foot}}</p>
+        </div>
+      </section>
+
+      <section class="section section-rule" id="architecture">
+        <div class="wrap architecture-grid">
+          <div class="architecture-copy">
+            <h2>{{arch.title}}</h2>
+            <p>{{arch.p1}}</p>
+            <p>{{arch.p2}}</p>
+            <ul class="plain-list">
+              <li>{{arch.li1}}</li>
+              <li>{{arch.li2}}</li>
+              <li>{{arch.li3}}</li>
+            </ul>
+            <p class="link-row">{{arch.links}}</p>
+          </div>
+          <figure class="figure">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="../docs/assets/architecture.svg" />
+              <img
+                src="../docs/assets/architecture-light.svg"
+                alt="{{arch.alt}}"
+                width="1120"
+                height="650"
+                loading="lazy"
+              />
+            </picture>
+            <figcaption>{{arch.caption}}</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section class="section section-rule" id="quickstart">
+        <div class="wrap split">
+          <div class="split-head">
+            <h2>{{quick.title}}</h2>
+            <p>{{quick.lede}}</p>
+            <p class="link-row">{{quick.links}}</p>
+          </div>
+          <div class="terminal">
+            <div class="terminal-bar">
+              <span>{{quick.terminal}}</span>
+              <button class="copy" type="button" data-copy="setup" data-copied="{{quick.copied}}" data-copy-failed="{{quick.copyManual}}">{{quick.copy}}</button>
+            </div>
+            <pre><code id="setup">{{#quick.lines}}{{#prompt}}<span class="prompt">$ </span>{{/prompt}}{{text}}
+{{/quick.lines}}</code></pre>
+          </div>
+        </div>
+      </section>
+
+      <section class="section section-rule" id="workspace">
+        <div class="wrap">
+          <div class="section-head">
+            <h2>{{workspace.title}}</h2>
+            <p>{{workspace.lede}}</p>
+          </div>
+          <div class="views" data-reveal-group>
+{{#workspace.cards}}
+            <article class="view-cell" data-reveal>
+              <h3>{{title}}</h3>
+              <p>{{body}}</p>
+            </article>
+{{/workspace.cards}}
+          </div>
+        </div>
+      </section>
+
+      <section class="section section-rule" id="roadmap">
+        <div class="wrap roadmap-grid">
+          <div class="roadmap-copy">
+            <h2>{{roadmap.title}}</h2>
+            <p>{{roadmap.lede}}</p>
+            <p class="link-row">{{roadmap.link}}</p>
+            <ol class="phase-track" data-reveal-group>
+{{#roadmap.phases}}
+              <li class="{{phaseClass}}" data-reveal>
+                <span class="phase-mark" aria-hidden="true"></span>
+                <div>
+                  <h3>{{title}}</h3>
+                  <p>{{body}}</p>
+                </div>
+                <span class="phase-status">{{status}}</span>
+              </li>
+{{/roadmap.phases}}
+            </ol>
+          </div>
+          <figure class="figure figure-tall">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="../docs/assets/workspace-concept.svg" />
+              <img
+                src="../docs/assets/workspace-concept-light.svg"
+                alt="{{roadmap.alt}}"
+                width="1200"
+                height="760"
+                loading="lazy"
+              />
+            </picture>
+            <figcaption>{{roadmap.caption}}</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section class="section section-rule" id="faq">
+        <div class="wrap faq-grid">
+          <div class="faq-head">
+            <h2>{{faq.title}}</h2>
+            <p>{{faq.lede}}</p>
+          </div>
+          <div class="faq">
+{{#faq.items}}
+            <details>
+              <summary>{{q}}</summary>
+              <p>{{a}}</p>
+            </details>
+{{/faq.items}}
+          </div>
+        </div>
+      </section>
+
+      <section class="closing">
+        <div class="wrap closing-inner">
+          <div>
+            <h2>{{close.title}}</h2>
+            <p>{{close.lede}}</p>
+          </div>
+          <div class="closing-actions">
+            <a class="button button-primary" id="closing-download" href="https://github.com/BerryUIKI/CowBot/releases/latest">{{close.primary}}</a>
+            <a class="button button-quiet" href="https://github.com/BerryUIKI/CowBot">{{close.github}}</a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap footer-grid">
+        <div class="footer-brand">
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="../assets/brand/cowbot-wordmark-dark.svg" />
+            <img src="../assets/brand/cowbot-wordmark-light.svg" alt="CowBot" width="180" height="62" loading="lazy" />
+          </picture>
+          <p>{{footer.blurb}}</p>
+        </div>
+        <nav class="footer-col" aria-label="{{footer.product}}">
+          <h3>{{footer.product}}</h3>
+          <a href="#download">{{footer.download}}</a>
+          <a href="#features">{{footer.features}}</a>
+          <a href="https://github.com/BerryUIKI/CowBot/blob/main/docs/USER_GUIDE.md">{{footer.userGuide}}</a>
+          <a href="https://github.com/BerryUIKI/CowBot/releases">{{footer.releases}}</a>
+        </nav>
+        <nav class="footer-col" aria-label="{{footer.project}}">
+          <h3>{{footer.project}}</h3>
+          <a href="https://github.com/BerryUIKI/CowBot/blob/main/docs/ROADMAP.md">{{footer.roadmap}}</a>
+          <a href="https://github.com/BerryUIKI/CowBot/blob/main/docs/ARCHITECTURE.md">{{footer.architecture}}</a>
+          <a href="https://github.com/BerryUIKI/CowBot/blob/main/CONTRIBUTING.md">{{footer.contributing}}</a>
+          <a href="https://github.com/BerryUIKI/CowBot/blob/main/SECURITY.md">{{footer.security}}</a>
+        </nav>
+        <nav class="footer-col" aria-label="{{footer.elsewhere}}">
+          <h3>{{footer.elsewhere}}</h3>
+          <a href="https://github.com/BerryUIKI/CowBot">{{footer.github}}</a>
+          <a href="https://github.com/BerryUIKI/CowBot/issues">{{footer.issues}}</a>
+          <a href="https://github.com/BerryUIKI/CowBot/blob/main/LICENSE">{{footer.license}}</a>
+        </nav>
+      </div>
+      <div class="wrap footer-base">
+        <p>{{footer.licenseNote}}</p>
+        <p>{{footer.disclaimer}}</p>
+      </div>
+    </footer>
+  </body>
+</html>
