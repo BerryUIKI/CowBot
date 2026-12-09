@@ -21,7 +21,7 @@ server shares a workspace with a small team over HTTP and WebSocket.
 | --- | --- |
 | Chats | Direct chat with every agent, group channels, and user-created single or group conversations with two to eight participants |
 | Context | Per-participant context meters, manual and automatic compaction, a read-only next-request inspector, and race-safe compaction |
-| Memory | A workspace note, conversation notes, and scoped memory entries with deterministic recall, a `remember` tool, and reviewed extraction |
+| Memory | A workspace system prompt, conversation system prompts, and scoped memory entries with deterministic recall, a `remember` tool, and reviewed extraction |
 | Tasks | Create a task, run a crew, watch assignments and tool calls, approve risky steps, cancel, and inspect history |
 | Worktrees | Register a local git project and run a task in its own worktree, with a branch, diff, and discard action |
 | Approvals | Risk-based policy, workspace rules, session decisions, Plan mode, and a Bypass Critical tri-state |

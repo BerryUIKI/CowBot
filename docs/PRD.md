@@ -140,7 +140,7 @@ CowBot follows a "single core, two forms" model:
 | Agent template library | Built-in JSON role/team templates compiled into the app; custom templates and `.cowtemplate` import/export |
 | Collaboration space | Workspaces, channels, threads, message timeline; @Agent assignment; task cards and approval cards |
 | Agent management | Create/edit agents (role, goal, backstory, model, tools, iteration limit) |
-| Memory and notes | One workspace note and one note per conversation; durable entries scoped to the workspace, an agent, a conversation, or one agent in one conversation; deterministic budgeted recall; the approval-gated `remember` tool; opt-in reviewed extraction (ADR-0033) |
+| Memory and notes | One workspace system prompt and one system prompt per conversation; durable entries scoped to the workspace, an agent, a conversation, or one agent in one conversation; deterministic budgeted recall; the approval-gated `remember` tool; opt-in reviewed extraction (ADR-0033) |
 | Tasks and orchestration | Task creation, assignment runtime (lifecycle, event log, budgets, restart reconciliation), sequential crew execution, deliverables, run and tool-call history, and status transitions |
 | Tools and sandbox | Code execution, file read/write; timeouts, output truncation, working-directory limits |
 | Approval policy | Five modes (Auto / Manual / Accept edits / Plan / Bypass permissions); static risk levels (ReadOnly–Critical); optional LLM classifier that can only raise risk; workspace allow / ask / deny rules per tool and command pattern; session decisions; Plan artifacts with approve-to-continue; a Bypass Critical tri-state; source-attributed audit |
