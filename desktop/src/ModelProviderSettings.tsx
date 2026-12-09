@@ -6,18 +6,21 @@ import {
   deleteModelProvider,
   fetchProviderModels,
   getModelSettings,
+  officialStatus,
   saveModelProvider,
   setActiveModel,
   testModelProvider,
 } from "./api";
 import type { FetchedModel } from "./api";
 import { errorMessage } from "./errors";
+import OfficialAccountCard from "./OfficialAccountCard";
 import { t, type TranslationKey } from "./i18n/catalog";
 import SelectMenu from "./SelectMenu";
 import type {
   ModelMetadata,
   ModelProvider,
   ModelSettings,
+  OfficialStatus,
   ProviderProtocol,
 } from "./types";
 
@@ -402,13 +405,18 @@ export default function ModelProviderSettings({
     model: string;
   } | null>(null);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [official, setOfficial] = useState<OfficialStatus | null>(null);
 
   useEffect(() => {
     let cancelled = false;
 
-    getModelSettings()
-      .then((settings) => {
-        if (!cancelled) setModelSettings(settings);
+    // Both halves of the screen come from one read, so the card never renders
+    // a state the configuration does not have.
+    Promise.all([getModelSettings(), officialStatus()])
+      .then(([settings, status]) => {
+        if (cancelled) return;
+        setModelSettings(settings);
+        setOfficial(status);
       })
       .catch((error) => {
         if (!cancelled) setError(errorMessage(error));
@@ -424,6 +432,11 @@ export default function ModelProviderSettings({
   }
 
   const providers = modelSettings.providers;
+  // CowBot's own provider is drawn by the account card, not as a connection:
+  // it has no editable endpoint and no delete.
+  const manualProviders = providers.filter((provider) => !provider.official);
+  const officialProvider =
+    providers.find((provider) => provider.official) ?? null;
   const activeProvider = providers.find((provider) => provider.active) ?? null;
   const activeValue = activeProvider
     ? modelKey(activeProvider.id, activeProvider.model)
@@ -440,7 +453,7 @@ export default function ModelProviderSettings({
     ),
   ];
 
-  function applySettings(next: ModelSettings, message: string) {
+  function applySettings(next: ModelSettings, message: string | null) {
     setModelSettings(next);
     setNotice(message);
     setError(null);
@@ -580,6 +593,17 @@ export default function ModelProviderSettings({
 
   return (
     <>
+      {!editor && !catalogueOpen ? (
+        <OfficialAccountCard
+          status={official}
+          provider={officialProvider}
+          onProvider={applySettings}
+          onStatus={setOfficial}
+          onUseCatalogue={openCatalogue}
+          disabled={busy !== null}
+        />
+      ) : null}
+
       <section className="settings-default" aria-labelledby="settings-default-model">
         <div className="settings-default-head">
           <h4 id="settings-default-model" className="settings-card-title">
@@ -633,23 +657,20 @@ export default function ModelProviderSettings({
         </p>
       ) : null}
 
-      <div className="settings-subhead">
-        <h4 className="settings-card-title">{t("models.connections.title")}</h4>
-        {!catalogueOpen && !editor ? (
-          <button type="button" className="settings-add-button" onClick={openCatalogue}>
-            <span aria-hidden="true">+</span> {t("models.connections.add")}
-          </button>
-        ) : null}
-      </div>
+      {manualProviders.length > 0 || catalogueOpen || editor ? (
+        <div className="settings-subhead">
+          <h4 className="settings-card-title">{t("models.connections.title")}</h4>
+        </div>
+      ) : null}
 
-      {providers.length === 0 ? (
+      {manualProviders.length === 0 && (catalogueOpen || editor) ? (
         <p className="settings-empty">
           {t("models.connections.empty")}
         </p>
       ) : null}
 
       <ul className="settings-list">
-        {providers.map((provider) => {
+        {manualProviders.map((provider) => {
           const isManager = managerId === provider.id;
           const isExpanded = expanded[provider.id] ?? false;
           const visible = isExpanded ? provider.models : provider.models.slice(0, 6);

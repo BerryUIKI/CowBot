@@ -196,17 +196,31 @@ pub struct ProviderConfig {
 /// network and nobody signed in — so the app can refuse to treat it as a manual
 /// one. A marker is one field that survives every reload.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "kebab-case")]
 pub enum ProviderSource {
     /// Added by the user, with their own address and key.
     #[default]
     Manual,
     /// Created by CowBot from the signed-in official account (ADR-0079).
     Official,
+    /// CowBot's relay, with a key the user made on `cowbot.top`.
+    ///
+    /// The address, protocol, and model list are CowBot's, but no account is
+    /// signed in: the key is the user's own. Keeping this apart from `Official`
+    /// is what stops the settings view from reporting a sign-in that never
+    /// happened, and apart from `Manual` from handing out an endpoint form for
+    /// an address the user must not change.
+    OfficialKey,
 }
 
 impl ProviderSource {
+    /// CowBot owns this provider: the settings view offers sign-out, not edit.
     pub fn is_official(&self) -> bool {
+        matches!(self, Self::Official | Self::OfficialKey)
+    }
+
+    /// A signed-in account sits behind this provider.
+    pub fn is_account(&self) -> bool {
         matches!(self, Self::Official)
     }
 }
@@ -643,6 +657,34 @@ pub fn make_official_provider(
         api_key,
         model_metadata,
         ProviderSource::Official,
+    )
+}
+
+/// Build a provider for CowBot's relay using a key the user made on the site.
+///
+/// Same ownership as [`make_official_provider`] — the address, protocol, and
+/// model list are CowBot's — without an account behind it.
+#[allow(clippy::too_many_arguments)]
+pub fn make_official_key_provider(
+    id: String,
+    name: &str,
+    protocol: ProviderProtocol,
+    base_url: &str,
+    models: &[String],
+    model: &str,
+    api_key: Option<&str>,
+    model_metadata: BTreeMap<String, ModelMetadata>,
+) -> Result<ProviderConfig, String> {
+    assemble_provider(
+        id,
+        name,
+        protocol,
+        base_url,
+        models,
+        model,
+        api_key,
+        model_metadata,
+        ProviderSource::OfficialKey,
     )
 }
 
@@ -1290,6 +1332,51 @@ mod tests {
 
         assert_eq!(reloaded.official, Some(account));
         assert!(reloaded.providers[0].source.is_official());
+    }
+
+    /// The key-only source is written and read back under its own name, and the
+    /// two existing spellings do not change: a `config.json` written by an
+    /// older build must keep loading, and an older build must keep reading a
+    /// manual or account provider.
+    #[test]
+    fn a_key_only_provider_round_trips_and_keeps_the_other_spellings() {
+        let root = tempfile::tempdir().unwrap();
+        let path = config_path(root.path());
+        let mut config = AppConfig::default();
+        config.providers.push(
+            make_official_key_provider(
+                "official-key".to_string(),
+                "CowBot",
+                ProviderProtocol::OpenAi,
+                "https://api.cowbot.top/v1",
+                &["m".to_string()],
+                "m",
+                Some("sk-1"),
+                BTreeMap::new(),
+            )
+            .unwrap(),
+        );
+
+        save(&path, &config).unwrap();
+        let raw = fs::read_to_string(&path).unwrap();
+        assert!(
+            raw.contains(r#""source": "official-key""#)
+                || raw.contains(r#""source":"official-key""#),
+            "{raw}"
+        );
+        let reloaded = load(&path).unwrap();
+
+        assert_eq!(reloaded.providers[0].source, ProviderSource::OfficialKey);
+        assert!(reloaded.providers[0].source.is_official());
+        assert!(!reloaded.providers[0].source.is_account());
+        assert_eq!(
+            serde_json::to_string(&ProviderSource::Manual).unwrap(),
+            "\"manual\""
+        );
+        assert_eq!(
+            serde_json::to_string(&ProviderSource::Official).unwrap(),
+            "\"official\""
+        );
     }
 
     /// A price is kept even when the window is unknown. The official gateway

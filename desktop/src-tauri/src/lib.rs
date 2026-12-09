@@ -281,6 +281,7 @@ pub fn run() {
             commands::delete_model_provider,
             commands::official_status,
             commands::official_sign_in,
+            commands::official_use_key,
             commands::official_sign_out,
             commands::official_remove_key,
             commands::activate_model_provider,

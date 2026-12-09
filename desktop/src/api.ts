@@ -37,6 +37,7 @@ import type {
   MemorySettingsUpdate,
   ModelMetadata,
   ModelSettings,
+  OfficialStatus,
   UsageGroupBy,
   UsageRange,
   UsageView,
@@ -612,6 +613,32 @@ export function getUsageReport(
 
 export function getModelSettings(): Promise<ModelSettings> {
   return invoke<ModelSettings>("get_model_settings");
+}
+
+/** Whether this device is signed in to CowBot's official API (ADR-0079). */
+export function officialStatus(): Promise<OfficialStatus> {
+  return invoke<OfficialStatus>("official_status");
+}
+
+/// Sign in with the account shared by cowbot.top.
+///
+/// The password is used in the backend and dropped; what comes back is the
+/// provider the account owns. Never a key.
+export function officialSignIn(
+  username: string,
+  password: string,
+): Promise<ModelSettings> {
+  return invoke<ModelSettings>("official_sign_in", { username, password });
+}
+
+/** Sign out of the account, keeping the key it created. */
+export function officialSignOut(): Promise<ModelSettings> {
+  return invoke<ModelSettings>("official_sign_out");
+}
+
+/** Arrange CowBot's relay around a key made on cowbot.top. */
+export function officialUseKey(apiKey: string): Promise<ModelSettings> {
+  return invoke<ModelSettings>("official_use_key", { apiKey });
 }
 
 export function saveModelProvider(input: {

@@ -17,7 +17,11 @@
     "opener:allow-reveal-item-in-dir",
     {
       "identifier": "opener:allow-open-url",
-      "allow": [{ "url": "https://github.com/BerryUIKI/CowBot*" }]
+      "allow": [
+        { "url": "https://github.com/BerryUIKI/CowBot*" },
+        { "url": "https://cowbot.top" },
+        { "url": "https://cowbot.top/*" }
+      ]
     }
   ]
 }

@@ -92,6 +92,26 @@ impl std::fmt::Display for OfficialError {
     }
 }
 
+impl OfficialError {
+    /// A stable word for the variant, so the interface can answer in its own
+    /// language.
+    ///
+    /// The gateway's message is English and stays attached to it; this code is
+    /// what the frontend switches on when it has localized copy for the case
+    /// ("wrong password", "account disabled", "too many attempts").
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::Unauthorized(_) => "unauthorized",
+            Self::Disabled(_) => "disabled",
+            Self::Throttled(_) => "throttled",
+            Self::Conflict(_) => "conflict",
+            Self::Gone(_) => "gone",
+            Self::Unavailable(_) => "unavailable",
+            Self::Malformed(_) => "malformed",
+        }
+    }
+}
+
 impl std::error::Error for OfficialError {}
 
 /// One model the official API offers.
@@ -299,6 +319,27 @@ impl OfficialClient {
         self.expect_success(response).await.map(|_| ())
     }
 
+    /// Check that a key is one the relay accepts.
+    ///
+    /// `402 Insufficient balance` counts as a pass: the gateway blocks `/v1/*`
+    /// until an account is topped up and every account starts at $0.00, so a
+    /// real key on a new account answers exactly this. Only `401` says the key
+    /// itself is wrong — which is the mistake this check exists to catch before
+    /// the first chat fails.
+    pub async fn verify_key(&self, key: &str) -> Result<(), OfficialError> {
+        let response = self
+            .http
+            .get(format!("{}/v1/models", self.base))
+            .bearer_auth(key)
+            .send()
+            .await
+            .map_err(unavailable)?;
+        if response.status().is_success() || response.status().as_u16() == 402 {
+            return Ok(());
+        }
+        self.expect_success(response).await.map(|_| ())
+    }
+
     async fn get_json<T: serde::de::DeserializeOwned>(
         &self,
         path: &str,
@@ -502,5 +543,39 @@ mod tests {
         assert!(key.is_active());
         let disabled: KeySummary = serde_json::from_str(r#"{"id":1,"status":"disabled"}"#).unwrap();
         assert!(!disabled.is_active());
+    }
+
+    /// Every account starts at $0.00 and the gateway answers `402` on `/v1/*`
+    /// until it is topped up, so a key on a brand-new account must pass.
+    #[tokio::test]
+    async fn a_key_on_an_empty_balance_is_accepted() {
+        let stub = Stub::serve(
+            402,
+            r#"{"error":{"message":"Insufficient balance","type":"insufficient_quota"}}"#,
+        )
+        .await;
+        let client = OfficialClient::with_base(&stub.base);
+
+        assert!(client.verify_key("sk-live").await.is_ok());
+        let request = stub.received().await;
+        assert!(request.starts_with("GET /v1/models"));
+        assert!(request
+            .to_ascii_lowercase()
+            .contains("authorization: bearer sk-live"));
+    }
+
+    #[tokio::test]
+    async fn a_wrong_key_is_refused_before_the_first_chat() {
+        let stub = Stub::serve(
+            401,
+            r#"{"error":{"message":"Invalid token","type":"auth_error"}}"#,
+        )
+        .await;
+        let client = OfficialClient::with_base(&stub.base);
+
+        let error = client.verify_key("sk-wrong").await.unwrap_err();
+
+        assert_eq!(error, OfficialError::Unauthorized("Invalid token".into()));
+        assert_eq!(error.code(), "unauthorized");
     }
 }
