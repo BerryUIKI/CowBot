@@ -143,7 +143,7 @@ Changing a boundary means changing an ADR first — read `docs/ARCHITECTURE.md` 
 - **The frontend never touches SQLite or `cowbot-service`.** All desktop access goes through Tauri commands wrapping `Client`; API keys never cross back to the frontend.
 - **The server never learns adapters by name** — it asks the registry.
 - **Tests must be deterministic**: no live APIs, no secrets. Fakes live beside the shared layer (e.g. the fake adapter in `cowbot-integrations`).
-- **A new capability lands with an ADR** (`docs/ADR/0079-...` is next, 0001–0078 exist) and updates `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, and `docs/LIMITATIONS.md` where affected.
+- **A new capability lands with an ADR** (`docs/ADR/0080-...` is next, 0001–0079 exist) and updates `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, and `docs/LIMITATIONS.md` where affected.
 
 ## Desktop App
 
@@ -162,12 +162,13 @@ the site copies into its build.
 
 ## Current Status
 
-Phase 1 (local MVP) is complete and Phase 2 milestones 2.1–2.5 are implemented. Version 0.1.20 is the current release. The server now hosts the collaboration API plus conversation, memory, prompt-snapshot, template, and package surfaces, and the desktop can connect to a server from Settings → Server, where it also manages members and invitations and can join through an invitation with no account yet. The **hosted deployment profile** adds open registration, per-account credits, and redeem codes, and the desktop shows the wallet and redeems codes there (ADR-0077). Keep the docs in sync as each milestone lands.
+Phase 1 (local MVP) is complete and Phase 2 milestones 2.1–2.5 are implemented. Version 0.1.20 is the current release. The server now hosts the collaboration API plus conversation, memory, prompt-snapshot, template, and package surfaces, and the desktop can connect to a server from Settings → Server, where it also manages members and invitations and can join through an invitation with no account yet. The **hosted deployment profile** adds open registration, per-account credits, and redeem codes, and the desktop shows the wallet and redeems codes there (ADR-0077). The **official API** is a separate product from that server: a user signs in with their `cowbot.top` account and the desktop creates and keeps a key for them (ADR-0079). Keep the docs in sync as each milestone lands.
 
 **Known gaps** (do not assume these exist):
 
 - Multi-user concurrency defence when two people edit the same agent or rule; server-side rate limiting for shared deployments; a per-workspace token budget and a per-workspace model provider table (the server reads one provider from the environment).
 - The hosted profile's credits have no payment provider (redeem codes only), no external identity (GitHub/Google), and no per-workspace wallet; settlement uses usage reported for each reply invocation (ADR-0077).
+- The official API provider has a backend only: sign-in, the key lifecycle, and the provider exist as Tauri commands, but Settings → Models has no card for them yet, and the official model list does not carry context windows until the gateway adds them, so those models are counted with the estimator (ADR-0079).
 - Streaming or stopping a turn that runs in another device's desktop process (a server-run turn does both).
 - Membership has no live event: the member list is a snapshot on open plus a Refresh button. Nothing sends invitation mail, so a code travels however the inviter chose to send it. The app manages the roster of the workspace it has open but cannot create a workspace (ADR-0066).
 - Hierarchical orchestration / DAG workflows; the remaining ADR-0006 deferred items (hierarchical manager/DAG process types, the full OpenMausBot rule set).
@@ -179,6 +180,6 @@ Phase 1 (local MVP) is complete and Phase 2 milestones 2.1–2.5 are implemented
 ## Documentation Map
 
 - `docs/PRD.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, `docs/USER_GUIDE.md`, `docs/DEVELOPMENT.md`, `docs/LIMITATIONS.md`, `docs/PROVIDER_CAPABILITIES.md`, `docs/SERVER.md`, `docs/COLLABORATION.md`, `SECURITY.md`
-- `docs/ADR/` — 0001–0078, indexed in `docs/ADR/README.md`; `TEMPLATE.md` for new records. **Read the relevant ADR before changing an established boundary.**
+- `docs/ADR/` — 0001–0079, indexed in `docs/ADR/README.md`; `TEMPLATE.md` for new records. **Read the relevant ADR before changing an established boundary.**
 - `docs/plans/` — M1 usage accounting, M2 conversations and context, M3 group conversations and routing, M4 agent memory and shared notes, M6 projects and product structure, plus the IM integration and server-turn plans
 - `docs/TEMPLATE_FORMAT.md`, `docs/PACKAGE_FORMAT.md`, `docs/REFERENCES.md`, `docs/releases/`

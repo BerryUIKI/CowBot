@@ -43,7 +43,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
 
-use crate::{config, pricing, startup, AppState};
+use crate::{config, official, pricing, startup, AppState};
 
 /// Payload emitted on `cowbot-run-finished` when a crew run settles.
 #[derive(Debug, Clone, Serialize)]
@@ -1660,6 +1660,10 @@ pub struct ProviderView {
     pub model_metadata: BTreeMap<String, config::ModelMetadata>,
     pub has_api_key: bool,
     pub active: bool,
+    /// Whether CowBot owns this provider. The settings view shows an official
+    /// one as a signed-in account rather than an editable connection
+    /// (ADR-0079).
+    pub official: bool,
 }
 
 /// Model provider state rendered by the settings view.
@@ -1722,6 +1726,7 @@ fn model_settings(state: &AppState, config: &config::AppConfig) -> ModelSettings
             model_metadata: provider.model_metadata.clone(),
             has_api_key: provider.api_key.is_some(),
             active: active_id.as_deref() == Some(provider.id.as_str()),
+            official: provider.source.is_official(),
         })
         .collect();
     let active_label = config
@@ -2885,7 +2890,30 @@ pub async fn delete_model_provider(
     state: State<'_, AppState>,
     provider_id: String,
 ) -> Result<ModelSettings, String> {
-    let mut config = load_config(&state)?;
+    let config = load_config(&state)?;
+    if let Some(provider) = config.provider(&provider_id) {
+        // CowBot owns this one: deleting it here would leave the account signed
+        // in with no provider, which is a state only sign-out may create.
+        if provider.source.is_official() {
+            return Err(
+                "This provider belongs to your CowBot account. Sign out instead.".to_string(),
+            );
+        }
+    }
+    detach_provider(&state, &provider_id).await
+}
+
+/// Remove a provider and move every conversation that pointed at it.
+///
+/// Shared by the manual delete and the official sign-out so the two cannot
+/// drift: a conversation pinned to a removed provider would otherwise keep a
+/// stale model name, and one that follows the default must take the new
+/// snapshot too (ADR-0049).
+async fn detach_provider(
+    state: &State<'_, AppState>,
+    provider_id: &str,
+) -> Result<ModelSettings, String> {
+    let mut config = load_config(state)?;
     let before = config.providers.len();
     config
         .providers
@@ -2893,11 +2921,11 @@ pub async fn delete_model_provider(
     if config.providers.len() == before {
         return Err(format!("provider '{provider_id}' was not found"));
     }
-    if config.active_provider_id.as_deref() == Some(provider_id.as_str()) {
+    if config.active_provider_id.as_deref() == Some(provider_id) {
         config.active_provider_id = None;
     }
 
-    let config = persist_config(&state, config)?;
+    let config = persist_config(state, config)?;
 
     // A conversation pinned to the removed provider would otherwise keep a
     // stale model name; move it onto the new default. Conversations that
@@ -2913,7 +2941,7 @@ pub async fn delete_model_provider(
         .await
         .map_err(|error| error.to_string())?;
     for summary in summaries {
-        let pinned_here = summary.settings.provider_id.as_deref() == Some(provider_id.as_str());
+        let pinned_here = summary.settings.provider_id.as_deref() == Some(provider_id);
         if !summary.settings.model_follows_default && !pinned_here {
             continue;
         }
@@ -2929,7 +2957,221 @@ pub async fn delete_model_provider(
             .await
             .map_err(|error| error.to_string())?;
     }
+    Ok(model_settings(state, &config))
+}
+
+/// Whether this device is signed in to the official CowBot API (ADR-0079).
+///
+/// Never returns the session or the key: the frontend decides what to draw from
+/// `signed_in` and `username`, and the plaintext has no reason to be there.
+#[derive(Debug, Clone, Serialize)]
+pub struct OfficialStatus {
+    pub signed_in: bool,
+    pub username: Option<String>,
+    /// The provider this account created, when one still exists.
+    pub provider_id: Option<String>,
+    /// Where the account lives, for a "manage" link.
+    pub account_url: String,
+}
+
+#[tauri::command]
+pub fn official_status(state: State<'_, AppState>) -> Result<OfficialStatus, String> {
+    let config = load_config(&state)?;
+    Ok(official_status_of(&config))
+}
+
+fn official_status_of(config: &config::AppConfig) -> OfficialStatus {
+    let provider_id = config
+        .providers
+        .iter()
+        .find(|provider| provider.source.is_official())
+        .map(|provider| provider.id.clone());
+    OfficialStatus {
+        signed_in: config.official.is_some(),
+        username: config
+            .official
+            .as_ref()
+            .map(|account| account.username.clone()),
+        provider_id,
+        account_url: official::account_url(),
+    }
+}
+
+/// Sign in with the account shared by `cowbot.top`, and set CowBot up with it.
+///
+/// The password is used here and dropped. What is written is the session, and
+/// the provider this command creates — the key that provider holds is minted
+/// once per device and never shown (ADR-0079).
+#[tauri::command]
+pub async fn official_sign_in(
+    state: State<'_, AppState>,
+    username: String,
+    password: String,
+) -> Result<ModelSettings, String> {
+    ensure_no_running_tasks(&state)?;
+    let username = username.trim().to_string();
+    if username.is_empty() {
+        return Err("Enter your CowBot username.".to_string());
+    }
+
+    let client = official::OfficialClient::new();
+    let signed_in = client
+        .sign_in(&username, &password)
+        .await
+        .map_err(official_error)?;
+
+    let mut config = load_config(&state)?;
+    // A key is reused when this device still holds one the account lists as
+    // active, so signing in again on the same computer does not litter the
+    // account's key list with duplicates.
+    let (key, key_id) = match reusable_official_key(&client, &config).await {
+        Some((key, key_id)) => (key.clone(), key_id),
+        None => {
+            let created = client
+                .create_key(&signed_in.session, &official::key_name())
+                .await
+                .map_err(official_error)?;
+            (created.key.clone(), created.key_id())
+        }
+    };
+
+    let models = client.models().await.map_err(official_error)?;
+    let provider = official_provider(&signed_in, &models, &key, &config)?;
+    let provider_id = provider.id.clone();
+    upsert_official_provider(&mut config, provider);
+
+    config.official = Some(config::OfficialAccount {
+        session: signed_in.session.clone(),
+        expires_at: signed_in.expires_at(),
+        username: signed_in.user.username.clone(),
+        user_id: signed_in.user.id,
+        key_id,
+        base_url: client.base_url().to_string(),
+    });
+    config.active_provider_id = Some(provider_id.clone());
+    let config = persist_config(&state, config)?;
+
+    let model = config
+        .provider(&provider_id)
+        .map(|provider| provider.model.clone())
+        .unwrap_or_default();
+    sync_following_conversations(&state, Some(provider_id), &model).await?;
     Ok(model_settings(&state, &config))
+}
+
+/// Sign out of the official account without touching the key.
+///
+/// The key stays on the account so signing back in on this device is instant and
+/// its history stays continuous; removing it is [`official_remove_key`].
+#[tauri::command]
+pub async fn official_sign_out(state: State<'_, AppState>) -> Result<ModelSettings, String> {
+    ensure_no_running_tasks(&state)?;
+    let config = load_config(&state)?;
+    let provider_id = config
+        .providers
+        .iter()
+        .find(|provider| provider.source.is_official())
+        .map(|provider| provider.id.clone());
+    if provider_id.is_none() && config.official.is_none() {
+        return Err("This device is not signed in to the CowBot API.".to_string());
+    }
+    // The provider holds the key and the model list; taking it out also moves
+    // every conversation that was pinned to it, which is the half a sign-out
+    // must not skip.
+    if let Some(provider_id) = provider_id {
+        detach_provider(&state, &provider_id).await?;
+    }
+    let mut config = load_config(&state)?;
+    config.official = None;
+    let config = persist_config(&state, config)?;
+    Ok(model_settings(&state, &config))
+}
+
+/// Delete this device's key on the account and sign out.
+///
+/// Separate from sign-out because it is the only irreversible half: the account
+/// loses a credential, and every other use of that key stops working.
+#[tauri::command]
+pub async fn official_remove_key(state: State<'_, AppState>) -> Result<ModelSettings, String> {
+    ensure_no_running_tasks(&state)?;
+    let config = load_config(&state)?;
+    let Some(account) = config.official.clone() else {
+        return Err("This device is not signed in to the CowBot API.".to_string());
+    };
+    if let Some(key_id) = account.key_id {
+        let client = official::OfficialClient::with_base(&account.base_url);
+        // A key the account has already forgotten is the outcome this asks for,
+        // so a missing one is not a failure.
+        match client.delete_key(&account.session, key_id).await {
+            Ok(()) | Err(official::OfficialError::Gone(_)) => {}
+            Err(error) => return Err(official_error(error)),
+        }
+    }
+    official_sign_out(state).await
+}
+
+fn official_error(error: official::OfficialError) -> String {
+    error.to_string()
+}
+
+/// The stored key when the account still lists it as active.
+async fn reusable_official_key(
+    client: &official::OfficialClient,
+    config: &config::AppConfig,
+) -> Option<(String, Option<i64>)> {
+    let account = config.official.as_ref()?;
+    let provider = config
+        .providers
+        .iter()
+        .find(|provider| provider.source.is_official())?;
+    let key = provider.api_key.clone()?;
+    let keys = client.keys(&account.session).await.ok()?;
+    let listed = keys
+        .iter()
+        .find(|listed| listed.id.is_some() && listed.id == account.key_id)?;
+    listed.is_active().then_some((key, account.key_id))
+}
+
+/// A provider that points at the official relay for this account.
+///
+/// The id is stable per account, so a second sign-in replaces the provider
+/// rather than adding a second one with the same purpose.
+fn official_provider(
+    signed_in: &official::SignIn,
+    models: &[official::OfficialModel],
+    key: &str,
+    config: &config::AppConfig,
+) -> Result<config::ProviderConfig, String> {
+    let mut metadata = BTreeMap::new();
+    let mut model_ids = Vec::new();
+    for model in models {
+        model_ids.push(model.id.clone());
+        metadata.insert(model.id.clone(), model.metadata());
+    }
+    let model = config
+        .provider(&config::AppConfig::official_provider_id(signed_in.user.id))
+        .map(|provider| provider.model.clone())
+        .or_else(|| model_ids.first().cloned())
+        .ok_or_else(|| "The CowBot API reported no models.".to_string())?;
+
+    config::make_official_provider(
+        config::AppConfig::official_provider_id(signed_in.user.id),
+        "CowBot",
+        config::ProviderProtocol::OpenAi,
+        &official::relay_url(),
+        &model_ids,
+        &model,
+        Some(key),
+        metadata,
+    )
+}
+
+/// Insert or replace the official provider, keeping the account's single entry.
+fn upsert_official_provider(config: &mut config::AppConfig, provider: config::ProviderConfig) {
+    config
+        .providers
+        .retain(|existing| !existing.source.is_official());
+    config.providers.push(provider);
 }
 
 /// Select the provider used for crew runs; `None` selects the offline mock.

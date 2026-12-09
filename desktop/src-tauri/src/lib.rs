@@ -2,6 +2,7 @@ mod commands;
 mod config;
 mod migration;
 mod notify;
+mod official;
 mod pricing;
 mod shell;
 mod startup;
@@ -278,6 +279,10 @@ pub fn run() {
             commands::get_model_settings,
             commands::save_model_provider,
             commands::delete_model_provider,
+            commands::official_status,
+            commands::official_sign_in,
+            commands::official_sign_out,
+            commands::official_remove_key,
             commands::activate_model_provider,
             commands::set_active_model,
             commands::test_model_provider,
