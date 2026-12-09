@@ -23,6 +23,10 @@ site/dist/
   index.html          # language bootstrap
   en/index.html
   zh-CN/index.html
+  pricing/index.html  # English-only legal and pricing pages
+  terms/index.html
+  privacy/index.html
+  refunds/index.html
   styles.css
   main.js
 ```
@@ -41,6 +45,37 @@ No dependencies; Node 18 or newer is enough. The renderer understands two
 placeholders: `{{key}}` inserts a value verbatim (copy may contain HTML), and
 `{{#key}} ... {{/key}}` repeats a block once per array item, or once for a
 plain object.
+
+## Pricing and legal pages
+
+The four pages a payment provider reviews live at their own paths, outside the
+locale tree:
+
+| Page | Content | URL |
+| --- | --- | --- |
+| Pricing | `site/content/pages/pricing.json` | `/pricing/` |
+| Terms of Service | `site/content/pages/terms.json` | `/terms/` |
+| Privacy Policy | `site/content/pages/privacy.json` | `/privacy/` |
+| Refund Policy | `site/content/pages/refunds.json` | `/refunds/` |
+
+They share `site/template-page.html` and the same renderer, and are published in
+English only — one legal wording beats four translations that drift apart. Any
+`*.json` dropped into `content/pages/` becomes `dist/<slug>/index.html`, so a
+fifth page needs no build change. Each file declares `meta.path` (for the
+canonical URL), `meta.nav` (the top links, with `current: true` on itself), a
+`doc` block, optional `plans[]`, and `sections[]` of `paragraphs` and `items`.
+
+Placeholders still in brackets are real gaps, not styling:
+
+- `[price]`, `[billing period]` — the hosted plan is not priced yet, and the page
+  says so in plain words. Nobody can be charged while a bracket is showing.
+- `[legal entity name]`, `[governing law / jurisdiction]`, `[contact email]`
+  (terms, privacy, refunds) — the seller's registered name, the venue for
+  disputes, and the address customers write to.
+
+Replace them in the JSON, rebuild, and the same strings land on every page that
+uses them. The main site footer links all four pages through the localized
+`footer.legal*` keys, so every locale keeps a route to them.
 
 ## Publish
 
