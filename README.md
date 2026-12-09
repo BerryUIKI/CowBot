@@ -18,6 +18,7 @@
 </p>
 
 <p align="center">
+  <a href="https://cowbot.top/">Website</a> ·
   <a href="https://github.com/BerryUIKI/CowBot/releases">Download</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="docs/USER_GUIDE.md">User guide</a> ·

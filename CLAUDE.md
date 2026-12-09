@@ -155,7 +155,10 @@ The UI is conversation-first: a searchable sidebar merging agent direct chats an
 
 ## Website
 
-`site/` is the GitHub Pages landing page (plain HTML/CSS/JS, no build). `gh-pages` is generated output: edit `site/` and republish with `bash site/publish.sh` (`--dry-run` writes to `tmp/gh-pages/` without pushing).
+The landing page, pricing and legal pages, and the web consoles live in the private
+`BerryUIKI/cowbot-web` repository and are served from our own edge at `https://cowbot.top/`. This
+repository publishes no site and does not use GitHub Pages; `docs/assets/` still holds the diagrams
+the site copies into its build.
 
 ## Current Status
 
