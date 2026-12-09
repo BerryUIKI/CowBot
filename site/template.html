@@ -40,7 +40,7 @@
           <a href="https://github.com/BerryUIKI/CowBot" rel="noopener">{{nav.github}}</a>
         </nav>
         <div class="header-right">
-          <a class="lang-switch" href="{{meta.langHref}}" hreflang="{{meta.langTag}}" lang="{{meta.langTag}}" title="{{meta.langTitle}}" data-lang-switch="{{meta.langTag}}">{{meta.langLabel}}</a>
+          <select class="lang-switch" id="lang-select" aria-label="{{a11y.language}}">{{meta.langOptions}}</select>
           <button class="theme-toggle" id="theme-toggle" type="button" aria-pressed="false" title="{{theme.titleDark}}" data-label-dark="{{theme.toDark}}" data-label-light="{{theme.toLight}}" data-title-dark="{{theme.titleDark}}" data-title-light="{{theme.titleLight}}">
             <span class="theme-icon" aria-hidden="true"></span>
             <span class="theme-label">{{theme.toDark}}</span>

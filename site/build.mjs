@@ -1,5 +1,5 @@
-// Generates the landing page for every locale from one template and one
-// content file per language. See docs/SITE.md.
+// Generates the landing page for every published locale from one template and
+// one content file per language. See docs/SITE.md.
 //
 //   node site/build.mjs              # writes site/dist/
 //   node site/build.mjs --out tmp/x  # writes somewhere else
@@ -11,14 +11,47 @@ import { fileURLToPath } from "node:url";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, "..");
 const siteUrl = "https://berryuiki.github.io/CowBot/";
+const defaultDir = "en";
 
-/** Every published locale. `dir` is the output directory and the URL segment. */
-const LOCALES = [
-  { dir: "en", hreflang: "en", name: "English", ogLocale: "en_US" },
-  { dir: "zh-CN", hreflang: "zh-Hans", name: "中文", ogLocale: "zh_CN" },
+/**
+ * The languages the app ships, in the order a switcher lists them. A directory
+ * is published once `content/<dir>.json` exists, so a translation lands by
+ * dropping one file in. `match` holds the browser tags that pick this locale.
+ */
+const CATALOG = [
+  { dir: "en", hreflang: "en", name: "English", ogLocale: "en_US", match: ["en"] },
+  { dir: "zh-CN", hreflang: "zh-Hans", name: "简体中文", ogLocale: "zh_CN", match: ["zh", "zh-cn", "zh-sg", "zh-hans"] },
+  { dir: "zh-TW", hreflang: "zh-Hant", name: "繁體中文", ogLocale: "zh_TW", match: ["zh-tw", "zh-hk", "zh-mo", "zh-hant"] },
+  { dir: "ja", hreflang: "ja", name: "日本語", ogLocale: "ja_JP", match: ["ja"] },
+  { dir: "ko", hreflang: "ko", name: "한국어", ogLocale: "ko_KR", match: ["ko"] },
+  { dir: "fr", hreflang: "fr", name: "Français", ogLocale: "fr_FR", match: ["fr"] },
+  { dir: "de", hreflang: "de", name: "Deutsch", ogLocale: "de_DE", match: ["de"] },
+  { dir: "es-ES", hreflang: "es-ES", name: "Español (España)", ogLocale: "es_ES", match: ["es-es", "es"] },
+  {
+    dir: "es-419",
+    hreflang: "es-419",
+    name: "Español (Latinoamérica)",
+    ogLocale: "es_419",
+    match: ["es-419", "es-mx", "es-ar", "es-co", "es-cl", "es-pe", "es-ve", "es-uy"],
+  },
+  { dir: "pt-BR", hreflang: "pt-BR", name: "Português (Brasil)", ogLocale: "pt_BR", match: ["pt-br", "pt"] },
+  { dir: "it", hreflang: "it", name: "Italiano", ogLocale: "it_IT", match: ["it"] },
+  { dir: "id", hreflang: "id", name: "Bahasa Indonesia", ogLocale: "id_ID", match: ["id", "in"] },
+  { dir: "hi", hreflang: "hi", name: "हिन्दी", ogLocale: "hi_IN", match: ["hi"] },
 ];
 
-const defaultDir = LOCALES[0].dir;
+function contentPath(dir) {
+  return path.join(here, "content", `${dir}.json`);
+}
+
+function publishedLocales() {
+  const present = CATALOG.filter((locale) => fs.existsSync(contentPath(locale.dir)));
+  const missing = CATALOG.filter((locale) => !present.includes(locale));
+  if (missing.length) {
+    console.log(`  not published yet: ${missing.map((locale) => locale.dir).join(", ")}`);
+  }
+  return present;
+}
 
 // ---------- renderer ----------
 
@@ -103,7 +136,7 @@ function render(template, data, strict = true) {
 
 // ---------- content ----------
 
-function prepare(content, locale) {
+function prepare(content, locale, published) {
   const data = structuredClone(content);
 
   data.approvals.policies = data.approvals.policies.map((policy, index) => ({
@@ -122,13 +155,22 @@ function prepare(content, locale) {
 
   data.meta.canonical = siteUrl + locale.dir + "/";
   data.meta.ogImage = siteUrl + "assets/brand/cowbot-icon.png";
-  data.meta.alternates = LOCALES.map(
-    (other) =>
-      `    <link rel="alternate" hreflang="${other.hreflang}" href="${siteUrl}${other.dir}/" />\n` +
-      `    <meta property="og:locale:alternate" content="${other.ogLocale}" />`
-  )
+  data.meta.alternates = published
+    .map(
+      (other) =>
+        `    <link rel="alternate" hreflang="${other.hreflang}" href="${siteUrl}${other.dir}/" />\n` +
+        `    <meta property="og:locale:alternate" content="${other.ogLocale}" />`
+    )
     .concat(`    <link rel="alternate" hreflang="x-default" href="${siteUrl}${defaultDir}/" />`)
     .join("\n");
+  data.meta.langOptions = published
+    .map(
+      (other) =>
+        `<option value="../${other.dir}/" lang="${other.hreflang}"` +
+        (other.dir === locale.dir ? " selected" : "") +
+        `>${other.name}</option>`
+    )
+    .join("");
 
   return data;
 }
@@ -168,16 +210,16 @@ function checkParity(locales) {
 
 // ---------- bootstrap ----------
 
-function bootstrap() {
-  const links = LOCALES.map(
-    (locale) => `        <a class="choice" href="${locale.dir}/" hreflang="${locale.hreflang}">${locale.name}</a>`
-  ).join("\n");
-  const alternates = LOCALES.map(
-    (locale) => `    <link rel="alternate" hreflang="${locale.hreflang}" href="${siteUrl}${locale.dir}/" />`
-  )
+function bootstrap(published) {
+  const links = published
+    .map((locale) => `        <a class="choice" href="${locale.dir}/" hreflang="${locale.hreflang}">${locale.name}</a>`)
+    .join("\n");
+  const alternates = published
+    .map((locale) => `    <link rel="alternate" hreflang="${locale.hreflang}" href="${siteUrl}${locale.dir}/" />`)
     .concat(`    <link rel="alternate" hreflang="x-default" href="${siteUrl}${defaultDir}/" />`)
     .concat(`    <link rel="canonical" href="${siteUrl}${defaultDir}/" />`)
     .join("\n");
+  const matchers = published.map((locale) => ({ dir: locale.dir, match: locale.match }));
 
   return `<!doctype html>
 <html lang="en">
@@ -198,9 +240,9 @@ ${alternates}
         font-family: ui-serif, Georgia, serif; font-size: 1.6rem; font-weight: 700; color: inherit; text-decoration: none; }
       .brand img { width: 34px; height: 34px; }
       .lede { margin: 0 0 18px; opacity: 0.7; font-size: 0.95rem; }
-      .choices { display: flex; gap: 12px; justify-content: center; }
-      .choice { padding: 10px 18px; border: 1px solid currentColor; border-radius: 8px;
-        color: inherit; text-decoration: none; font-weight: 600; }
+      .choices { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; max-width: 640px; margin-inline: auto; }
+      .choice { padding: 9px 16px; border: 1px solid currentColor; border-radius: 8px;
+        color: inherit; text-decoration: none; font-weight: 600; font-size: 0.92rem; }
       .choice:hover { background: currentColor; }
     </style>
   </head>
@@ -214,7 +256,8 @@ ${links}
     </main>
     <script>
       (function () {
-        var known = ${JSON.stringify(LOCALES.map((locale) => locale.dir))};
+        var locales = ${JSON.stringify(matchers)};
+        var known = locales.map(function (entry) { return entry.dir; });
         var pick = null;
         try { pick = localStorage.getItem("cowbot-lang"); } catch (error) {}
         if (known.indexOf(pick) < 0) pick = null;
@@ -222,12 +265,22 @@ ${links}
           var langs = navigator.languages && navigator.languages.length
             ? navigator.languages
             : [navigator.language || ""];
-          var chinese = false;
-          for (var i = 0; i < langs.length; i += 1) {
-            if (/^zh/i.test(String(langs[i]))) chinese = true;
+          for (var i = 0; i < langs.length && !pick; i += 1) {
+            var tag = String(langs[i]).toLowerCase();
+            for (var j = 0; j < locales.length && !pick; j += 1) {
+              if (locales[j].match.indexOf(tag) >= 0) pick = locales[j].dir;
+            }
+            if (!pick) {
+              var base = tag.split("-")[0];
+              for (var k = 0; k < locales.length && !pick; k += 1) {
+                for (var m = 0; m < locales[k].match.length && !pick; m += 1) {
+                  if (locales[k].match[m].split("-")[0] === base) pick = locales[k].dir;
+                }
+              }
+            }
           }
-          pick = chinese ? "zh-CN" : "en";
         }
+        if (!pick) pick = "${defaultDir}";
         if (known.indexOf(pick) >= 0) location.replace(pick + "/");
       })();
     </script>
@@ -255,23 +308,23 @@ function write(target, contents) {
 
 function build(outDir) {
   const template = fs.readFileSync(path.join(here, "template.html"), "utf8");
-  const locales = LOCALES.map((locale) => ({
+  const published = publishedLocales().map((locale) => ({
     ...locale,
-    content: JSON.parse(fs.readFileSync(path.join(here, "content", `${locale.dir}.json`), "utf8")),
+    content: JSON.parse(fs.readFileSync(contentPath(locale.dir), "utf8")),
   }));
 
-  checkParity(locales);
+  checkParity(published);
 
   fs.rmSync(outDir, { recursive: true, force: true });
   fs.mkdirSync(outDir, { recursive: true });
 
-  for (const locale of locales) {
-    const page = render(template, prepare(locale.content, locale));
+  for (const locale of published) {
+    const page = render(template, prepare(locale.content, locale, published));
     write(path.join(outDir, locale.dir, "index.html"), page);
     console.log(`  ${locale.dir}/index.html  ${(page.length / 1024).toFixed(1)} kB`);
   }
 
-  write(path.join(outDir, "index.html"), bootstrap());
+  write(path.join(outDir, "index.html"), bootstrap(published));
   console.log("  index.html (language bootstrap)");
 
   fs.copyFileSync(path.join(here, "styles.css"), path.join(outDir, "styles.css"));

@@ -5,16 +5,13 @@
     "description": "CowBot is an open-source, local-first multi-agent collaboration platform built in Rust. Plan, code, and review in one shared workspace — with approvals, local history, and any model endpoint.",
     "ogTitle": "CowBot",
     "ogDescription": "Open-source, local-first agent teams in a workspace you control. Desktop builds for Windows, macOS, and Linux.",
-    "ogLocale": "en_US",
-    "langHref": "../zh-CN/",
-    "langTag": "zh-CN",
-    "langLabel": "中文",
-    "langTitle": "Switch to Simplified Chinese"
+    "ogLocale": "en_US"
   },
   "a11y": {
     "skip": "Skip to content",
     "brandHome": "CowBot home",
     "primaryNav": "Primary",
+    "language": "Language",
     "demoLabel": "Illustrative CowBot channel conversation"
   },
   "nav": {

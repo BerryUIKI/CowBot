@@ -5,16 +5,13 @@
     "description": "CowBot 是一个开源、本地优先的多智能体协作平台，用 Rust 构建。规划、编码、审查在同一条工作区里完成 —— 有审批，有本地历史，任意模型端点都能接。",
     "ogTitle": "CowBot",
     "ogDescription": "开源、本地优先的智能体团队，工作区由你掌控。提供 Windows、macOS 与 Linux 桌面版本。",
-    "ogLocale": "zh_CN",
-    "langHref": "../en/",
-    "langTag": "en",
-    "langLabel": "English",
-    "langTitle": "切换到英文"
+    "ogLocale": "zh_CN"
   },
   "a11y": {
     "skip": "跳到正文",
     "brandHome": "CowBot 首页",
     "primaryNav": "主导航",
+    "language": "语言",
     "demoLabel": "CowBot 频道对话示例"
   },
   "nav": {

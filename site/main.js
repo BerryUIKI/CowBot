@@ -264,17 +264,21 @@ function wireThemeToggle() {
   sync();
 }
 
-// Pages are generated one directory per locale; the link carries the tag to
-// remember, and the bootstrap hands returning visitors that locale first.
+// Pages are generated one directory per locale. The select holds the locale
+// directories, so the remembered tag is its value without the relative prefix;
+// the bootstrap hands returning visitors that locale first.
 function wireLanguageSwitch() {
-  document.querySelectorAll("[data-lang-switch]").forEach((link) => {
-    link.addEventListener("click", () => {
-      try {
-        localStorage.setItem(LANG_KEY, link.dataset.langSwitch);
-      } catch {
-        // Ignored: the link still navigates.
-      }
-    });
+  const select = document.getElementById("lang-select");
+  if (!select) return;
+  select.addEventListener("change", () => {
+    const target = select.value;
+    const tag = target.replace(/^\.\.\//, "").replace(/\/$/, "");
+    try {
+      localStorage.setItem(LANG_KEY, tag);
+    } catch {
+      // Ignored: the navigation still happens.
+    }
+    window.location.href = target;
   });
 }
 
