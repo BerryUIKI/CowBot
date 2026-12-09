@@ -44,6 +44,10 @@ function contentPath(dir) {
   return path.join(here, "content", `${dir}.json`);
 }
 
+function pagesPath() {
+  return path.join(here, "content", "pages");
+}
+
 function publishedLocales() {
   const present = CATALOG.filter((locale) => fs.existsSync(contentPath(locale.dir)));
   const missing = CATALOG.filter((locale) => !present.includes(locale));
@@ -172,6 +176,15 @@ function prepare(content, locale, published) {
     )
     .join("");
 
+  return data;
+}
+
+function preparePage(content) {
+  const data = structuredClone(content);
+  data.meta.canonical = siteUrl + data.meta.path;
+  data.meta.ogImage = siteUrl + "assets/brand/cowbot-icon.png";
+  data.hasPlans = Array.isArray(data.plans) && data.plans.length > 0;
+  data.plans = (data.plans || []).map((plan) => ({ ...plan, featured: Boolean(plan.featured) }));
   return data;
 }
 
@@ -326,6 +339,18 @@ function build(outDir) {
 
   write(path.join(outDir, "index.html"), bootstrap(published));
   console.log("  index.html (language bootstrap)");
+
+  const pageTemplate = path.join(here, "template-page.html");
+  if (fs.existsSync(pageTemplate) && fs.existsSync(pagesPath())) {
+    const pageSource = fs.readFileSync(pageTemplate, "utf8");
+    for (const file of fs.readdirSync(pagesPath()).filter((name) => name.endsWith(".json")).sort()) {
+      const slug = path.basename(file, ".json");
+      const content = JSON.parse(fs.readFileSync(path.join(pagesPath(), file), "utf8"));
+      const page = render(pageSource, preparePage(content));
+      write(path.join(outDir, slug, "index.html"), page);
+      console.log(`  ${slug}/index.html  ${(page.length / 1024).toFixed(1)} kB`);
+    }
+  }
 
   fs.copyFileSync(path.join(here, "styles.css"), path.join(outDir, "styles.css"));
   fs.copyFileSync(path.join(here, "main.js"), path.join(outDir, "main.js"));

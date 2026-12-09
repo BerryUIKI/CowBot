@@ -1,0 +1,99 @@
+{
+  "meta": {
+    "title": "Pricing — CowBot",
+    "description": "CowBot is free to run on your own machine. Paid plans cover the hosted team server, with checkout handled by Paddle.",
+    "path": "pricing/",
+    "nav": [
+      { "label": "Pricing", "href": "../pricing/", "current": true },
+      { "label": "Terms", "href": "../terms/", "current": false },
+      { "label": "Privacy", "href": "../privacy/", "current": false },
+      { "label": "Refunds", "href": "../refunds/", "current": false }
+    ]
+  },
+  "doc": {
+    "kicker": "Pricing",
+    "title": "Free where it runs on your machine. Paid where we run it for you.",
+    "updated": "Last updated 9 December 2026",
+    "lede": "The desktop app, the CLI, and the server source are free under Apache-2.0 — no account, no seat, no trial clock. The only thing for sale is the hosted team server we operate, and any paid plan will be listed here before checkout opens.",
+    "note": "Prices are in US dollars and exclude sales tax, VAT, and any local levy, which Paddle adds at checkout based on your billing address."
+  },
+  "plans": [
+    {
+      "name": "CowBot Desktop",
+      "price": "Free",
+      "cadence": "forever, per machine",
+      "desc": "Everything local. Your workspaces, your models, your records.",
+      "features": [
+        { "text": "Unlimited local workspaces, channels, and tasks" },
+        { "text": "Planning, coding, and review crews with approval policies" },
+        { "text": "Any OpenAI, Anthropic, or Responses endpoint you configure" },
+        { "text": "Local SQLite history, .cowpkg export and import" },
+        { "text": "Windows, macOS, and Linux builds with in-app updates" },
+        { "text": "Thirteen interface languages" }
+      ],
+      "cta": { "label": "Download CowBot", "href": "https://github.com/BerryUIKI/CowBot/releases/latest" },
+      "featured": false
+    },
+    {
+      "name": "CowBot Team (hosted)",
+      "price": "[price]",
+      "cadence": "[billing period] per workspace",
+      "desc": "The same server, deployed, patched, backed up, and answered for by us.",
+      "features": [
+        { "text": "A workspace on our cowbot-server, reachable from every member's desktop" },
+        { "text": "Accounts, workspace roles, and invitation codes you issue" },
+        { "text": "Channel turns the server can execute itself with your model key" },
+        { "text": "Nightly backups and a 30-day export window if you leave" },
+        { "text": "Email support for deployment and upgrade questions" }
+      ],
+      "cta": { "label": "Contact us before launch", "href": "mailto:[contact email]" },
+      "featured": true
+    },
+    {
+      "name": "CowBot Server (self-hosted)",
+      "price": "Free",
+      "cadence": "forever, on your hardware",
+      "desc": "Run the open-source server yourself, with or without the desktop app.",
+      "features": [
+        { "text": "cowbot-server, the Dockerfile, and Compose with Caddy" },
+        { "text": "Argon2id accounts, hashed sessions, API tokens" },
+        { "text": "Workspace-scoped WebSocket stream and audit trail" },
+        { "text": "The same Apache-2.0 licence as the rest of the repository" }
+      ],
+      "cta": { "label": "Server operations guide", "href": "https://github.com/BerryUIKI/CowBot/blob/main/docs/SERVER.md" },
+      "featured": false
+    }
+  ],
+  "sections": [
+    {
+      "heading": "What is not for sale",
+      "paragraphs": [
+        { "text": "The desktop app, the CLI, the server, and the source code stay free. Paying for the hosted plan buys operations — deployment, patches, backups, and a person who answers — not a different licence, and not a cap on how many agents you run locally." }
+      ],
+      "items": [
+        { "text": "No telemetry subscription, because there is no telemetry to meter." },
+        { "text": "No model credits: you bring your own endpoint and key, in either mode." },
+        { "text": "No per-seat charge on the desktop app, ever." }
+      ]
+    },
+    {
+      "heading": "How checkout works",
+      "paragraphs": [
+        { "text": "Paid plans are sold through Paddle, which acts as the merchant of record: Paddle takes the payment, handles tax for your jurisdiction, and issues the receipt or invoice. We receive the order, the plan, and the workspace it applies to — never your card details." },
+        { "text": "Checkout opens once the plan price is published above. Plans still showing a bracketed placeholder are not on sale yet, and nobody can be charged for them." }
+      ]
+    },
+    {
+      "heading": "Changing or cancelling a paid plan",
+      "paragraphs": [
+        { "text": "A paid plan renews for the period shown at checkout until you cancel. Cancelling stops the next renewal and keeps the workspace running to the end of the period you already paid for. See the <a href=\"../refunds/\">refund policy</a> for the first-purchase window and for anything that goes wrong." }
+      ]
+    },
+    {
+      "heading": "Questions about a plan",
+      "paragraphs": [
+        { "text": "Write to <a href=\"mailto:[contact email]\">[contact email]</a> with the workspace name and the plan you are asking about. Deployment and upgrade questions are answered there too; bug reports belong in <a href=\"https://github.com/BerryUIKI/CowBot/issues\">GitHub issues</a>, where they stay public and searchable." }
+      ]
+    }
+  ]
+}

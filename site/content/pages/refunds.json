@@ -1,0 +1,58 @@
+{
+  "meta": {
+    "title": "Refund Policy — CowBot",
+    "description": "How refunds work for CowBot's paid hosted plans, and why the free software has nothing to refund.",
+    "path": "refunds/",
+    "nav": [
+      { "label": "Pricing", "href": "../pricing/", "current": false },
+      { "label": "Terms", "href": "../terms/", "current": false },
+      { "label": "Privacy", "href": "../privacy/", "current": false },
+      { "label": "Refunds", "href": "../refunds/", "current": true }
+    ]
+  },
+  "doc": {
+    "kicker": "Refund Policy",
+    "title": "Fourteen days on a first purchase. Nothing to refund on the free app.",
+    "updated": "Last updated 9 December 2026",
+    "lede": "Only paid hosted plans can be refunded — the desktop app, the CLI, and the server cost nothing. This policy adds to whatever rights your local consumer law already gives you and never takes them away.",
+    "note": "Refunds are issued by Paddle, the merchant of record, back to the original payment method."
+  },
+  "sections": [
+    {
+      "heading": "1. The free software",
+      "paragraphs": [
+        { "text": "CowBot Desktop, the CLI, and the self-hosted server are free and open source. There is no charge to reverse, and no purchase to cancel. If a paid plan was needed to reach something you expected to be free, tell us and we will look at it as a mis-sale." }
+      ]
+    },
+    {
+      "heading": "2. First purchase of a hosted plan",
+      "paragraphs": [
+        { "text": "Write to us within 14 days of your first payment for a hosted workspace and we refund it in full, no questions asked. The workspace stops at the end of the refund, and you get a 30-day window to export its data first — ask us and we will keep it open." },
+        { "text": "If the workspace never worked for you because of a fault on our side, the 14-day clock does not matter: report it and we fix it, replace the period, or refund it." }
+      ]
+    },
+    {
+      "heading": "3. Renewals",
+      "paragraphs": [
+        { "text": "Renewal payments are refundable within 7 days if the workspace went unused in that period. Beyond 7 days, or after real use, we refund the unused remainder only where required by law. Cancelling before the renewal date avoids the charge altogether." }
+      ]
+    },
+    {
+      "heading": "4. How to ask",
+      "paragraphs": [
+        { "text": "Send the Paddle receipt or order number and the workspace name to <a href=\"mailto:[contact email]\">[contact email]</a>. We confirm within two business days, and Paddle returns the money to the original payment method, usually within 5–10 business days depending on your bank." }
+      ],
+      "items": [
+        { "text": "Chargebacks: write to us first — we can usually refund faster than a dispute resolves, and a dispute can suspend the workspace while it runs." },
+        { "text": "Tax: the tax Paddle collected is refunded with the plan price." },
+        { "text": "Currency: refunds are issued in the currency you paid, so exchange-rate differences are set by your bank, not by us." }
+      ]
+    },
+    {
+      "heading": "5. Your statutory rights",
+      "paragraphs": [
+        { "text": "If you are a consumer in the EU, the UK, or elsewhere with a statutory withdrawal right, you may cancel a distance purchase within the period your law sets, and this policy does not shorten it. Where a right applies, we refund through Paddle in the same way." }
+      ]
+    }
+  ]
+}

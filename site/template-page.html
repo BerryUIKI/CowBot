@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{{meta.title}}</title>
+    <meta name="description" content="{{meta.description}}" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="canonical" href="{{meta.canonical}}" />
+    <meta property="og:type" content="article" />
+    <meta property="og:title" content="{{meta.title}}" />
+    <meta property="og:description" content="{{meta.description}}" />
+    <meta property="og:url" content="{{meta.canonical}}" />
+    <meta property="og:image" content="{{meta.ogImage}}" />
+    <meta property="og:locale" content="en_US" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="../assets/brand/cowbot-icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="../styles.css" />
+  </head>
+  <body class="page-doc">
+    <a class="skip-link" href="#doc">Skip to content</a>
+
+    <header class="site-header">
+      <div class="wrap header-inner">
+        <a class="brand" href="../" aria-label="CowBot home">
+          <span class="mark"><img src="../assets/brand/cowbot-icon.svg" alt="" width="26" height="26" /></span>
+          <span class="brand-name">CowBot</span>
+        </a>
+        <nav class="site-nav" aria-label="Legal">{{#meta.nav}}<a href="{{href}}"{{#current}} aria-current="page"{{/current}}>{{label}}</a>{{/meta.nav}}</nav>
+        <div class="header-right">
+          <a class="button button-quiet button-small" href="../">CowBot home</a>
+        </div>
+      </div>
+    </header>
+
+    <main class="wrap doc" id="doc">
+      <p class="doc-kicker">{{doc.kicker}}</p>
+      <h1>{{doc.title}}</h1>
+      <p class="doc-updated">{{doc.updated}}</p>
+      <p class="doc-lede">{{doc.lede}}</p>
+      <p class="doc-note">{{doc.note}}</p>
+
+      {{#hasPlans}}
+      <section class="plan-grid">
+        {{#plans}}
+        <article class="plan{{#featured}} plan-featured{{/featured}}">
+          <h2 class="plan-name">{{name}}</h2>
+          <p class="plan-price">{{price}}</p>
+          <p class="plan-cadence">{{cadence}}</p>
+          <p class="plan-desc">{{desc}}</p>
+          {{#features}}<p class="plan-feature">{{text}}</p>{{/features}}
+          {{#cta}}<a class="button button-quiet plan-cta" href="{{href}}">{{label}}</a>{{/cta}}
+        </article>
+        {{/plans}}
+      </section>
+      {{/hasPlans}}
+
+      {{#sections}}
+      <section class="doc-section">
+        <h2>{{heading}}</h2>
+        {{#paragraphs}}<p>{{text}}</p>{{/paragraphs}}
+        {{#items}}<p class="doc-item">{{text}}</p>{{/items}}
+      </section>
+      {{/sections}}
+
+      <p class="doc-back"><a href="../">&larr; Back to CowBot</a></p>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap footer-legal">
+        <a href="../pricing/">Pricing</a>
+        <a href="../terms/">Terms of Service</a>
+        <a href="../privacy/">Privacy Policy</a>
+        <a href="../refunds/">Refund Policy</a>
+      </div>
+      <div class="wrap footer-base">
+        <p>CowBot is published under Apache-2.0. Third-party dependencies keep their own licences.</p>
+        <p>Not affiliated with any model provider.</p>
+      </div>
+    </footer>
+  </body>
+</html>

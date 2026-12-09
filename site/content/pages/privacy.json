@@ -1,0 +1,77 @@
+{
+  "meta": {
+    "title": "Privacy Policy — CowBot",
+    "description": "CowBot keeps your workspaces on your own disk. This page lists the little that leaves it, and what a hosted plan adds.",
+    "path": "privacy/",
+    "nav": [
+      { "label": "Pricing", "href": "../pricing/", "current": false },
+      { "label": "Terms", "href": "../terms/", "current": false },
+      { "label": "Privacy", "href": "../privacy/", "current": true },
+      { "label": "Refunds", "href": "../refunds/", "current": false }
+    ]
+  },
+  "doc": {
+    "kicker": "Privacy Policy",
+    "title": "Local by default. Nothing to opt out of.",
+    "updated": "Last updated 9 December 2026",
+    "lede": "The desktop app keeps its database on your disk and sends no telemetry. This page describes that precisely, then what changes if you buy a hosted workspace or visit this site.",
+    "note": "We do not sell personal data, we do not run advertising or analytics scripts on this site, and there is no account to create in order to use the app."
+  },
+  "sections": [
+    {
+      "heading": "1. The desktop app and CLI",
+      "paragraphs": [
+        { "text": "Your workspaces, channels, messages, tasks, approvals, tool calls, and run history are stored in a SQLite database in the app-data directory on your own machine. We never receive a copy, and uninstalling the app leaves that file for you to keep or delete." },
+        { "text": "The app's network traffic is: the model request to the endpoint you configure, using the key you supply; an update check against GitHub Releases at launch, which you can switch off; and, if you use workspace import or export, nothing at all — .cowpkg files stay on disk." },
+        { "text": "Settings such as the interface language, theme, and model connections are stored locally, next to the database. There is no usage counter, no device fingerprint, and no crash uploader." }
+      ]
+    },
+    {
+      "heading": "2. This website",
+      "paragraphs": [
+        { "text": "The site is static files served by GitHub Pages. We run no analytics, no fonts or scripts from third-party networks, and no advertising pixels. GitHub, as the host, may log the IP address and user agent of each request under its own <a href=\"https://docs.github.com/en/site-policy/privacy-policies/github-privacy-statement\">privacy statement</a>; we do not receive or read those logs." },
+        { "text": "Your browser stores two values in local storage: the interface language you picked, and the light or dark theme. Both stay on your device, are never sent anywhere, and disappear when you clear site data." }
+      ]
+    },
+    {
+      "heading": "3. A hosted team workspace",
+      "paragraphs": [
+        { "text": "If you buy a hosted plan, the workspace moves to a server we operate, and that server holds what a self-hosted one would: messages, channels, tasks, approvals, audit events, uploaded files, and agent memory. That content belongs to the workspace's owner, and we process it only to run the service, keep backups, and answer support questions." },
+        { "text": "Accounts on that server are invitation-based. We store an Argon2id hash of each password, a hashed session token, the role you hold, and the invitations that were issued. We do not store plaintext passwords, and we do not build a marketing profile from workspace content." },
+        { "text": "Model requests made from a hosted workspace go to the endpoint configured for that workspace — either from the member's desktop or from the server, depending on how the deployment is set. Those providers see the prompt content their endpoint receives." }
+      ]
+    },
+    {
+      "heading": "4. Payments",
+      "paragraphs": [
+        { "text": "Paddle handles checkout as merchant of record. Paddle collects the billing name, address, tax identifiers, and payment instrument, and processes the charge under its own privacy policy. We receive order metadata — plan, amount, currency, tax, workspace, and a Paddle customer reference — and never card numbers." }
+      ]
+    },
+    {
+      "heading": "5. Email and support",
+      "paragraphs": [
+        { "text": "If you write to [contact email], we keep the thread so we can answer and follow up, and we keep it no longer than needed for support records. We do not add support addresses to a mailing list." }
+      ]
+    },
+    {
+      "heading": "6. Retention and deletion",
+      "paragraphs": [
+        { "text": "Local data lasts as long as you keep the file. Hosted workspace data lasts as long as the plan is active, plus a 30-day export window after cancellation, after which the workspace and its backups are deleted." },
+        { "text": "To ask what a hosted workspace holds about you, to export it, or to have it deleted, write from the address on the account to <a href=\"mailto:[contact email]\">[contact email]</a>. We answer within 30 days." }
+      ]
+    },
+    {
+      "heading": "7. Your rights",
+      "paragraphs": [
+        { "text": "Depending on where you live, you may have the right to access, correct, export, or delete personal data, to object to processing, and to complain to a supervisory authority. Because the app stores its data on your own machine, most of those rights are yours to exercise directly, without asking us." }
+      ]
+    },
+    {
+      "heading": "8. Children, changes, and contact",
+      "paragraphs": [
+        { "text": "The service is not directed at children under 13, and a hosted plan may not be bought by anyone under 18. We publish changes to this policy on this page with a new date, and we email hosted-plan customers when a change materially affects them." },
+        { "text": "Privacy questions: <a href=\"mailto:[contact email]\">[contact email]</a>." }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,90 @@
+{
+  "meta": {
+    "title": "Terms of Service — CowBot",
+    "description": "The terms that cover the CowBot website, the desktop app, and any hosted team server you buy.",
+    "path": "terms/",
+    "nav": [
+      { "label": "Pricing", "href": "../pricing/", "current": false },
+      { "label": "Terms", "href": "../terms/", "current": true },
+      { "label": "Privacy", "href": "../privacy/", "current": false },
+      { "label": "Refunds", "href": "../refunds/", "current": false }
+    ]
+  },
+  "doc": {
+    "kicker": "Terms of Service",
+    "title": "What you agree to when you use CowBot.",
+    "updated": "Last updated 9 December 2026",
+    "lede": "These terms cover this website, the CowBot desktop app and CLI, and the hosted team server sold through Paddle. The source code is separately licensed under Apache-2.0, and that licence always wins for the code itself.",
+    "note": "Plain-language headings describe intent; the numbered obligations below them are what apply."
+  },
+  "sections": [
+    {
+      "heading": "1. Who is behind this",
+      "paragraphs": [
+        { "text": "CowBot is published by [legal entity name], reachable at [contact email]. “We” means that publisher. “You” means the person using the site, the app, or a hosted workspace — or the organisation you represent, if you use it for work." },
+        { "text": "By visiting the site, downloading a build, or paying for a hosted plan, you accept these terms. If you do not, stop using the service and cancel any paid plan." }
+      ]
+    },
+    {
+      "heading": "2. The software stays free and open",
+      "paragraphs": [
+        { "text": "The desktop app, the CLI, and the server are licensed under the Apache License 2.0 in the <a href=\"https://github.com/BerryUIKI/CowBot/blob/main/LICENSE\">repository</a>. That licence grants rights these terms cannot take away: run it, modify it, redistribute it. If anything here contradicts it for the code, the licence governs." },
+        { "text": "The CowBot name, the icon, and the wordmark are not covered by that licence. Do not present a modified build as the official CowBot release." }
+      ]
+    },
+    {
+      "heading": "3. What you are responsible for",
+      "paragraphs": [
+        { "text": "The app runs agents that call tools and execute commands with your operating-system permissions. You choose the approval policy, you review what runs, and you keep backups of anything you cannot lose." }
+      ],
+      "items": [
+        { "text": "Keep your model API keys and workspace exports to yourself; you are responsible for where you send them." },
+        { "text": "Do not use the service for anything unlawful, or to attack systems you do not own or have permission to test." },
+        { "text": "On a hosted workspace, do not attempt to reach other tenants' data, exceed your plan's resources, or resell access without our written agreement." },
+        { "text": "Content you put into a workspace — messages, files, task output — stays yours. You grant us only the permission needed to store, back up, and serve it to the members you invite." }
+      ]
+    },
+    {
+      "heading": "4. Models and third parties",
+      "paragraphs": [
+        { "text": "CowBot connects to model endpoints that you configure, and those providers' terms and privacy policies apply to what you send them. We do not control their availability, their prices, or the output they return, and we do not review output for accuracy before you see it." },
+        { "text": "Hosted workspaces run the open-source server together with software we do not own, including the operating system, a reverse proxy, and the database engine. Those components keep their own licences." }
+      ]
+    },
+    {
+      "heading": "5. Hosted plans, payment, and renewal",
+      "paragraphs": [
+        { "text": "Paid plans are sold by Paddle as merchant of record. Paddle collects payment, calculates and remits tax, and issues receipts. Your order is governed by these terms plus the plan description on the <a href=\"../pricing/\">pricing page</a> at the moment you buy." },
+        { "text": "Plans renew automatically for the period shown at checkout until cancelled. Cancelling stops the next charge and leaves the workspace running to the end of the paid period; <a href=\"../refunds/\">refunds</a> are handled under their own policy." },
+        { "text": "If a renewal fails, we may suspend the workspace after a short grace period and keep your data for 30 days so you can export it." }
+      ]
+    },
+    {
+      "heading": "6. Availability, warranty, and liability",
+      "paragraphs": [
+        { "text": "The service is provided “as is”. We do not promise uninterrupted availability, and we do not warrant that agent output is correct, complete, or fit for a particular purpose. Keep your own backups of anything that matters." },
+        { "text": "To the extent the law allows, our total liability for any claim is limited to what you paid us in the twelve months before the claim. Nothing here excludes liability that cannot be excluded by law — for death or personal injury caused by negligence, for fraud, or for your statutory consumer rights." }
+      ]
+    },
+    {
+      "heading": "7. Suspension and ending",
+      "paragraphs": [
+        { "text": "You may stop using the service at any time and cancel a paid plan from the receipt Paddle sent you, or by writing to us." },
+        { "text": "We may suspend or end a hosted workspace if you materially breach these terms, if we are required to by law, or if we discontinue the hosted service — in the last case with at least 30 days' notice and an export window. Local use of the app is unaffected, because it needs nothing from us." }
+      ]
+    },
+    {
+      "heading": "8. Changes to these terms",
+      "paragraphs": [
+        { "text": "We publish a new version on this page with a new date, and we email hosted-plan customers when a change materially affects them. Continuing to use a paid plan after the effective date accepts the change; if you disagree, cancel before it takes effect." }
+      ]
+    },
+    {
+      "heading": "9. Law and contact",
+      "paragraphs": [
+        { "text": "These terms are governed by the laws of [governing law / jurisdiction], without regard to conflict-of-law rules, and disputes belong in the courts there. If you are a consumer, this does not remove the protection of the mandatory law of your own country of residence." },
+        { "text": "Questions about these terms: <a href=\"mailto:[contact email]\">[contact email]</a>." }
+      ]
+    }
+  ]
+}
