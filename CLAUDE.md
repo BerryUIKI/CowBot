@@ -155,7 +155,7 @@ The UI is conversation-first: a searchable sidebar merging agent direct chats an
 
 ## Website
 
-`site/` is the GitHub Pages landing page (plain HTML/CSS/JS, no build). `gh-pages` is generated output: edit `site/` and republish with `bash site/publish.sh` (`--dry-run` writes to `tmp/gh-pages/` without pushing).
+`site/` is the GitHub Pages landing page. Copy is sourced from `site/content/<tag>.json` (English and Simplified Chinese today), rendered through `site/template.html` by `node site/build.mjs` into `site/dist/`, which carries one directory per locale plus a bootstrap `index.html` that picks the visitor's language (`localStorage["cowbot-lang"]` first, then `navigator.languages`). Locale pages share `../styles.css` and `../main.js`. `site/dist/` is generated and untracked; `gh-pages` is generated from it: republish with `bash site/publish.sh` (`--dry-run` writes to `tmp/gh-pages/` without pushing). The force-push in that script is the publishing mechanism for the orphan branch and is the only exception to the no-force-push rule. Copy follows the desktop's vocabulary — take Chinese terms from `desktop/src/i18n/zh-CN.ts` instead of inventing new ones. Full guide: `docs/SITE.md`.
 
 ## Current Status
 
@@ -175,7 +175,7 @@ Phase 1 (local MVP) is complete and Phase 2 milestones 2.1–2.5 are implemented
 
 ## Documentation Map
 
-- `docs/PRD.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, `docs/USER_GUIDE.md`, `docs/DEVELOPMENT.md`, `docs/LIMITATIONS.md`, `docs/PROVIDER_CAPABILITIES.md`, `docs/SERVER.md`, `docs/COLLABORATION.md`, `SECURITY.md`
+- `docs/PRD.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, `docs/USER_GUIDE.md`, `docs/DEVELOPMENT.md`, `docs/LIMITATIONS.md`, `docs/PROVIDER_CAPABILITIES.md`, `docs/SERVER.md`, `docs/COLLABORATION.md`, `docs/SITE.md`, `SECURITY.md`
 - `docs/ADR/` — 0001–0078, indexed in `docs/ADR/README.md`; `TEMPLATE.md` for new records. **Read the relevant ADR before changing an established boundary.**
 - `docs/plans/` — M1 usage accounting, M2 conversations and context, M3 group conversations and routing, M4 agent memory and shared notes, M6 projects and product structure, plus the IM integration and server-turn plans
 - `docs/TEMPLATE_FORMAT.md`, `docs/PACKAGE_FORMAT.md`, `docs/REFERENCES.md`, `docs/releases/`
