@@ -13,6 +13,9 @@ const PLATFORM_LABELS = {
   linux: "Linux",
 };
 
+const LANG_KEY = "cowbot-lang";
+const THEME_KEY = "cowbot-theme";
+
 function detectPlatform() {
   const ua = navigator.userAgent;
   const platform = navigator.userAgentData?.platform || navigator.platform || "";
@@ -63,7 +66,9 @@ function updateDownloadLinks(release) {
 function setHeroLabel(platform) {
   const heroLink = document.getElementById("hero-download");
   if (!heroLink || !platform) return;
-  heroLink.textContent = `Download for ${PLATFORM_LABELS[platform]}`;
+  const format = heroLink.dataset.labelFormat;
+  if (!format) return;
+  heroLink.textContent = format.replace("{os}", PLATFORM_LABELS[platform]);
 }
 
 async function loadLatestRelease() {
@@ -95,13 +100,13 @@ function wireApproval() {
     decided = true;
     result.hidden = false;
     result.classList.toggle("is-rejected", kind === "rejected");
+    const copy = kind === "approved" ? result.dataset.approved : result.dataset.rejected;
+    result.textContent = copy || "";
     if (kind === "approved") {
-      result.textContent = "Approved — running cargo test --workspace";
       reviewer.classList.remove("is-hidden");
       reviewer.classList.add("is-new");
       approval.querySelector(".approval-actions").hidden = true;
     } else {
-      result.textContent = "Rejected — the coder will revise the plan";
       approval.querySelector(".approval-actions").hidden = true;
       reviewer.classList.add("is-hidden");
     }
@@ -111,19 +116,30 @@ function wireApproval() {
   reject.addEventListener("click", () => decide("rejected"));
 }
 
+// The visible block marks each command line with a "$" prompt; the prompt text
+// lives inside the span, so dropping the spans leaves a pasteable command.
+function commandText(source) {
+  const clone = source.cloneNode(true);
+  clone.querySelectorAll(".prompt").forEach((node) => node.remove());
+  return clone.textContent.replace(/\s+$/, "");
+}
+
 function wireCopy() {
   document.querySelectorAll("[data-copy]").forEach((button) => {
+    const label = button.textContent;
+    const copied = button.dataset.copied || label;
+    const failed = button.dataset.copyFailed || label;
     button.addEventListener("click", async () => {
       const source = document.getElementById(button.dataset.copy);
       if (!source) return;
       try {
-        await navigator.clipboard.writeText(source.textContent);
-        button.textContent = "Copied";
+        await navigator.clipboard.writeText(commandText(source));
+        button.textContent = copied;
         setTimeout(() => {
-          button.textContent = "Copy";
+          button.textContent = label;
         }, 1600);
       } catch {
-        button.textContent = "Press Ctrl+C";
+        button.textContent = failed;
       }
     });
   });
@@ -189,6 +205,22 @@ function wirePolicyTabs() {
       next.focus();
     });
   });
+
+  select(tabs[0]);
+}
+
+function storedTheme() {
+  try {
+    const value = localStorage.getItem(THEME_KEY);
+    return value === "dark" || value === "light" ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function applyStoredTheme() {
+  const stored = storedTheme();
+  if (stored) document.documentElement.dataset.theme = stored;
 }
 
 function wireThemeToggle() {
@@ -196,6 +228,13 @@ function wireThemeToggle() {
   const label = button?.querySelector(".theme-label");
   if (!button) return;
   const media = window.matchMedia("(prefers-color-scheme: dark)");
+  const copy = {
+    dark:
+      button.dataset.labelDark || (label ? label.textContent : "Dark"),
+    light: button.dataset.labelLight || "Light",
+    titleDark: button.dataset.titleDark || "Switch to dark mode",
+    titleLight: button.dataset.titleLight || "Switch to light mode",
+  };
 
   const current = () =>
     document.documentElement.dataset.theme || (media.matches ? "dark" : "light");
@@ -203,12 +242,18 @@ function wireThemeToggle() {
   function sync() {
     const dark = current() === "dark";
     button.setAttribute("aria-pressed", String(dark));
-    if (label) label.textContent = dark ? "Light" : "Dark";
-    button.title = dark ? "Switch to light mode" : "Switch to dark mode";
+    if (label) label.textContent = dark ? copy.light : copy.dark;
+    button.title = dark ? copy.titleLight : copy.titleDark;
   }
 
   button.addEventListener("click", () => {
-    document.documentElement.dataset.theme = current() === "dark" ? "light" : "dark";
+    const next = current() === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    try {
+      localStorage.setItem(THEME_KEY, next);
+    } catch {
+      // A blocked store only costs persistence, not the switch.
+    }
     sync();
   });
 
@@ -217,6 +262,20 @@ function wireThemeToggle() {
   });
 
   sync();
+}
+
+// Pages are generated one directory per locale; the link carries the tag to
+// remember, and the bootstrap hands returning visitors that locale first.
+function wireLanguageSwitch() {
+  document.querySelectorAll("[data-lang-switch]").forEach((link) => {
+    link.addEventListener("click", () => {
+      try {
+        localStorage.setItem(LANG_KEY, link.dataset.langSwitch);
+      } catch {
+        // Ignored: the link still navigates.
+      }
+    });
+  });
 }
 
 function wireDemoParallax() {
@@ -240,11 +299,13 @@ function wireDemoParallax() {
 }
 
 const platform = detectPlatform();
+applyStoredTheme();
 setHeroLabel(platform);
 wireApproval();
 wireCopy();
 wireReveals();
 wirePolicyTabs();
 wireThemeToggle();
+wireLanguageSwitch();
 wireDemoParallax();
 loadLatestRelease();

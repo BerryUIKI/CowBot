@@ -985,6 +985,24 @@ h3 {
   margin-left: 20px;
 }
 
+.lang-switch {
+  display: inline-flex;
+  align-items: center;
+  padding: 7px 11px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+  color: var(--ink-soft);
+  font-size: 0.82rem;
+  font-weight: 500;
+  text-decoration: none;
+  transition: color 140ms ease, border-color 140ms ease;
+}
+
+.lang-switch:hover {
+  color: var(--ink);
+  border-color: var(--ink);
+}
+
 .theme-toggle {
   display: inline-flex;
   align-items: center;
@@ -1489,6 +1507,10 @@ h3 {
 }
 
 @media (max-width: 560px) {
+  .header-right .button-small {
+    display: none;
+  }
+
   .tier-list li {
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 4px 12px;
