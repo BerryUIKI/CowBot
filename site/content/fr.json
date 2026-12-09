@@ -1,0 +1,304 @@
+{
+  "meta": {
+    "lang": "fr",
+    "title": "CowBot — une équipe d’agents dans un espace de travail qui vous appartient",
+    "description": "CowBot est une plateforme open source de collaboration multi-agents, locale d’abord, écrite en Rust. Planifier, coder et relire dans un même espace de travail — avec approbations, historique local et n’importe quel point de terminaison de modèle.",
+    "ogTitle": "CowBot",
+    "ogDescription": "Des équipes d’agents open source et locales d’abord, dans un espace de travail que vous contrôlez. Versions de bureau pour Windows, macOS et Linux.",
+    "ogLocale": "fr_FR"
+  },
+  "a11y": {
+    "skip": "Aller au contenu",
+    "brandHome": "Accueil CowBot",
+    "primaryNav": "Navigation principale",
+    "language": "Langue",
+    "demoLabel": "Conversation de chaîne CowBot, à titre d’exemple"
+  },
+  "nav": {
+    "download": "Télécharger",
+    "features": "Fonctions",
+    "approvals": "Approbations",
+    "architecture": "Architecture",
+    "quickstart": "Démarrage",
+    "github": "GitHub",
+    "getApp": "Obtenir"
+  },
+  "theme": {
+    "toDark": "Sombre",
+    "toLight": "Clair",
+    "titleDark": "Passer en mode sombre",
+    "titleLight": "Passer en mode clair"
+  },
+  "hero": {
+    "status": "Open source sous Apache-2.0 · Phase 1 terminée",
+    "title": "Des agents qui travaillent ensemble, dans un espace de travail que vous contrôlez.",
+    "lede": "CowBot donne aux planificateurs, codeurs et réviseurs une même chronologie. Chaque appel d’outil passe par la politique d’approbation que vous fixez, et chaque message, tâche et exécution est écrit dans un fichier SQLite sur votre propre disque. Écrit en Rust. Aucun serveur requis.",
+    "primary": "Télécharger pour votre bureau",
+    "platform": "Télécharger pour {os}",
+    "secondary": "Voir comment ça marche",
+    "note": "Gratuit pour Windows, macOS et Linux. Les builds ne sont pas signés — <span data-release-version>dernière version</span>."
+  },
+  "demo": {
+    "channel": "# ingénierie",
+    "members": "Planificateur · Codeur · Réviseur · vous",
+    "you": "Vous",
+    "youText": "@team Planifie une petite calculatrice en ligne de commande.",
+    "planner": "Planificateur",
+    "plannerText": "Analyseur dans un seul module, quatre opérations, des tests pour les entrées invalides.",
+    "deliverable": "implementation-plan.md",
+    "coder": "Codeur",
+    "coderText": "Prêt à vérifier l’analyseur avec la suite de tests du projet.",
+    "approvalLabel": "Approbation · execute_code",
+    "command": "cargo test --workspace",
+    "approve": "Approuver",
+    "reject": "Refuser",
+    "approved": "Approuvé — exécution de cargo test --workspace",
+    "rejected": "Refusé — le codeur va réviser le plan",
+    "reviewer": "Réviseur",
+    "reviewerText": "Les tests passent et le contrat de la CLI correspond au plan. On peut livrer.",
+    "foot": "Conversation illustrative, pas une capture d’écran."
+  },
+  "how": {
+    "title": "Une demande, quatre étapes visibles.",
+    "lede": "Une équipe suit la même boucle à chaque fois. Chaque étape écrit dans l’espace de travail : vous pouvez suivre en direct et relire plus tard.",
+    "steps": [
+      {
+        "title": "Vous énoncez la tâche",
+        "body": "Écrivez-la dans une chaîne ou créez une tâche. La demande devient une affectation avec un budget et un cycle de vie suivis par l’exécution."
+      },
+      {
+        "title": "Le planificateur rédige le plan",
+        "body": "Le premier rôle lit l’objectif et produit un livrable. Sa sortie devient le contexte des rôles suivants."
+      },
+      {
+        "title": "Le codeur agit, les outils demandent d’abord",
+        "body": "Chaque appel d’outil est classé avant de s’exécuter. Tout ce qui dépasse le seuil de votre politique attend votre décision."
+      },
+      {
+        "title": "Le réviseur boucle",
+        "body": "Le dernier rôle vérifie le travail face au plan. Exécutions, appels d’outils et décisions d’approbation sont enregistrés au fil de l’eau."
+      }
+    ]
+  },
+  "download": {
+    "title": "Télécharger CowBot",
+    "lede": "Des versions de bureau natives pour chaque plateforme, plus la CLI <code>cowbot</code> à compiler depuis les sources.",
+    "winTitle": "Windows",
+    "winNote": "Windows 10 et 11, 64 bits",
+    "winExe": "Installateur (.exe)",
+    "winMsi": "Paquet MSI",
+    "winHint": "SmartScreen peut avertir au premier lancement : choisissez Informations complémentaires → Exécuter quand même.",
+    "macTitle": "macOS",
+    "macNote": "Universel — Apple Silicon et Intel",
+    "macDmg": "Image disque (.dmg)",
+    "macGuide": "Guide d’installation",
+    "macHint": "Faites un clic droit sur l’application et choisissez Ouvrir, ou autorisez-la dans Réglages Système → Confidentialité et sécurité.",
+    "linuxTitle": "Linux",
+    "linuxNote": "Distributions de bureau x64",
+    "linuxAppImage": "AppImage",
+    "linuxDeb": "Paquet Debian (.deb)",
+    "linuxHint": "Faites <code>chmod +x</code> sur l’AppImage, ou installez le .deb avec <code>apt install ./CowBot-*.deb</code>.",
+    "foot": "Les builds ne sont pas signés. Depuis 0.1.2, CowBot vérifie les mises à jour au lancement et les installe depuis Réglages → À propos. Lisez le <a href=\"https://github.com/BerryUIKI/CowBot/blob/main/docs/USER_GUIDE.md\">guide utilisateur</a> ou <a href=\"https://github.com/BerryUIKI/CowBot/releases\">parcourez toutes les versions</a>."
+  },
+  "features": {
+    "title": "Une petite équipe, avec de vraies frontières.",
+    "lede": "CowBot garde la boucle de l’agent, le seuil d’approbation et les enregistrements qui prouvent ce qui s’est passé à des endroits distincts — vous pouvez inspecter chacun d’eux.",
+    "items": [
+      {
+        "title": "Des équipes avec rôles et objectifs",
+        "body": "Planificateur, codeur et réviseur s’exécutent en équipe séquentielle avec enchaînement de contexte. Les définitions de rôle vivent dans des modèles que vous éditez ou importez.",
+        "crate": "cowbot-agent"
+      },
+      {
+        "title": "Une approbation avant toute exécution",
+        "body": "Chaque appel d’outil est classé par un risque statique. Choisissez Manuel, Auto, Plan ou Contournement — les décisions sont conservées avec une piste d’audit.",
+        "crate": "cowbot-service"
+      },
+      {
+        "title": "Un historique que vous ouvrez",
+        "body": "Espaces de travail, chaînes, tâches, affectations, appels d’outils et événements d’audit vivent dans SQLite local, migrations incluses.",
+        "crate": "cowbot-store"
+      },
+      {
+        "title": "Votre propre point de terminaison",
+        "body": "Protocoles OpenAI Chat Completions, Anthropic Messages et OpenAI Responses. Utilisez OpenAI, DeepSeek, Ollama, OpenRouter, un relais Claude ou le modèle factice hors ligne.",
+        "crate": "cowbot-llm"
+      },
+      {
+        "title": "Des espaces de travail qui voyagent",
+        "body": "Exportez une archive <code>.cowpkg</code> avec une somme SHA-256 par fichier. L’import crée toujours un nouvel espace de travail ; les existants ne sont jamais modifiés.",
+        "crate": "cowbot-package"
+      },
+      {
+        "title": "Un seul cœur pour le bureau et la CLI",
+        "body": "L’application Tauri et le binaire <code>cowbot</code> partagent un client indépendant du transport, sur un bus d’événements Tokio.",
+        "crate": "cowbot-client"
+      }
+    ]
+  },
+  "approvals": {
+    "title": "Décidez ce qu’un agent peut faire seul.",
+    "lede": "Le risque est classé de façon déterministe avant chaque appel d’outil, et votre politique décide quels paliers s’exécutent sans vous demander. Rien d’indécidable n’est jamais approuvé automatiquement.",
+    "tabsLabel": "Politiques d’approbation",
+    "foot": "Les politiques régissent l’usage des outils, pas le système d’exploitation. Le sous-processus exécute les commandes avec les permissions de votre utilisateur — voir <a href=\"https://github.com/BerryUIKI/CowBot/blob/main/SECURITY.md\">Sécurité</a>.",
+    "policies": [
+      {
+        "id": "ask",
+        "name": "Manuel",
+        "badge": "par défaut",
+        "body": "Les appels en lecture seule passent. Chaque écriture ou commande attend votre réponse dans la vue Approuvations.",
+        "tiers": [
+          { "name": "Lecture seule", "desc": "lectures et listages", "state": "Exécuté", "stateClass": "is-auto" },
+          { "name": "Faible risque", "desc": "écritures réversibles dans l’espace de travail", "state": "Demandé", "stateClass": "is-ask" },
+          { "name": "Risque moyen", "desc": "exécution de commandes ordinaires", "state": "Demandé", "stateClass": "is-ask" },
+          { "name": "Risque élevé", "desc": "suppression, force-push, hors de l’espace de travail", "state": "Demandé", "stateClass": "is-ask" },
+          { "name": "Critique", "desc": "dommage système ou contournement du bac à sable", "state": "Refusé", "stateClass": "is-deny" }
+        ]
+      },
+      {
+        "id": "safe",
+        "name": "Auto",
+        "badge": "",
+        "body": "Les lectures courantes et les écritures dans l’espace de travail passent seules. L’exécution et tout ce qui est plus risqué demande encore.",
+        "tiers": [
+          { "name": "Lecture seule", "desc": "lectures et listages", "state": "Exécuté", "stateClass": "is-auto" },
+          { "name": "Faible risque", "desc": "écritures réversibles dans l’espace de travail", "state": "Exécuté", "stateClass": "is-auto" },
+          { "name": "Risque moyen", "desc": "exécution de commandes ordinaires", "state": "Demandé", "stateClass": "is-ask" },
+          { "name": "Risque élevé", "desc": "suppression, force-push, hors de l’espace de travail", "state": "Demandé", "stateClass": "is-ask" },
+          { "name": "Critique", "desc": "dommage système ou contournement du bac à sable", "state": "Refusé", "stateClass": "is-deny" }
+        ]
+      },
+      {
+        "id": "plan",
+        "name": "Plan",
+        "badge": "",
+        "body": "Une frontière stricte en lecture seule. Les agents peuvent planifier et lire, mais toute écriture et toute exécution sont refusées.",
+        "tiers": [
+          { "name": "Lecture seule", "desc": "lectures et listages", "state": "Exécuté", "stateClass": "is-auto" },
+          { "name": "Faible risque", "desc": "écritures réversibles dans l’espace de travail", "state": "Refusé", "stateClass": "is-deny" },
+          { "name": "Risque moyen", "desc": "exécution de commandes ordinaires", "state": "Refusé", "stateClass": "is-deny" },
+          { "name": "Risque élevé", "desc": "suppression, force-push, hors de l’espace de travail", "state": "Refusé", "stateClass": "is-deny" },
+          { "name": "Critique", "desc": "dommage système ou contournement du bac à sable", "state": "Refusé", "stateClass": "is-deny" }
+        ]
+      },
+      {
+        "id": "trusted",
+        "name": "Contournement",
+        "badge": "",
+        "body": "Tout sauf le risque critique passe sans surveillance. Les commandes critiques restent refusées dans cette version.",
+        "tiers": [
+          { "name": "Lecture seule", "desc": "lectures et listages", "state": "Exécuté", "stateClass": "is-auto" },
+          { "name": "Faible risque", "desc": "écritures réversibles dans l’espace de travail", "state": "Exécuté", "stateClass": "is-auto" },
+          { "name": "Risque moyen", "desc": "exécution de commandes ordinaires", "state": "Exécuté", "stateClass": "is-auto" },
+          { "name": "Risque élevé", "desc": "suppression, force-push, hors de l’espace de travail", "state": "Exécuté", "stateClass": "is-auto" },
+          { "name": "Critique", "desc": "dommage système ou contournement du bac à sable", "state": "Refusé", "stateClass": "is-deny" }
+        ]
+      }
+    ]
+  },
+  "arch": {
+    "title": "Local par construction.",
+    "p1": "L’enveloppe de bureau ouvre directement la base de l’espace de travail actif. Les services persistent d’abord, puis publient des événements sur le bus. Pas de serveur d’arrière-plan, pas de compte, pas de télémétrie.",
+    "p2": "Le seul trafic réseau est la requête de modèle vers le point de terminaison que vous configurez, plus une vérification de mise à jour auprès de GitHub au lancement si vous la laissez active.",
+    "li1": "<strong>Bac à sable :</strong> outils de sous-processus et de fichiers, avec délais et limites de sortie.",
+    "li2": "<strong>Frontière :</strong> les approbations sont une politique, pas une isolation du système — les commandes générées par le modèle s’exécutent avec les droits de votre utilisateur.",
+    "li3": "<strong>Feuille de route :</strong> mode équipe auto-hébergé, bacs à sable isolés et workflows DAG sont prévus, pas livrés.",
+    "links": "<a href=\"https://github.com/BerryUIKI/CowBot/blob/main/docs/ARCHITECTURE.md\">Lire l’architecture</a>\n              <a href=\"https://github.com/BerryUIKI/CowBot/tree/main/docs/ADR\">Décisions d’architecture</a>",
+    "alt": "Schéma : la CLI et le bureau Tauri utilisent tous deux le client local. Les services persistent via cowbot-store vers SQLite et coordonnent agents et approbations. Les agents appellent les adaptateurs de modèle et d’outils, et les événements passent par cowbot-bus.",
+    "caption": "L’exécution locale actuelle : dix crates Rust plus l’enveloppe de bureau."
+  },
+  "quick": {
+    "title": "Le lancer depuis les sources.",
+    "lede": "Installez la chaîne Rust, clonez le dépôt et essayez une équipe hors ligne. Le fournisseur factice n’a besoin d’aucune clé.",
+    "links": "<a href=\"https://github.com/BerryUIKI/CowBot/blob/main/docs/DEVELOPMENT.md\">Guide du développeur</a>\n              <a href=\"https://github.com/BerryUIKI/CowBot/blob/main/docs/USER_GUIDE.md\">Guide utilisateur</a>",
+    "terminal": "Terminal",
+    "copy": "Copier",
+    "copied": "Copié",
+    "copyManual": "Appuyez sur Ctrl+C",
+    "lines": [
+      { "prompt": true, "text": "git clone https://github.com/BerryUIKI/CowBot.git CowBot" },
+      { "prompt": true, "text": "cd CowBot" },
+      { "prompt": true, "text": "cargo build --workspace --locked" },
+      { "prompt": true, "text": "cargo run -p cowbot-cli -- run \\" },
+      { "prompt": false, "text": "    --task \"Planifier une API REST pour un suivi de tâches\" \\" },
+      { "prompt": false, "text": "    --dry-run" }
+    ]
+  },
+  "workspace": {
+    "title": "Quatre vues, un espace de travail local.",
+    "lede": "L’application de bureau ne touche jamais SQLite directement. Chaque vue parle au même client que la CLI.",
+    "cards": [
+      { "title": "Chaînes", "body": "Créez une chaîne, lisez la chronologie et publiez avec des mentions pour que les agents reprennent le fil." },
+      { "title": "Tâches", "body": "Créez une tâche avec une équipe de départ, suivez affectations et événements, annulez, ou lancez une exécution d’équipe." },
+      { "title": "Approbations", "body": "Appels d’outils en attente, avec la commande, son palier de risque et l’affectation en cours. Approuvez ou refusez." },
+      { "title": "Réglages", "body": "Fournisseurs, agents, modèles, espaces de travail et mises à jour — y compris l’import et l’export des espaces de travail." }
+    ]
+  },
+  "roadmap": {
+    "title": "Où cela va.",
+    "lede": "La phase 1 est terminée et livrée aujourd’hui. Les phases suivantes sont prévues, pas construites — rien ici n’est une promesse de date.",
+    "link": "<a href=\"https://github.com/BerryUIKI/CowBot/blob/main/docs/ROADMAP.md\">Lire la feuille de route</a>",
+    "phases": [
+      { "title": "Phase 1 · MVP local", "body": "Application de bureau, CLI, équipes, approbations, persistance, paquets, mises à jour.", "status": "Livré", "stateClass": "is-current" },
+      { "title": "Phase 2 · Équipes auto-hébergées", "body": "API serveur, comptes et rôles, client distant, déploiement Docker.", "status": "Prévu", "stateClass": "is-planned" },
+      { "title": "Phase 3 · Écosystème", "body": "Bac à sable Docker, mémoire longue, intégrations, plugins, MCP.", "status": "Prévu", "stateClass": "is-planned" }
+    ],
+    "alt": "Espace de travail CowBot illustré : chaînes à gauche, une discussion avec planificateur et codeur au centre, un pipeline de tâches à droite, et une carte d’approbation.",
+    "caption": "Disposition conceptuelle, pas une capture — l’enveloppe livrée en est proche dans l’esprit."
+  },
+  "faq": {
+    "title": "Les questions qu’on pose d’abord.",
+    "lede": "Des réponses courtes, avec des liens vers les documents qui vont plus loin.",
+    "items": [
+      {
+        "q": "CowBot envoie-t-il mes données quelque part ?",
+        "a": "Seule la requête de modèle va au point de terminaison configuré, plus une vérification de mise à jour auprès de GitHub au lancement si vous la laissez active. Messages, tâches, approbations et historique d’exécution restent dans SQLite local."
+      },
+      {
+        "q": "Quels modèles puis-je utiliser ?",
+        "a": "Tout point de terminaison parlant OpenAI Chat Completions, Anthropic Messages ou OpenAI Responses — OpenAI, DeepSeek, Ollama, OpenRouter, relais Claude et URL personnalisées. Sans fournisseur, CowBot utilise le modèle factice hors ligne."
+      },
+      {
+        "q": "Est-ce un bac à sable ?",
+        "a": "Pas au niveau du système. Les outils s’exécutent avec votre utilisateur, avec délais et limites de sortie ; la politique d’approbation décide de ce qui s’exécute. Les bacs à sable Docker et WASM sont prévus en phase 3."
+      },
+      {
+        "q": "Pourquoi mes téléchargements semblent non signés ?",
+        "a": "Les builds ne sont pas signés. macOS peut demander une autorisation dans les réglages, Windows peut afficher SmartScreen. Le mécanisme de mise à jour intégré vérifie les signatures à chaque version."
+      },
+      {
+        "q": "Comment déplacer un espace de travail ailleurs ?",
+        "a": "Exportez-le en paquet <code>.cowpkg</code> depuis les réglages ou la CLI, puis importez-le sur l’autre machine. L’import crée toujours un nouvel espace de travail et n’écrase jamais l’existant."
+      },
+      {
+        "q": "Puis-je contribuer ?",
+        "a": "Oui. Partez de <code>main</code> vers <code>feature/&lt;name&gt;</code>, gardez des commits petits et ouvrez une pull request vers <code>main</code>. Voir le guide de contribution et le code de conduite."
+      }
+    ]
+  },
+  "close": {
+    "title": "Votre machine. Vos modèles. Vos enregistrements.",
+    "lede": "Téléchargez l’application ou compilez-la depuis les sources en quelques minutes.",
+    "primary": "Télécharger CowBot",
+    "github": "Voir sur GitHub"
+  },
+  "footer": {
+    "blurb": "Une plateforme de collaboration multi-agents open source, locale d’abord.",
+    "product": "Produit",
+    "project": "Projet",
+    "elsewhere": "Ailleurs",
+    "download": "Télécharger",
+    "features": "Fonctions",
+    "userGuide": "Guide utilisateur",
+    "releases": "Versions",
+    "roadmap": "Feuille de route",
+    "architecture": "Architecture",
+    "contributing": "Contribuer",
+    "security": "Sécurité",
+    "github": "GitHub",
+    "issues": "Tickets",
+    "license": "Licence",
+    "licenseNote": "CowBot est publié sous Apache-2.0. Les dépendances tierces gardent leurs propres licences.",
+    "disclaimer": "Sans affiliation avec aucun fournisseur de modèle."
+  }
+}
