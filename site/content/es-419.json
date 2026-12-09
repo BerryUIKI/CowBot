@@ -1,0 +1,304 @@
+{
+  "meta": {
+    "lang": "es-419",
+    "title": "CowBot — un equipo de agentes en un espacio de trabajo que es tuyo",
+    "description": "CowBot es una plataforma open source de colaboración multiagente, local primero, escrita en Rust. Planificar, programar y revisar en un mismo espacio de trabajo — con aprobaciones, historial local y cualquier endpoint de modelo.",
+    "ogTitle": "CowBot",
+    "ogDescription": "Equipos de agentes open source y locales primero, en un espacio de trabajo que tú controlas. Versiones de escritorio para Windows, macOS y Linux.",
+    "ogLocale": "es_LA"
+  },
+  "a11y": {
+    "skip": "Ir al contenido",
+    "brandHome": "Inicio de CowBot",
+    "primaryNav": "Navegación principal",
+    "language": "Idioma",
+    "demoLabel": "Conversación de canal de CowBot, a modo de ejemplo"
+  },
+  "nav": {
+    "download": "Descargar",
+    "features": "Funciones",
+    "approvals": "Aprobaciones",
+    "architecture": "Arquitectura",
+    "quickstart": "Inicio rápido",
+    "github": "GitHub",
+    "getApp": "Obtener"
+  },
+  "theme": {
+    "toDark": "Oscuro",
+    "toLight": "Claro",
+    "titleDark": "Cambiar al modo oscuro",
+    "titleLight": "Cambiar al modo claro"
+  },
+  "hero": {
+    "status": "Open source con Apache-2.0 · Fase 1 completada",
+    "title": "Agentes que trabajan juntos, en un espacio de trabajo que controlas.",
+    "lede": "CowBot da a planificadores, programadores y revisores una misma línea de tiempo. Cada llamada a herramienta pasa por la política de aprobación que defines, y cada mensaje, tarea y ejecución queda escrita en un archivo SQLite en tu propio disco. En Rust. Sin servidor.",
+    "primary": "Descargar para tu escritorio",
+    "platform": "Descargar para {os}",
+    "secondary": "Ver cómo funciona",
+    "note": "Gratis para Windows, macOS y Linux. Las compilaciones no están firmadas — <span data-release-version>última versión</span>."
+  },
+  "demo": {
+    "channel": "# ingeniería",
+    "members": "Planificador · Programador · Revisor · tú",
+    "you": "Tú",
+    "youText": "@team Planifica una calculadora pequeña de línea de comandos.",
+    "planner": "Planificador",
+    "plannerText": "Analizador en un solo módulo, cuatro operaciones y pruebas para entradas no válidas.",
+    "deliverable": "implementation-plan.md",
+    "coder": "Programador",
+    "coderText": "Listo para comprobar el analizador con las pruebas del proyecto.",
+    "approvalLabel": "Aprobación · execute_code",
+    "command": "cargo test --workspace",
+    "approve": "Aprobar",
+    "reject": "Rechazar",
+    "approved": "Aprobado — ejecutando cargo test --workspace",
+    "rejected": "Rechazado — el programador revisará el plan",
+    "reviewer": "Revisor",
+    "reviewerText": "Las pruebas pasan y el contrato de la CLI encaja con el plan. Listo para publicar.",
+    "foot": "Conversación ilustrativa, no una captura de pantalla."
+  },
+  "how": {
+    "title": "Una petición, cuatro pasos visibles.",
+    "lede": "Un equipo recorre el mismo bucle cada vez. Cada paso escribe en el espacio de trabajo: puedes seguirlo en vivo y releerlo después.",
+    "steps": [
+      {
+        "title": "Tú planteas la tarea",
+        "body": "Escríbela en un canal o crea una tarea. La petición se convierte en una asignación con presupuesto y ciclo de vida que el runtime sigue."
+      },
+      {
+        "title": "El planificador redacta el plan",
+        "body": "El primer rol lee el objetivo y produce un entregable. Su salida se convierte en el contexto de los siguientes roles."
+      },
+      {
+        "title": "El programador actúa, las herramientas preguntan antes",
+        "body": "Cada llamada a herramienta se clasifica antes de ejecutarse. Todo lo que supera el umbral de tu política espera tu decisión."
+      },
+      {
+        "title": "El revisor cierra el círculo",
+        "body": "El último rol contrasta el trabajo con el plan. Ejecuciones, llamadas a herramientas y decisiones de aprobación se guardan a medida que ocurren."
+      }
+    ]
+  },
+  "download": {
+    "title": "Descargar CowBot",
+    "lede": "Compilaciones nativas de escritorio para cada plataforma, más la CLI <code>cowbot</code> para compilar desde el código fuente.",
+    "winTitle": "Windows",
+    "winNote": "Windows 10 y 11, 64 bits",
+    "winExe": "Instalador (.exe)",
+    "winMsi": "Paquete MSI",
+    "winHint": "SmartScreen puede avisar en el primer inicio: elige «Más información» → «Ejecutar de todos modos».",
+    "macTitle": "macOS",
+    "macNote": "Universal — Apple Silicon e Intel",
+    "macDmg": "Imagen de disco (.dmg)",
+    "macGuide": "Guía de instalación",
+    "macHint": "Haz clic derecho en la app y elige «Abrir», o autorízala en Configuración del Sistema → Privacidad y seguridad.",
+    "linuxTitle": "Linux",
+    "linuxNote": "Distribuciones de escritorio x64",
+    "linuxAppImage": "AppImage",
+    "linuxDeb": "Paquete Debian (.deb)",
+    "linuxHint": "Haz <code>chmod +x</code> al AppImage, o instala el .deb con <code>apt install ./CowBot-*.deb</code>.",
+    "foot": "Las compilaciones no están firmadas. Desde 0.1.2 CowBot comprueba actualizaciones al iniciar y las instala desde Configuración → Acerca de. Lee la <a href=\"https://github.com/BerryUIKI/CowBot/blob/main/docs/USER_GUIDE.md\">guía de usuario</a> o <a href=\"https://github.com/BerryUIKI/CowBot/releases\">mira todas las versiones</a>."
+  },
+  "features": {
+    "title": "Un equipo pequeño, con límites reales.",
+    "lede": "CowBot mantiene el bucle del agente, la puerta de aprobación y los registros que prueban lo ocurrido en lugares separados — puedes inspeccionar cada uno de ellos.",
+    "items": [
+      {
+        "title": "Equipos con roles y objetivos",
+        "body": "Planificador, programador y revisor se ejecutan como equipo secuencial con traspaso de contexto. Las definiciones de rol viven en plantillas que editas o importas.",
+        "crate": "cowbot-agent"
+      },
+      {
+        "title": "Aprobación antes de cualquier ejecución",
+        "body": "Cada llamada a herramienta se clasifica por riesgo estático. Elige Manual, Auto, Plan o Evitar — las decisiones se conservan con rastro de auditoría.",
+        "crate": "cowbot-service"
+      },
+      {
+        "title": "Un historial que puedes abrir",
+        "body": "Espacios de trabajo, canales, tareas, asignaciones, llamadas a herramientas y eventos de auditoría viven en SQLite local, con migraciones.",
+        "crate": "cowbot-store"
+      },
+      {
+        "title": "Tu propio endpoint de modelo",
+        "body": "Protocolos OpenAI Chat Completions, Anthropic Messages y OpenAI Responses. Usa OpenAI, DeepSeek, Ollama, OpenRouter, un relé de Claude o el modelo simulado sin conexión.",
+        "crate": "cowbot-llm"
+      },
+      {
+        "title": "Espacios de trabajo que viajan",
+        "body": "Exporta un archivo <code>.cowpkg</code> con SHA-256 por archivo. Importar siempre crea un espacio de trabajo nuevo; los existentes nunca se modifican.",
+        "crate": "cowbot-package"
+      },
+      {
+        "title": "Un solo núcleo para escritorio y CLI",
+        "body": "La app Tauri y el binario <code>cowbot</code> comparten un cliente independiente del transporte sobre un bus de eventos Tokio.",
+        "crate": "cowbot-client"
+      }
+    ]
+  },
+  "approvals": {
+    "title": "Decide qué puede hacer un agente por su cuenta.",
+    "lede": "El riesgo se clasifica de forma determinista antes de cada llamada a herramienta, y tu política decide qué niveles se ejecutan sin preguntar. Nada inclasificable se aprueba nunca solo.",
+    "tabsLabel": "Políticas de aprobación",
+    "foot": "Las políticas gobiernan el uso de herramientas, no el sistema operativo. El subproceso ejecuta comandos con tus permisos de usuario — consulta <a href=\"https://github.com/BerryUIKI/CowBot/blob/main/SECURITY.md\">Seguridad</a>.",
+    "policies": [
+      {
+        "id": "ask",
+        "name": "Manual",
+        "badge": "predeterminada",
+        "body": "Las llamadas de solo lectura pasan. Cada escritura o comando espera tu respuesta en la vista de aprobaciones.",
+        "tiers": [
+          { "name": "Solo lectura", "desc": "lecturas y listados", "state": "Se ejecuta", "stateClass": "is-auto" },
+          { "name": "Riesgo bajo", "desc": "escrituras reversibles dentro del espacio de trabajo", "state": "Pregunta", "stateClass": "is-ask" },
+          { "name": "Riesgo medio", "desc": "ejecución de comandos habituales", "state": "Pregunta", "stateClass": "is-ask" },
+          { "name": "Riesgo alto", "desc": "borrados, force push, fuera del espacio de trabajo", "state": "Pregunta", "stateClass": "is-ask" },
+          { "name": "Crítico", "desc": "daño al sistema o evasión del sandbox", "state": "Rechazado", "stateClass": "is-deny" }
+        ]
+      },
+      {
+        "id": "safe",
+        "name": "Auto",
+        "badge": "",
+        "body": "Lecturas habituales y escrituras dentro del espacio de trabajo pasan solas. La ejecución y todo lo más arriesgado sigue preguntando.",
+        "tiers": [
+          { "name": "Solo lectura", "desc": "lecturas y listados", "state": "Se ejecuta", "stateClass": "is-auto" },
+          { "name": "Riesgo bajo", "desc": "escrituras reversibles dentro del espacio de trabajo", "state": "Se ejecuta", "stateClass": "is-auto" },
+          { "name": "Riesgo medio", "desc": "ejecución de comandos habituales", "state": "Pregunta", "stateClass": "is-ask" },
+          { "name": "Riesgo alto", "desc": "borrados, force push, fuera del espacio de trabajo", "state": "Pregunta", "stateClass": "is-ask" },
+          { "name": "Crítico", "desc": "daño al sistema o evasión del sandbox", "state": "Rechazado", "stateClass": "is-deny" }
+        ]
+      },
+      {
+        "id": "plan",
+        "name": "Plan",
+        "badge": "",
+        "body": "Un límite estricto de solo lectura. Los agentes pueden planificar y leer, pero toda escritura y toda ejecución se rechazan.",
+        "tiers": [
+          { "name": "Solo lectura", "desc": "lecturas y listados", "state": "Se ejecuta", "stateClass": "is-auto" },
+          { "name": "Riesgo bajo", "desc": "escrituras reversibles dentro del espacio de trabajo", "state": "Rechazado", "stateClass": "is-deny" },
+          { "name": "Riesgo medio", "desc": "ejecución de comandos habituales", "state": "Rechazado", "stateClass": "is-deny" },
+          { "name": "Riesgo alto", "desc": "borrados, force push, fuera del espacio de trabajo", "state": "Rechazado", "stateClass": "is-deny" },
+          { "name": "Crítico", "desc": "daño al sistema o evasión del sandbox", "state": "Rechazado", "stateClass": "is-deny" }
+        ]
+      },
+      {
+        "id": "trusted",
+        "name": "Evitar",
+        "badge": "",
+        "body": "Todo salvo el riesgo crítico se ejecuta sin supervisión. Los comandos críticos siguen rechazados en esta versión.",
+        "tiers": [
+          { "name": "Solo lectura", "desc": "lecturas y listados", "state": "Se ejecuta", "stateClass": "is-auto" },
+          { "name": "Riesgo bajo", "desc": "escrituras reversibles dentro del espacio de trabajo", "state": "Se ejecuta", "stateClass": "is-auto" },
+          { "name": "Riesgo medio", "desc": "ejecución de comandos habituales", "state": "Se ejecuta", "stateClass": "is-auto" },
+          { "name": "Riesgo alto", "desc": "borrados, force push, fuera del espacio de trabajo", "state": "Se ejecuta", "stateClass": "is-auto" },
+          { "name": "Crítico", "desc": "daño al sistema o evasión del sandbox", "state": "Rechazado", "stateClass": "is-deny" }
+        ]
+      }
+    ]
+  },
+  "arch": {
+    "title": "Local por diseño.",
+    "p1": "La carcasa de escritorio abre directamente la base de datos del espacio de trabajo activo. Los servicios primero persisten y luego publican eventos en el bus. Sin servidor en segundo plano, sin cuenta, sin telemetría.",
+    "p2": "El único tráfico de red es la petición al modelo hacia el endpoint que configures, más una comprobación de actualizaciones en GitHub al iniciar si la dejas activada.",
+    "li1": "<strong>Sandbox:</strong> herramientas de subproceso y de archivos, con límites de tiempo y de salida.",
+    "li2": "<strong>Límite:</strong> las aprobaciones son una política, no aislamiento del sistema — los comandos que genera el modelo se ejecutan con tus permisos de usuario.",
+    "li3": "<strong>Hoja de ruta:</strong> modo equipo autoalojado, sandboxes aislados y flujos DAG están planificados, no entregados.",
+    "links": "<a href=\"https://github.com/BerryUIKI/CowBot/blob/main/docs/ARCHITECTURE.md\">Leer la arquitectura</a>\n              <a href=\"https://github.com/BerryUIKI/CowBot/tree/main/docs/ADR\">Decisiones de arquitectura</a>",
+    "alt": "Diagrama: la CLI y el escritorio Tauri usan ambos el cliente local. Los servicios persisten vía cowbot-store en SQLite y coordinan agentes y aprobaciones. Los agentes llaman a los adaptadores de modelo y herramientas, y los eventos circulan por cowbot-bus.",
+    "caption": "Runtime local actual: diez crates de Rust más la carcasa de escritorio."
+  },
+  "quick": {
+    "title": "Ejecutarlo desde el código fuente.",
+    "lede": "Instala Rust, clona el repositorio y prueba un equipo sin conexión. El proveedor simulado no necesita clave.",
+    "links": "<a href=\"https://github.com/BerryUIKI/CowBot/blob/main/docs/DEVELOPMENT.md\">Guía de desarrollo</a>\n              <a href=\"https://github.com/BerryUIKI/CowBot/blob/main/docs/USER_GUIDE.md\">Guía de usuario</a>",
+    "terminal": "Terminal",
+    "copy": "Copiar",
+    "copied": "Copiado",
+    "copyManual": "Presiona Ctrl+C",
+    "lines": [
+      { "prompt": true, "text": "git clone https://github.com/BerryUIKI/CowBot.git CowBot" },
+      { "prompt": true, "text": "cd CowBot" },
+      { "prompt": true, "text": "cargo build --workspace --locked" },
+      { "prompt": true, "text": "cargo run -p cowbot-cli -- run \\" },
+      { "prompt": false, "text": "    --task \"Planificar una API REST para seguimiento de tareas\" \\" },
+      { "prompt": false, "text": "    --dry-run" }
+    ]
+  },
+  "workspace": {
+    "title": "Cuatro vistas, un espacio de trabajo local.",
+    "lede": "La app de escritorio nunca toca SQLite directamente. Cada vista habla con el mismo cliente que la CLI.",
+    "cards": [
+      { "title": "Canales", "body": "Crea un canal, lee la línea de tiempo y publica con menciones para que los agentes retomen." },
+      { "title": "Tareas", "body": "Crea una tarea con un equipo inicial, sigue asignaciones y eventos, cancela o lanza una ejecución de equipo." },
+      { "title": "Aprobaciones", "body": "Llamadas a herramientas pendientes, con el comando, su nivel de riesgo y la asignación en curso. Aprueba o rechaza." },
+      { "title": "Configuración", "body": "Proveedores, agentes, plantillas, espacios de trabajo y actualizaciones — incluida la importación y exportación de espacios de trabajo." }
+    ]
+  },
+  "roadmap": {
+    "title": "Hacia dónde va.",
+    "lede": "La fase 1 está terminada y entregada hoy. Las siguientes fases están planificadas, no construidas — aquí no hay promesas de fecha.",
+    "link": "<a href=\"https://github.com/BerryUIKI/CowBot/blob/main/docs/ROADMAP.md\">Leer la hoja de ruta</a>",
+    "phases": [
+      { "title": "Fase 1 · MVP local", "body": "App de escritorio, CLI, equipos, aprobaciones, persistencia, paquetes, actualizaciones.", "status": "Entregada", "stateClass": "is-current" },
+      { "title": "Fase 2 · Equipos autoalojados", "body": "API de servidor, cuentas y roles, cliente remoto, despliegue con Docker.", "status": "Planificada", "stateClass": "is-planned" },
+      { "title": "Fase 3 · Ecosistema", "body": "Sandbox Docker, memoria a largo plazo, integraciones, plugins, MCP.", "status": "Planificada", "stateClass": "is-planned" }
+    ],
+    "alt": "Espacio de trabajo CowBot ilustrado: canales a la izquierda, una conversación con planificador y programador en el centro, una cola de tareas a la derecha y una tarjeta de aprobación.",
+    "caption": "Disposición conceptual, no una captura — la carcasa entregada se acerca en espíritu."
+  },
+  "faq": {
+    "title": "Lo que todos preguntan primero.",
+    "lede": "Respuestas cortas, con enlaces a los documentos que profundizan.",
+    "items": [
+      {
+        "q": "¿CowBot envía mis datos a alguna parte?",
+        "a": "Solo la petición al modelo va al endpoint configurado, más una comprobación de actualizaciones en GitHub al iniciar si la dejas activa. Mensajes, tareas, aprobaciones e historial de ejecución se quedan en SQLite local."
+      },
+      {
+        "q": "¿Qué modelos puedo usar?",
+        "a": "Cualquier endpoint que hable OpenAI Chat Completions, Anthropic Messages u OpenAI Responses — OpenAI, DeepSeek, Ollama, OpenRouter, un relé de Claude y URLs propias. Sin proveedor, CowBot usa el modelo simulado sin conexión."
+      },
+      {
+        "q": "¿Esto es un sandbox?",
+        "a": "No a nivel de sistema. Las herramientas se ejecutan con tu usuario, con límites de tiempo y de salida; la política de aprobación decide qué se ejecuta. Los sandboxes Docker y WASM están planificados para la fase 3."
+      },
+      {
+        "q": "¿Por qué mis descargas parecen sin firmar?",
+        "a": "Las compilaciones no están firmadas. macOS puede pedir autorización en la configuración, Windows puede mostrar SmartScreen. El actualizador integrado verifica las firmas en cada versión."
+      },
+      {
+        "q": "¿Cómo muevo un espacio de trabajo a otra máquina?",
+        "a": "Exporta un paquete <code>.cowpkg</code> desde la configuración o la CLI y luego impórtalo en la otra máquina. Importar siempre crea un espacio de trabajo nuevo y nunca sobrescribe uno existente."
+      },
+      {
+        "q": "¿Puedo contribuir?",
+        "a": "Sí. Bifurca de <code>main</code> hacia <code>feature/&lt;name&gt;</code>, mantén los commits pequeños y abre una pull request hacia <code>main</code>. Consulta la guía de contribución y el código de conducta."
+      }
+    ]
+  },
+  "close": {
+    "title": "Tu máquina. Tus modelos. Tus registros.",
+    "lede": "Descarga la app de escritorio o compílala desde el código fuente en minutos.",
+    "primary": "Descargar CowBot",
+    "github": "Ver en GitHub"
+  },
+  "footer": {
+    "blurb": "Una plataforma open source de colaboración multiagente, local primero.",
+    "product": "Producto",
+    "project": "Proyecto",
+    "elsewhere": "En otros sitios",
+    "download": "Descargar",
+    "features": "Funciones",
+    "userGuide": "Guía de usuario",
+    "releases": "Versiones",
+    "roadmap": "Hoja de ruta",
+    "architecture": "Arquitectura",
+    "contributing": "Contribuir",
+    "security": "Seguridad",
+    "github": "GitHub",
+    "issues": "Incidencias",
+    "license": "Licencia",
+    "licenseNote": "CowBot se distribuye bajo Apache-2.0. Las dependencias de terceros mantienen sus propias licencias.",
+    "disclaimer": "Sin afiliación con ningún proveedor de modelos."
+  }
+}
