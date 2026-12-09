@@ -167,6 +167,13 @@ pub struct ProviderConfig {
     #[serde(default)]
     pub protocol: ProviderProtocol,
     pub base_url: String,
+    /// Where this provider came from.
+    ///
+    /// An `Official` provider is created and owned by CowBot from the signed-in
+    /// official account (ADR-0079): its address, key, and model list are not the
+    /// user's to edit, and the UI offers sign-out instead of delete.
+    #[serde(default)]
+    pub source: ProviderSource,
     /// Models known for this provider, fetched or added by hand.
     ///
     /// Missing in files written before model discovery existed; those
@@ -180,6 +187,50 @@ pub struct ProviderConfig {
     pub model_metadata: BTreeMap<String, ModelMetadata>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub api_key: Option<String>,
+}
+
+/// Where a provider came from.
+///
+/// **Why a marker rather than a naming convention:** the official provider must
+/// be recognisable from the config file alone — on the next launch, with no
+/// network and nobody signed in — so the app can refuse to treat it as a manual
+/// one. A marker is one field that survives every reload.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ProviderSource {
+    /// Added by the user, with their own address and key.
+    #[default]
+    Manual,
+    /// Created by CowBot from the signed-in official account (ADR-0079).
+    Official,
+}
+
+impl ProviderSource {
+    pub fn is_official(&self) -> bool {
+        matches!(self, Self::Official)
+    }
+}
+
+/// The signed-in official CowBot account (ADR-0079).
+///
+/// The password is never stored: what remains is the gateway's session, which
+/// the account routes accept until it expires, and the username, so the UI can
+/// say who is signed in. The model key lives in the provider this account
+/// created, not here, because that is where the provider stack reads it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OfficialAccount {
+    /// `usc_…`; sent as `Authorization: Bearer` on account requests.
+    pub session: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expires_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub username: String,
+    pub user_id: i64,
+    /// The gateway key this device holds, so a later removal can name it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_id: Option<i64>,
+    /// The gateway this account belongs to. Today always the official one; kept
+    /// per account so a test or a staging gateway is not special-cased later.
+    pub base_url: String,
 }
 
 /// Whole desktop configuration file.
@@ -249,6 +300,10 @@ pub struct AppConfig {
     /// The saved server connection, present once a sign-in succeeded.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub server: Option<ServerConnection>,
+    /// The signed-in official CowBot account, once the user has signed in
+    /// (ADR-0079). Missing means this device uses no official provider.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub official: Option<OfficialAccount>,
 }
 
 fn onboarding_default_for_legacy() -> bool {
@@ -284,6 +339,7 @@ impl Default for AppConfig {
             projects: Vec::new(),
             backend: BackendMode::Local,
             server: None,
+            official: None,
         }
     }
 }
@@ -292,6 +348,14 @@ impl AppConfig {
     /// Look up a provider by id.
     pub fn provider(&self, id: &str) -> Option<&ProviderConfig> {
         self.providers.iter().find(|provider| provider.id == id)
+    }
+
+    /// The provider id the official account at `user_id` owns.
+    ///
+    /// Stable per account, so signing in again replaces the provider instead of
+    /// adding a second one that serves the same account (ADR-0079).
+    pub fn official_provider_id(user_id: i64) -> String {
+        format!("official-{user_id}")
     }
 
     /// Look up a registered project by id or name.
@@ -541,6 +605,59 @@ pub fn make_provider(
     api_key: Option<&str>,
     model_metadata: BTreeMap<String, ModelMetadata>,
 ) -> Result<ProviderConfig, String> {
+    assemble_provider(
+        id,
+        name,
+        protocol,
+        base_url,
+        models,
+        model,
+        api_key,
+        model_metadata,
+        ProviderSource::Manual,
+    )
+}
+
+/// Build a provider that CowBot created from the official account (ADR-0079).
+///
+/// One constructor keeps the "only CowBot writes `Official`" rule visible: no
+/// command takes a source from the frontend.
+#[allow(clippy::too_many_arguments)]
+pub fn make_official_provider(
+    id: String,
+    name: &str,
+    protocol: ProviderProtocol,
+    base_url: &str,
+    models: &[String],
+    model: &str,
+    api_key: Option<&str>,
+    model_metadata: BTreeMap<String, ModelMetadata>,
+) -> Result<ProviderConfig, String> {
+    assemble_provider(
+        id,
+        name,
+        protocol,
+        base_url,
+        models,
+        model,
+        api_key,
+        model_metadata,
+        ProviderSource::Official,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn assemble_provider(
+    id: String,
+    name: &str,
+    protocol: ProviderProtocol,
+    base_url: &str,
+    models: &[String],
+    model: &str,
+    api_key: Option<&str>,
+    model_metadata: BTreeMap<String, ModelMetadata>,
+    source: ProviderSource,
+) -> Result<ProviderConfig, String> {
     let name = name.trim();
     if name.is_empty() {
         return Err("Provider name is required.".to_string());
@@ -551,6 +668,7 @@ pub fn make_provider(
         name: name.to_string(),
         protocol,
         base_url,
+        source,
         models: normalized_models(models, &model),
         model,
         model_metadata: normalized_metadata(model_metadata),
@@ -558,13 +676,24 @@ pub fn make_provider(
     })
 }
 
+/// Keep the metadata that says something.
+///
+/// A model without a known window is a supported state, and its price is still
+/// a fact worth keeping: the official API's model list reports prices from the
+/// start and windows later (ADR-0079), so dropping a windowless entry would
+/// quietly price every official turn at nothing.
 fn normalized_metadata(
     metadata: BTreeMap<String, ModelMetadata>,
 ) -> BTreeMap<String, ModelMetadata> {
     metadata
         .into_iter()
         .filter(|(_, metadata)| {
-            metadata.context_window.is_some() || metadata.max_output_tokens.is_some()
+            metadata.context_window.is_some()
+                || metadata.max_output_tokens.is_some()
+                || metadata.input_per_million.is_some()
+                || metadata.output_per_million.is_some()
+                || metadata.cache_read_per_million.is_some()
+                || metadata.cache_write_per_million.is_some()
         })
         .collect()
 }
@@ -834,6 +963,7 @@ mod tests {
             name: name.to_string(),
             protocol: ProviderProtocol::OpenAi,
             base_url: "https://api.example.com/v1".to_string(),
+            source: ProviderSource::Manual,
             models: vec!["example-model".to_string()],
             model: "example-model".to_string(),
             model_metadata: BTreeMap::new(),
@@ -992,6 +1122,7 @@ mod tests {
             }],
             backend: BackendMode::Server,
             server: Some(connection()),
+            official: None,
         };
 
         save(&path, &config).unwrap();
@@ -1103,6 +1234,95 @@ mod tests {
         let config = load(&path).unwrap();
 
         assert_eq!(config.providers[0].protocol, ProviderProtocol::OpenAi);
+    }
+
+    /// A configuration written before the official provider existed (ADR-0079)
+    /// must load untouched: no account, and every provider a manual one.
+    #[test]
+    fn a_config_from_before_the_official_provider_still_loads() {
+        let root = tempfile::tempdir().unwrap();
+        let path = config_path(root.path());
+        fs::write(
+            &path,
+            r#"{"version":1,"active_provider_id":"p1","providers":[{"id":"p1","name":"Mine","base_url":"https://api.example.com/v1","model":"m","api_key":"secret"}]}"#,
+        )
+        .unwrap();
+
+        let config = load(&path).unwrap();
+
+        assert!(config.official.is_none());
+        assert_eq!(config.providers[0].source, ProviderSource::Manual);
+    }
+
+    #[test]
+    fn an_official_provider_and_its_account_round_trip() {
+        let root = tempfile::tempdir().unwrap();
+        let path = config_path(root.path());
+        let account = OfficialAccount {
+            session: "usc_abc".to_string(),
+            expires_at: Some(chrono::Utc::now()),
+            username: "alice".to_string(),
+            user_id: 2,
+            key_id: Some(3),
+            base_url: "https://api.cowbot.top".to_string(),
+        };
+        let mut config = AppConfig {
+            official: Some(account.clone()),
+            active_provider_id: Some("official-2".to_string()),
+            ..AppConfig::default()
+        };
+        config.providers.push(
+            make_official_provider(
+                "official-2".to_string(),
+                "CowBot",
+                ProviderProtocol::OpenAi,
+                "https://api.cowbot.top/v1",
+                &["m".to_string()],
+                "m",
+                Some("sk-1"),
+                BTreeMap::new(),
+            )
+            .unwrap(),
+        );
+
+        save(&path, &config).unwrap();
+        let reloaded = load(&path).unwrap();
+
+        assert_eq!(reloaded.official, Some(account));
+        assert!(reloaded.providers[0].source.is_official());
+    }
+
+    /// A price is kept even when the window is unknown. The official gateway
+    /// reports prices before it reports windows, and dropping the entry would
+    /// price every official turn at nothing.
+    #[test]
+    fn metadata_keeps_a_price_without_a_window() {
+        let mut metadata = BTreeMap::new();
+        metadata.insert(
+            "m".to_string(),
+            ModelMetadata {
+                input_per_million: Some("0.27".to_string()),
+                ..ModelMetadata::default()
+            },
+        );
+
+        let provider = make_provider(
+            "p".to_string(),
+            "P",
+            ProviderProtocol::OpenAi,
+            "https://api.example.com/v1",
+            &["m".to_string()],
+            "m",
+            None,
+            metadata,
+        )
+        .unwrap();
+
+        assert_eq!(
+            provider.model_metadata["m"].input_per_million.as_deref(),
+            Some("0.27")
+        );
+        assert_eq!(provider.model_metadata["m"].context_window, None);
     }
 
     #[test]

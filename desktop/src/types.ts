@@ -437,6 +437,8 @@ export interface ModelProvider {
   model_metadata: Record<string, ModelMetadata>;
   has_api_key: boolean;
   active: boolean;
+  /** Created by CowBot from the signed-in official account (ADR-0079). */
+  official: boolean;
 }
 
 export interface ModelSettings {

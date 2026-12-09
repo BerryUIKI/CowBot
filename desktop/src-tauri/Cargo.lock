@@ -687,6 +687,7 @@ name = "cowbot-desktop"
 version = "0.1.20"
 dependencies = [
  "async-trait",
+ "chrono",
  "cowbot-agent",
  "cowbot-client",
  "cowbot-core",
@@ -694,6 +695,7 @@ dependencies = [
  "cowbot-service",
  "cowbot-tools",
  "parking_lot",
+ "reqwest 0.12.28",
  "serde",
  "serde_json",
  "tauri",

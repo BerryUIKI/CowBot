@@ -24,6 +24,11 @@ serde_json = "1.0"
 async-trait = "0.1"
 parking_lot = "0.12"
 tokio = { version = "1", features = ["time"] }
+# The official CowBot API client (ADR-0081). Same HTTP stack the remote client
+# uses, minus streaming, so the desktop trusts the system store and never pins a
+# leaf certificate.
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+chrono = { version = "0.4", features = ["serde"] }
 cowbot-agent = { path = "../../crates/cowbot-agent" }
 cowbot-client = { path = "../../crates/cowbot-client" }
 cowbot-core = { path = "../../crates/cowbot-core" }
