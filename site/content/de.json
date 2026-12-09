@@ -30,7 +30,7 @@
     "titleLight": "Zum hellen Modus wechseln"
   },
   "hero": {
-    "status": "Open Source unter Apache-2.0 · Phase 1 abgeschlossen",
+    "status": "Open Source Apache-2.0 · Phase 1 fertig · Phase 2 läuft",
     "title": "Agenten arbeiten zusammen. Ein Arbeitsbereich, den Sie steuern.",
     "lede": "CowBot gibt Planern, Codern und Prüfern eine gemeinsame Zeitleiste. Jeder Tool-Aufruf passiert die Genehmigungsregel, die Sie festlegen, und jede Nachricht, Aufgabe und Ausführung wird in einer SQLite-Datei auf Ihrer eigenen Festplatte festgehalten. In Rust. Kein Server nötig.",
     "primary": "Für Ihren Desktop herunterladen",
@@ -198,14 +198,14 @@
   },
   "arch": {
     "title": "Lokal von Grund auf.",
-    "p1": "Die Desktop-Hülle öffnet die Datenbank des aktiven Arbeitsbereichs direkt. Dienste schreiben zuerst und veröffentlichen dann Ereignisse auf dem Bus. Kein Hintergrundserver, kein Konto, keine Telemetrie.",
-    "p2": "Der einzige Netzwerkverkehr ist die Modellanfrage an den Endpunkt, den Sie konfigurieren, plus eine GitHub-Aktualisierungsprüfung beim Start, wenn Sie sie eingeschaltet lassen.",
+    "p1": "Die Desktop-Hülle öffnet die Datenbank des aktiven Arbeitsbereichs direkt, und der lokale Modus braucht keinen Server, kein Konto und sendet keine Telemetrie. Der Team-Modus ist ein Server, den Sie selbst betreiben: dieselben Dienste hinter einer HTTP- und WebSocket-API, mit Argon2id-Konten, Arbeitsbereichsrollen und Einladungen, die Sie ausstellen.",
+    "p2": "Der lokale Modus spricht nur mit Ihrem Modell-Endpunkt und prüft beim Start auf Wunsch GitHub auf Aktualisierungen. Der Team-Modus spricht zusätzlich mit Ihrem eigenen Server, der Kanal-Turns selbst ausführen kann, sobald die COWBOT_SERVER_LLM_*-Variablen gesetzt sind.",
     "li1": "<strong>Sandbox:</strong> Werkzeuge für Unterprozesse und Dateien mit Zeitlimits und Ausgabegrenzen.",
     "li2": "<strong>Grenze:</strong> Genehmigungen sind eine Regel, keine Betriebssystem-Isolation — vom Modell erzeugte Befehle laufen mit Ihren Benutzerrechten.",
-    "li3": "<strong>Roadmap:</strong> selbst gehosteter Team-Modus, isolierte Sandboxen und DAG-Workflows sind geplant, nicht ausgeliefert.",
+    "li3": "<strong>Roadmap:</strong> isolierte Sandboxen und DAG-Workflows sind weiterhin geplant; der Team-Server ist ab heute verfügbar.",
     "links": "<a href=\"https://github.com/BerryUIKI/CowBot/blob/main/docs/ARCHITECTURE.md\">Architektur lesen</a>\n              <a href=\"https://github.com/BerryUIKI/CowBot/tree/main/docs/ADR\">Architekturentscheidungen</a>",
     "alt": "Diagramm: CLI und Tauri-Desktop nutzen beide den lokalen Client. Dienste schreiben über cowbot-store nach SQLite und koordinieren Agenten und Genehmigungen. Agenten rufen Modell- und Tool-Adapter auf, Ereignisse laufen über cowbot-bus.",
-    "caption": "Aktuelle lokale Laufzeit: zehn Rust-Crates plus die Desktop-Hülle."
+    "caption": "Aktuelle Laufzeit: elf Rust-Crates, die Desktop-Hülle und ein optionaler cowbot-server."
   },
   "quick": {
     "title": "Aus dem Quellcode starten.",
@@ -236,11 +236,11 @@
   },
   "roadmap": {
     "title": "Wohin es geht.",
-    "lede": "Phase 1 ist fertig und heute ausgeliefert. Die nächsten Phasen sind geplant, nicht gebaut — hier steht kein Terminversprechen.",
+    "lede": "Phase 1 ist fertig, und die Meilensteine 2.1–2.5 der Phase 2 erscheinen heute: Server, Konten, Rollen, Einladungen und Docker-Bereitstellung. Der Rest dieser Phase und Phase 3 sind geplant, nicht gebaut — ohne Terminversprechen.",
     "link": "<a href=\"https://github.com/BerryUIKI/CowBot/blob/main/docs/ROADMAP.md\">Roadmap lesen</a>",
     "phases": [
       { "title": "Phase 1 · Lokales MVP", "body": "Desktop-App, CLI, Teams, Genehmigungen, Persistenz, Pakete, Aktualisierungen.", "status": "Ausgeliefert", "stateClass": "is-current" },
-      { "title": "Phase 2 · Selbst gehostete Teams", "body": "Server-API, Konten und Rollen, Remote-Client, Docker-Bereitstellung.", "status": "Geplant", "stateClass": "is-planned" },
+      { "title": "Phase 2 · Selbst gehostete Teams", "body": "Server, Konten und Rollen, Einladungen, RemoteClient, Docker-Bereitstellung — 2.1–2.5 ausgeliefert. Offen: eine Anbietertabelle je Arbeitsbereich und die verbleibenden Orchestrierungslücken.", "status": "Teilweise ausgeliefert", "stateClass": "is-planned" },
       { "title": "Phase 3 · Ökosystem", "body": "Docker-Sandbox, Langzeitgedächtnis, Integrationen, Plugins, MCP.", "status": "Geplant", "stateClass": "is-planned" }
     ],
     "alt": "Illustrierter CowBot-Arbeitsbereich: Kanäle links, eine Unterhaltung mit Planer und Coder in der Mitte, eine Aufgaben-Pipeline rechts und eine Genehmigungskarte.",
@@ -252,7 +252,7 @@
     "items": [
       {
         "q": "Wohin schickt CowBot meine Daten?",
-        "a": "Nur die Modellanfrage geht an den konfigurierten Endpunkt, plus eine GitHub-Aktualisierungsprüfung beim Start, wenn Sie sie eingeschaltet lassen. Nachrichten, Aufgaben, Genehmigungen und Ausführungsverlauf bleiben in lokalem SQLite."
+        "a": "Im lokalen Modus verlässt nur die Modellanfrage die Maschine, plus eine Aktualisierungsprüfung beim Start, wenn Sie sie eingeschaltet lassen; Nachrichten, Aufgaben, Genehmigungen und Verlauf bleiben in lokalem SQLite. Im Team-Modus liegen diese Aufzeichnungen auf Ihrem Server, und die Modellanfrage bleibt im Desktop oder wandert zum Server."
       },
       {
         "q": "Welche Modelle kann ich nutzen?",

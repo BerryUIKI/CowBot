@@ -30,7 +30,7 @@
     "titleLight": "Beralih ke mode terang"
   },
   "hero": {
-    "status": "Sumber terbuka Apache-2.0 · Fase 1 selesai",
+    "status": "Sumber terbuka Apache-2.0 · Fase 1 selesai · Fase 2 berjalan",
     "title": "Agen yang bekerja bersama, dalam ruang kerja yang Anda kendalikan.",
     "lede": "CowBot memberi perencana, pembuat kode, dan peninjau satu garis waktu yang sama. Setiap pemanggilan alat melewati kebijakan persetujuan yang Anda tetapkan, dan setiap pesan, tugas, serta eksekusi ditulis ke berkas SQLite di disk Anda sendiri. Dibangun dengan Rust. Tanpa server.",
     "primary": "Unduh untuk desktop Anda",
@@ -198,14 +198,14 @@
   },
   "arch": {
     "title": "Lokal sejak awal.",
-    "p1": "Shell desktop membuka basis data ruang kerja aktif secara langsung. Layanan menyimpan lebih dulu, lalu menerbitkan peristiwa ke bus. Tanpa server latar belakang, tanpa akun, tanpa telemetri.",
-    "p2": "Satu-satunya lalu lintas jaringan adalah permintaan model ke endpoint yang Anda konfigurasi, plus pemeriksaan pembaruan GitHub saat mulai jika Anda membiarkannya aktif.",
+    "p1": "Shell desktop membuka basis data ruang kerja aktif secara langsung, dan mode lokal tidak butuh server atau akun dan tidak mengirim telemetri. Mode tim adalah server yang Anda host sendiri: layanan yang sama di balik API HTTP dan WebSocket, dengan akun Argon2id, peran ruang kerja, dan undangan yang Anda terbitkan.",
+    "p2": "Mode lokal hanya bicara dengan endpoint model Anda dan, jika dibiarkan aktif, memeriksa pembaruan GitHub saat mulai. Mode tim juga bicara dengan server Anda sendiri, yang bisa menjalankan giliran kanal bila diberi variabel COWBOT_SERVER_LLM_*.",
     "li1": "<strong>Sandbox:</strong> alat subproses dan berkas, dengan batas waktu dan batas keluaran.",
     "li2": "<strong>Batas:</strong> persetujuan adalah kebijakan, bukan isolasi sistem operasi — perintah buatan model berjalan dengan izin pengguna Anda.",
-    "li3": "<strong>Peta jalan:</strong> mode tim mandiri, sandbox terisolasi, dan alur DAG direncanakan, belum dirilis.",
+    "li3": "<strong>Peta jalan:</strong> sandbox terisolasi dan alur DAG masih direncanakan; server tim sudah tersedia hari ini.",
     "links": "<a href=\"https://github.com/BerryUIKI/CowBot/blob/main/docs/ARCHITECTURE.md\">Baca arsitektur</a>\n              <a href=\"https://github.com/BerryUIKI/CowBot/tree/main/docs/ADR\">Keputusan arsitektur</a>",
     "alt": "Diagram: CLI dan desktop Tauri sama-sama memakai klien lokal. Layanan menyimpan lewat cowbot-store ke SQLite dan mengoordinasikan agen serta persetujuan. Agen memanggil adaptor model dan alat, dan peristiwa mengalir lewat cowbot-bus.",
-    "caption": "Runtime lokal saat ini: sepuluh crate Rust plus shell desktop."
+    "caption": "Runtime saat ini: sebelas crate Rust, shell desktop, dan cowbot-server opsional."
   },
   "quick": {
     "title": "Jalankan dari sumber.",
@@ -236,11 +236,11 @@
   },
   "roadmap": {
     "title": "Ke mana arahnya.",
-    "lede": "Fase 1 selesai dan dirilis hari ini. Fase berikutnya direncanakan, belum dibangun — tidak ada janji tanggal di sini.",
+    "lede": "Fase 1 selesai, dan tonggak 2.1–2.5 Fase 2 dirilis hari ini: server, akun, peran, undangan, dan deploy Docker. Sisa fase itu dan Fase 3 masih rencana, bukan hasil — tanpa janji tanggal.",
     "link": "<a href=\"https://github.com/BerryUIKI/CowBot/blob/main/docs/ROADMAP.md\">Baca peta jalan</a>",
     "phases": [
       { "title": "Fase 1 · MVP lokal", "body": "Aplikasi desktop, CLI, tim, persetujuan, persistensi, paket, pembaruan.", "status": "Dirilis", "stateClass": "is-current" },
-      { "title": "Fase 2 · Tim mandiri", "body": "API server, akun dan peran, klien jarak jauh, deploy Docker.", "status": "Direncanakan", "stateClass": "is-planned" },
+      { "title": "Fase 2 · Tim mandiri", "body": "Server, akun dan peran, undangan, RemoteClient, deploy Docker — 2.1–2.5 dirilis. Terbuka: tabel penyedia per ruang kerja dan celah orkestrasi yang tersisa.", "status": "Sebagian dirilis", "stateClass": "is-planned" },
       { "title": "Fase 3 · Ekosistem", "body": "Sandbox Docker, memori jangka panjang, integrasi, plugin, MCP.", "status": "Direncanakan", "stateClass": "is-planned" }
     ],
     "alt": "Ilustrasi ruang kerja CowBot: kanal di kiri, percakapan dengan perencana dan pembuat kode di tengah, antrean tugas di kanan, dan kartu persetujuan.",
@@ -252,7 +252,7 @@
     "items": [
       {
         "q": "Apakah CowBot mengirim data saya ke suatu tempat?",
-        "a": "Hanya permintaan model yang dikirim ke endpoint yang dikonfigurasi, plus pemeriksaan pembaruan GitHub saat mulai jika Anda membiarkannya aktif. Pesan, tugas, persetujuan, dan riwayat eksekusi tetap di SQLite lokal."
+        "a": "Di mode lokal, hanya permintaan model yang keluar dari mesin, plus pemeriksaan pembaruan saat mulai jika dibiarkan aktif; pesan, tugas, persetujuan, dan riwayat eksekusi tetap di SQLite lokal. Di mode tim, catatan itu ada di server Anda, dan permintaan model bisa tetap di desktop atau pindah ke server."
       },
       {
         "q": "Model apa saja yang bisa saya pakai?",

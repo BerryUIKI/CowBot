@@ -30,7 +30,7 @@
     "titleLight": "切換到淺色模式"
   },
   "hero": {
-    "status": "Apache-2.0 開源 · 第一階段已完成",
+    "status": "Apache-2.0 開源 · 第一階段完成 · 第二階段進行中",
     "title": "代理並肩協作，工作區由你掌控。",
     "lede": "CowBot 讓規劃者、編碼者與審查者共用同一條時間軸。每個工具呼叫都要過你設的核准策略，每則訊息、每項任務、每次執行都寫進你自己磁碟上的 SQLite 檔案。以 Rust 打造，不需要伺服器。",
     "primary": "下載桌面版",
@@ -198,14 +198,14 @@
   },
   "arch": {
     "title": "本機優先，是架構決定的。",
-    "p1": "桌面外殼直接開啟目前工作區的資料庫。應用服務先落盤，再在匯流排上發布事件。沒有背景伺服器、沒有帳號、沒有遙測。",
-    "p2": "唯一的網路流量，是送往你設定之模型端點的請求；以及你保留開關時，啟動時對 GitHub 的一次更新檢查。",
+    "p1": "桌面外殼直接開啟目前工作區的資料庫；本機模式不需要伺服器、不需要帳號，也不送遙測。團隊模式是你自己架設的伺服器——同一套服務放在 HTTP 與 WebSocket 介面之後，帶 Argon2id 帳號、工作區角色與你發出的邀請。",
+    "p2": "本機模式只連你設定的模型端點，並在啟動時（若開啟）檢查 GitHub 更新；團隊模式還會連你自己的伺服器，設定好 COWBOT_SERVER_LLM_* 後，頻道裡的回合可由伺服器自己跑完。",
     "li1": "<strong>沙箱：</strong>子程序與檔案工具，含逾時與輸出上限。",
     "li2": "<strong>界線：</strong>核准是策略，不是作業系統隔離 —— 模型產生的命令以你的使用者權限執行。",
-    "li3": "<strong>藍圖：</strong>自架團隊模式、隔離沙箱後端與 DAG 工作流仍在規劃中，尚未交付。",
+    "li3": "路線圖：隔離沙箱後端與 DAG 工作流仍是計畫；團隊伺服器今天已可用。",
     "links": "<a href=\"https://github.com/BerryUIKI/CowBot/blob/main/docs/ARCHITECTURE.md\">閱讀架構說明</a>\n              <a href=\"https://github.com/BerryUIKI/CowBot/tree/main/docs/ADR\">架構決策紀錄</a>",
     "alt": "示意圖：CLI 與 Tauri 桌面都使用本機用戶端。服務透過 cowbot-store 持久化到 SQLite，並協調代理與核准。代理呼叫模型與工具轉接層，事件經 cowbot-bus 流轉。",
-    "caption": "目前的本機執行環境：十個 Rust crate 加桌面外殼。"
+    "caption": "目前執行環境：十一個 Rust crate、桌面外殼，以及可選的 cowbot-server。"
   },
   "quick": {
     "title": "從原始碼跑起來。",
@@ -236,11 +236,11 @@
   },
   "roadmap": {
     "title": "接下來往哪走。",
-    "lede": "第一階段已完成，正在交付。後面幾個階段是規劃，不是已建成 —— 這裡沒有任何關於日期的承諾。",
+    "lede": "第一階段已完成，第二階段 2.1–2.5 已交付：伺服器、帳號、角色、邀請與 Docker 部署。該階段其餘部分與第三階段仍是計畫——這裡不承諾日期。",
     "link": "<a href=\"https://github.com/BerryUIKI/CowBot/blob/main/docs/ROADMAP.md\">閱讀藍圖</a>",
     "phases": [
       { "title": "第一階段 · 本機 MVP", "body": "桌面應用、CLI、團隊、核准、持久化、封裝、更新。", "status": "已交付", "stateClass": "is-current" },
-      { "title": "第二階段 · 自架團隊", "body": "伺服器 API、帳號與角色、遠端用戶端、Docker 部署。", "status": "規劃中", "stateClass": "is-planned" },
+      { "title": "第二階段 · 自架團隊", "body": "伺服器、帳號與角色、邀請、RemoteClient、Docker 部署——2.1–2.5 已交付。未完成：依工作區設定的供應商表，以及剩餘的編排缺口。", "status": "部分交付", "stateClass": "is-planned" },
       { "title": "第三階段 · 生態", "body": "Docker 沙箱、長期記憶、整合、外掛、MCP。", "status": "規劃中", "stateClass": "is-planned" }
     ],
     "alt": "CowBot 工作區示意：左側頻道，中間是規劃者與編碼者的討論，右側任務流水線，以及一張核准卡片。",
@@ -252,7 +252,7 @@
     "items": [
       {
         "q": "CowBot 會把我的資料送出去嗎？",
-        "a": "只有送往你設定端點的模型請求；以及你保持開啟時，啟動時對 GitHub 的一次更新檢查。訊息、任務、核准與執行歷史都留在本機 SQLite。"
+        "a": "本機模式下離開這台機器只有模型請求，外加啟動時（若開啟）的更新檢查；訊息、任務、核准與執行歷史都留在本機 SQLite。團隊模式下這些紀錄放在你自己的伺服器，模型請求可以留在桌面，也可以轉到伺服器。"
       },
       {
         "q": "能用哪些模型？",

@@ -30,7 +30,7 @@
     "titleLight": "Switch to light mode"
   },
   "hero": {
-    "status": "Open source under Apache-2.0 · Phase 1 complete",
+    "status": "Apache-2.0 open source · Phase 1 complete · Phase 2 in progress",
     "title": "Agents that work together, in a workspace you control.",
     "lede": "CowBot gives planners, coders, and reviewers one shared timeline. Every tool call passes the approval policy you set, and every message, task, and run is written to a SQLite file on your own disk. Built in Rust. No server required.",
     "primary": "Download for your desktop",
@@ -198,14 +198,14 @@
   },
   "arch": {
     "title": "Local by construction.",
-    "p1": "The desktop shell opens the active workspace database directly. Application services persist first, then publish events on the bus. There is no background server, no account, and no telemetry.",
-    "p2": "The only network traffic is the model request to the endpoint you configure, plus one update check against GitHub at launch when you leave it enabled.",
+    "p1": "The desktop shell opens the active workspace database directly, and the local mode needs no server, no account, and sends no telemetry. Team mode is a server you host yourself: the same services behind an HTTP and WebSocket API, with Argon2id accounts, workspace roles, and invitations you issue.",
+    "p2": "Local mode talks to your model endpoint and, if you leave it on, checks GitHub for updates at launch. Team mode also talks to your own server, which can answer channel turns itself once it is given the COWBOT_SERVER_LLM_* variables.",
     "li1": "<strong>Sandbox:</strong> subprocess and file tools with timeouts and output limits.",
     "li2": "<strong>Boundary:</strong> approvals are policy, not OS isolation — model-generated commands run with your user's permissions.",
-    "li3": "<strong>Roadmap:</strong> self-hosted team mode, isolated sandbox backends, and DAG workflows are planned, not shipped.",
+    "li3": "<strong>Roadmap:</strong> isolated sandbox backends and DAG workflows are still planned; the team server is available today.",
     "links": "<a href=\"https://github.com/BerryUIKI/CowBot/blob/main/docs/ARCHITECTURE.md\">Read the architecture</a>\n              <a href=\"https://github.com/BerryUIKI/CowBot/tree/main/docs/ADR\">Architecture decisions</a>",
     "alt": "Diagram: the CLI and Tauri desktop both use the local client. Services persist through cowbot-store to SQLite and coordinate agents and approvals. Agents call model and tool adapters, and events flow through cowbot-bus.",
-    "caption": "The current local runtime: ten Rust crates plus the desktop shell."
+    "caption": "Current runtime: eleven Rust crates, the desktop shell, and an optional cowbot-server."
   },
   "quick": {
     "title": "Run it from source.",
@@ -236,11 +236,11 @@
   },
   "roadmap": {
     "title": "Where this is going.",
-    "lede": "Phase 1 is complete and ships today. The next phases are planned, not built — nothing here is a promise about a date.",
+    "lede": "Phase 1 is complete, and Phase 2 milestones 2.1–2.5 ship today: the server, accounts, roles, invitations, and Docker deployment. The rest of that phase, and Phase 3, is planned rather than built — no dates promised here.",
     "link": "<a href=\"https://github.com/BerryUIKI/CowBot/blob/main/docs/ROADMAP.md\">Read the roadmap</a>",
     "phases": [
       { "title": "Phase 1 · Local MVP", "body": "Desktop app, CLI, crews, approvals, persistence, packages, updates.", "status": "Shipped", "stateClass": "is-current" },
-      { "title": "Phase 2 · Self-hosted teams", "body": "Server API, accounts and roles, remote client, Docker deployment.", "status": "Planned", "stateClass": "is-planned" },
+      { "title": "Phase 2 · Self-hosted teams", "body": "Server, accounts and roles, invitations, RemoteClient, Docker deployment — 2.1–2.5 shipped. Open: a per-workspace provider table and the remaining orchestration gaps.", "status": "Partly shipped", "stateClass": "is-planned" },
       { "title": "Phase 3 · Ecosystem", "body": "Docker sandbox, long-term memory, integrations, plugins, MCP.", "status": "Planned", "stateClass": "is-planned" }
     ],
     "alt": "Illustrative CowBot workspace: channels on the left, a discussion with Planner and Coder in the center, a task pipeline on the right, and an approval card.",
@@ -252,7 +252,7 @@
     "items": [
       {
         "q": "Does CowBot send my data anywhere?",
-        "a": "Only the model request goes to the endpoint you configure, plus one update check against GitHub at launch if you leave it on. Messages, tasks, approvals, and run history stay in local SQLite."
+        "a": "In local mode only the model request leaves the machine, plus an optional update check at launch; messages, tasks, approvals, and run history stay in local SQLite. In team mode those records live on your own server, and the model request either stays in the desktop or moves to the server."
       },
       {
         "q": "Which models can I use?",

@@ -30,7 +30,7 @@
     "titleLight": "Cambiar al modo claro"
   },
   "hero": {
-    "status": "Open source con Apache-2.0 · Fase 1 completada",
+    "status": "Código abierto Apache-2.0 · fase 1 completada · fase 2 en curso",
     "title": "Agentes que trabajan juntos, en un espacio de trabajo que controlas.",
     "lede": "CowBot da a planificadores, programadores y revisores una misma línea de tiempo. Cada llamada a herramienta pasa por la política de aprobación que defines, y cada mensaje, tarea y ejecución queda escrita en un archivo SQLite en tu propio disco. En Rust. Sin servidor.",
     "primary": "Descargar para tu escritorio",
@@ -198,14 +198,14 @@
   },
   "arch": {
     "title": "Local por diseño.",
-    "p1": "La carcasa de escritorio abre directamente la base de datos del espacio de trabajo activo. Los servicios primero persisten y luego publican eventos en el bus. Sin servidor en segundo plano, sin cuenta, sin telemetría.",
-    "p2": "El único tráfico de red es la petición al modelo hacia el endpoint que configures, más una comprobación de actualizaciones en GitHub al iniciar si la dejas activada.",
+    "p1": "La carcasa de escritorio abre directamente la base del espacio de trabajo activo, y el modo local no necesita servidor ni cuenta y no envía telemetría. El modo equipo es un servidor que alojas tú: los mismos servicios detrás de una API HTTP y WebSocket, con cuentas Argon2id, roles de espacio de trabajo e invitaciones que tú emites.",
+    "p2": "El modo local solo habla con tu endpoint de modelo y, si lo dejas activado, consulta GitHub al iniciar. El modo equipo habla además con tu propio servidor, que puede ejecutar los turnos de canal cuando recibe las variables COWBOT_SERVER_LLM_*.",
     "li1": "<strong>Sandbox:</strong> herramientas de subproceso y de archivos, con límites de tiempo y de salida.",
     "li2": "<strong>Límite:</strong> las aprobaciones son una política, no aislamiento del sistema — los comandos que genera el modelo se ejecutan con tus permisos de usuario.",
-    "li3": "<strong>Hoja de ruta:</strong> modo equipo autoalojado, sandboxes aislados y flujos DAG están planificados, no entregados.",
+    "li3": "<strong>Hoja de ruta:</strong> los sandboxes aislados y los flujos DAG siguen planificados; el servidor de equipo ya está disponible.",
     "links": "<a href=\"https://github.com/BerryUIKI/CowBot/blob/main/docs/ARCHITECTURE.md\">Leer la arquitectura</a>\n              <a href=\"https://github.com/BerryUIKI/CowBot/tree/main/docs/ADR\">Decisiones de arquitectura</a>",
     "alt": "Diagrama: la CLI y el escritorio Tauri usan ambos el cliente local. Los servicios persisten vía cowbot-store en SQLite y coordinan agentes y aprobaciones. Los agentes llaman a los adaptadores de modelo y herramientas, y los eventos circulan por cowbot-bus.",
-    "caption": "Runtime local actual: diez crates de Rust más la carcasa de escritorio."
+    "caption": "Runtime actual: once crates de Rust, la carcasa de escritorio y un cowbot-server opcional."
   },
   "quick": {
     "title": "Ejecutarlo desde el código fuente.",
@@ -236,11 +236,11 @@
   },
   "roadmap": {
     "title": "Hacia dónde va.",
-    "lede": "La fase 1 está terminada y entregada hoy. Las siguientes fases están planificadas, no construidas — aquí no hay promesas de fecha.",
+    "lede": "La fase 1 está completa y los hitos 2.1–2.5 de la fase 2 salen hoy: servidor, cuentas, roles, invitaciones y despliegue con Docker. El resto de esa fase y la fase 3 están planificados, no construidos — sin promesas de fecha.",
     "link": "<a href=\"https://github.com/BerryUIKI/CowBot/blob/main/docs/ROADMAP.md\">Leer la hoja de ruta</a>",
     "phases": [
       { "title": "Fase 1 · MVP local", "body": "App de escritorio, CLI, equipos, aprobaciones, persistencia, paquetes, actualizaciones.", "status": "Entregada", "stateClass": "is-current" },
-      { "title": "Fase 2 · Equipos autoalojados", "body": "API de servidor, cuentas y roles, cliente remoto, despliegue con Docker.", "status": "Planificada", "stateClass": "is-planned" },
+      { "title": "Fase 2 · Equipos autoalojados", "body": "Servidor, cuentas y roles, invitaciones, RemoteClient, despliegue con Docker — 2.1–2.5 entregados. Pendiente: una tabla de proveedores por espacio de trabajo y los huecos de orquestación.", "status": "Entregada en parte", "stateClass": "is-planned" },
       { "title": "Fase 3 · Ecosistema", "body": "Sandbox Docker, memoria a largo plazo, integraciones, plugins, MCP.", "status": "Planificada", "stateClass": "is-planned" }
     ],
     "alt": "Espacio de trabajo CowBot ilustrado: canales a la izquierda, una conversación con planificador y programador en el centro, una cola de tareas a la derecha y una tarjeta de aprobación.",
@@ -252,7 +252,7 @@
     "items": [
       {
         "q": "¿CowBot envía mis datos a alguna parte?",
-        "a": "Solo la petición al modelo va al endpoint configurado, más una comprobación de actualizaciones en GitHub al iniciar si la dejas activa. Mensajes, tareas, aprobaciones e historial de ejecución se quedan en SQLite local."
+        "a": "En modo local solo la petición al modelo sale de la máquina, más una comprobación de actualización al iniciar si la dejas activa; mensajes, tareas, aprobaciones e historial se quedan en SQLite local. En modo equipo esos registros viven en tu servidor, y la petición al modelo se queda en el escritorio o pasa al servidor."
       },
       {
         "q": "¿Qué modelos puedo usar?",
