@@ -849,6 +849,30 @@ export const zhCN: Catalog = {
       cancel: "取消",
       otherProviders: "使用其他供应商 API",
       switchToAccount: "改用账号登录",
+      credit: {
+        title: "CowBot API 额度",
+        hint: "这是你 cowbot.top 账号的余额，不是 CowBot 服务器的额度。CowBot 的 API 每次回复都从这里扣费。",
+        balance: "余额",
+        available: "可用",
+        reserved: "冻结中",
+        empty:
+          "你的 CowBot API 额度已用完，API 会为每次回复返回「Insufficient balance」。在 cowbot.top 兑换码即可充值。",
+        codeLabel: "兑换码",
+        redeem: "兑换",
+        redeeming: "正在兑换…",
+        redeemed: "兑换成功，余额已更新。",
+      turnFailed: "CowBot API 额度已用完，这条回复没有发出去。在 cowbot.top 兑换码后重试。",
+        kind: {
+          manual: "充值",
+          redeem: "兑换码",
+          adjust: "调整",
+          crypto: "加密货币充值",
+        },
+        error: {
+          used: "该兑换码已被使用。",
+          expired: "该兑换码已过期或被停用。",
+        },
+      },
       notice: {
         signedIn: "已登录，CowBot 已为本设备配置好官方 API。",
         removed: "已从本设备移除 CowBot 的连接。",

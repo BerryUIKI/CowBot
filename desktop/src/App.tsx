@@ -117,7 +117,7 @@ import type { ChannelReplyFinished } from "./api";
 import type { TurnEvent } from "./types";
 import icon from "./assets/cowbot-icon.svg";
 import wordmark from "./assets/cowbot-wordmark-dark.svg";
-import { errorMessage } from "./errors";
+import { errorMessage, mayBeOutOfCredit } from "./errors";
 import { dayKey, formatDayLabel, formatListTime, formatTime } from "./format";
 import { useI18n, useT } from "./i18n";
 import { t as translate } from "./i18n/catalog";
@@ -2444,7 +2444,23 @@ export default function App() {
         }
       }
       if (turn.type === "turn_error" && turn.error) {
-        setError(turn.error);
+        // CowBot's own relay answers `402` until the account is topped up, and
+        // every new account starts at $0.00 — so that is what a first chat
+        // meets rather than an edge case (ADR-0079). Its own words name a
+        // status code instead of the fix, so this points at the wallet. Only
+        // CowBot's provider gets that wording: another vendor's `402` means
+        // something else, and its message is left exactly as it arrived.
+        const official =
+          activeModelProvider?.official === true ||
+          modelSettings?.providers.some(
+            (provider) =>
+              provider.official && provider.id === conversationScope?.provider_id,
+          ) === true;
+        setError(
+          official && mayBeOutOfCredit(turn.error)
+            ? t("models.official.credit.turnFailed")
+            : turn.error,
+        );
       }
     }
   }

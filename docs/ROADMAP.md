@@ -218,10 +218,16 @@ Delivered:
 > the key. Two smaller links below the card offer a key the user made on the site
 > (a provider marked `official-key` with CowBot's address and model list) and the
 > vendor catalogue, so the official API leads without being the only way in. An
-> official provider is not editable or deletable as an ordinary connection
-> ([ADR-0079](ADR/0079-official-api-as-a-model-provider.md)). Balances, redeem,
-> and the empty-balance state in the app remain open, as do context windows on
-> the gateway's model list.
+> official provider is not editable or deletable as an ordinary connection.
+> While an account is signed in, the card is followed by that account's own
+> wallet — balance, the amount held against in-flight replies, and the recent
+> ledger — with a redeem-code form; it is absent for a key-only provider, which
+> has no session to read a balance with, and an empty balance is named in the
+> panel and in place of the relay's `402` on a failed reply. It is labelled as
+> the CowBot API's wallet so it is never confused with a connected server's
+> credits ([ADR-0079](ADR-0079-official-api-as-a-model-provider.md)). Context
+> windows on the gateway's model list remain open, as does buying credit in the
+> app — money is still added on `cowbot.top`.
 
 > **IM integrations** (workstream 3.3): the `cowbot-integrations` crate defines
 > the adapter contract, the inbound pipeline (dedupe, echo suppression, mention
