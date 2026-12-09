@@ -283,6 +283,11 @@
     "github": "在 GitHub 上查看"
   },
   "footer": {
+    "legalHeading": "法律条款",
+    "legalPricing": "定价",
+    "legalTerms": "服务条款",
+    "legalPrivacy": "隐私政策",
+    "legalRefunds": "退款政策",
     "blurb": "开源、本地优先的多智能体协作平台。",
     "product": "产品",
     "project": "项目",

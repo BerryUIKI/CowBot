@@ -283,6 +283,11 @@
     "github": "Lihat di GitHub"
   },
   "footer": {
+    "legalHeading": "Legal",
+    "legalPricing": "Harga",
+    "legalTerms": "Ketentuan Layanan",
+    "legalPrivacy": "Privasi",
+    "legalRefunds": "Pengembalian Dana",
     "blurb": "Platform kolaborasi multiagen sumber terbuka yang mengutamakan lokal.",
     "product": "Produk",
     "project": "Proyek",

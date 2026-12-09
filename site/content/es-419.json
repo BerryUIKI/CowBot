@@ -283,6 +283,11 @@
     "github": "Ver en GitHub"
   },
   "footer": {
+    "legalHeading": "Legal",
+    "legalPricing": "Precios",
+    "legalTerms": "Términos del servicio",
+    "legalPrivacy": "Privacidad",
+    "legalRefunds": "Reembolsos",
     "blurb": "Una plataforma open source de colaboración multiagente, local primero.",
     "product": "Producto",
     "project": "Proyecto",

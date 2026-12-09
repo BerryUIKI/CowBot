@@ -283,6 +283,11 @@
     "github": "GitHub에서 보기"
   },
   "footer": {
+    "legalHeading": "법적 고지",
+    "legalPricing": "가격",
+    "legalTerms": "서비스 약관",
+    "legalPrivacy": "개인정보 처리방침",
+    "legalRefunds": "환불 정책",
     "blurb": "오픈소스, 로컬 우선 멀티 에이전트 협업 플랫폼.",
     "product": "제품",
     "project": "프로젝트",

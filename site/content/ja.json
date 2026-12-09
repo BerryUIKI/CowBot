@@ -283,6 +283,11 @@
     "github": "GitHub で見る"
   },
   "footer": {
+    "legalHeading": "法務情報",
+    "legalPricing": "料金",
+    "legalTerms": "利用規約",
+    "legalPrivacy": "プライバシーポリシー",
+    "legalRefunds": "返金ポリシー",
     "blurb": "オープンソースでローカル優先のマルチエージェント協調プラットフォーム。",
     "product": "製品",
     "project": "プロジェクト",

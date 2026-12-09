@@ -283,6 +283,11 @@
     "github": "View on GitHub"
   },
   "footer": {
+    "legalHeading": "Legal",
+    "legalPricing": "Pricing",
+    "legalTerms": "Terms of Service",
+    "legalPrivacy": "Privacy Policy",
+    "legalRefunds": "Refund Policy",
     "blurb": "An open-source, local-first multi-agent collaboration platform.",
     "product": "Product",
     "project": "Project",

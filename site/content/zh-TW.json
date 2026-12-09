@@ -283,6 +283,11 @@
     "github": "在 GitHub 上檢視"
   },
   "footer": {
+    "legalHeading": "法律條款",
+    "legalPricing": "定價",
+    "legalTerms": "服務條款",
+    "legalPrivacy": "隱私政策",
+    "legalRefunds": "退款政策",
     "blurb": "開源、本機優先的多代理協作平台。",
     "product": "產品",
     "project": "專案",

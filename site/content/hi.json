@@ -283,6 +283,11 @@
     "github": "GitHub पर देखें"
   },
   "footer": {
+    "legalHeading": "कानूनी",
+    "legalPricing": "मूल्य",
+    "legalTerms": "सेवा की शर्तें",
+    "legalPrivacy": "गोपनीयता",
+    "legalRefunds": "रिफ़ंड",
     "blurb": "एक ओपन-सोर्स, लोकल-फ़र्स्ट मल्टी-एजेंट सहयोग प्लेटफ़ॉर्म।",
     "product": "उत्पाद",
     "project": "प्रोजेक्ट",

@@ -283,6 +283,11 @@
     "github": "Auf GitHub ansehen"
   },
   "footer": {
+    "legalHeading": "Rechtliches",
+    "legalPricing": "Preise",
+    "legalTerms": "Nutzungsbedingungen",
+    "legalPrivacy": "Datenschutz",
+    "legalRefunds": "Rückerstattung",
     "blurb": "Eine quelloffene, lokal arbeitende Plattform für Multi-Agenten-Zusammenarbeit.",
     "product": "Produkt",
     "project": "Projekt",
