@@ -78,9 +78,10 @@ pays for the answer, and a bridged IM message pays as the principal's account.
    a system notice ("Your credit is empty — top up to continue.") and the turn
    ends.
 3. Run the turn.
-4. **Settle** on the channel's usage delta across the turn, keyed by the message
-   id so a repeated settlement charges once. A failed turn, or one that addressed
-   nobody, releases the hold and charges nothing.
+4. **Settle** on the usage reported by provider calls scoped to this reply,
+   keyed by the message id so a repeated settlement charges once. Bill reported
+   usage even if the reply fails after a call. Release the hold when there is no
+   billable usage.
 
 A settlement failure never fails a turn that already answered; it is logged for
 the operator.
@@ -90,13 +91,9 @@ the operator.
 `COWBOT_SERVER_PRICING_FILE` points at a JSON table
 `{model: {input, output, cached}}` in USD per million tokens — the same document
 the `api-cowbot` gateway documents, so an operator copies its price table rather
-than inventing one. A missing file is an empty table and no turn is charged; a
-malformed one stops the server (the rule every `COWBOT_SERVER_*` value follows).
-An unlisted model prices at zero, which keeps a forgotten model from failing a
-user's turn.
-
-A missing price table on the hosted profile means nobody is charged. That is a
-misconfiguration an operator can see in the startup log, not a silent free tier.
+than inventing one. Hosted startup with an LLM fails without a valid price for
+the configured model. Each hosted conversation model must also have a valid
+price before a reply reaches the provider. Self-hosted turns remain free.
 
 ### 5. Registration creates the account and its workspace
 
@@ -174,10 +171,9 @@ answers `credit()` with a free wallet. The desktop hides the credits panel where
   calls the gateway, so the user sees our notice rather than an upstream error.
   A gateway that is up but unpaid still surfaces as a turn failure.
 - **Concurrency guard is one statement**, so two simultaneous turns in one
-  channel cannot both spend the last of a balance. The channel-level usage delta
-  attributes each turn's tokens by before/after, which is exact for one turn at a
-  time per channel and approximate if two run concurrently there — a limitation
-  worth revisiting before multi-user chat on the hosted profile.
+  channel cannot both reserve the last of a balance. Concurrent replies in the
+  same channel use separate meters, so each account is charged only for the
+  provider usage reported for its own reply.
 - **Redeem codes are the only top-up.** There is no payment provider; the app
   says so. A gateway that adds online payment changes only where a code is
   minted.

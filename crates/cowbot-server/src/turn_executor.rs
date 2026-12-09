@@ -18,13 +18,16 @@ use cowbot_bus::EventBus;
 use cowbot_core::agent::AgentId;
 use cowbot_core::channel::{ChannelId, ChannelMessage, Sender};
 use cowbot_core::conversation::TurnId;
-use cowbot_core::error::CowResult;
+use cowbot_core::error::{CowError, CowResult};
 use cowbot_core::identity::{UserId, WorkspaceId};
-use cowbot_core::usage::UsageTotals;
-use cowbot_llm::{token_counter_for_model, LlmProvider};
+use cowbot_core::usage::TokenUsage;
+use cowbot_llm::{
+    token_counter_for_model, CancelSignal, ChatCompletionRequest, ChatCompletionResponse,
+    CompletionOutcome, LlmProvider, StreamChunk,
+};
 use cowbot_service::{
     ChannelAgentService, ChannelTurnOptions, CreditService, ParticipantCapacity, Reservation,
-    SessionDecisions, WhereFrom,
+    SessionDecisions, TurnUsage, WhereFrom,
 };
 use cowbot_store::Store;
 use cowbot_tools::{
@@ -34,23 +37,61 @@ use tracing::{info, warn};
 
 use crate::config::{ServerLlmConfig, ServerProfile};
 
-/// The channel's usage that grew across one turn.
-fn usage_delta(before: &UsageTotals, after: &UsageTotals) -> UsageTotals {
-    UsageTotals {
-        calls: after.calls.saturating_sub(before.calls),
-        uncached_input_tokens: after
-            .uncached_input_tokens
-            .saturating_sub(before.uncached_input_tokens),
-        cached_input_tokens: after
-            .cached_input_tokens
-            .saturating_sub(before.cached_input_tokens),
-        cache_write_input_tokens: after
-            .cache_write_input_tokens
-            .saturating_sub(before.cache_write_input_tokens),
-        output_tokens: after.output_tokens.saturating_sub(before.output_tokens),
-        reasoning_tokens: after
-            .reasoning_tokens
-            .saturating_sub(before.reasoning_tokens),
+/// Each reply invocation has its own meter, shared by all its provider calls.
+struct ReplyMeter {
+    provider: Arc<dyn LlmProvider>,
+    model: String,
+    usage: Mutex<TurnUsage>,
+}
+
+impl ReplyMeter {
+    fn check_model(&self, request: &ChatCompletionRequest) -> CowResult<()> {
+        if request.model != self.model {
+            return Err(CowError::Config(
+                "The conversation model changed; resend the message.".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    fn record(&self, usage: Option<&TokenUsage>) {
+        let Some(usage) = usage else {
+            warn!(model = %self.model, "Provider returned no usage for a hosted completion");
+            return;
+        };
+        let mut total = self.usage.lock().unwrap();
+        total.uncached_input_tokens += u64::from(usage.uncached_input_tokens);
+        total.cached_input_tokens += u64::from(usage.cached_input_tokens);
+        total.output_tokens += u64::from(usage.output_tokens);
+    }
+}
+
+#[async_trait::async_trait]
+impl LlmProvider for ReplyMeter {
+    fn name(&self) -> &str {
+        self.provider.name()
+    }
+
+    async fn chat_complete(
+        &self,
+        request: &ChatCompletionRequest,
+    ) -> CowResult<ChatCompletionResponse> {
+        self.check_model(request)?;
+        let response = self.provider.chat_complete(request).await?;
+        self.record(response.usage.as_ref());
+        Ok(response)
+    }
+
+    async fn chat_stream(
+        &self,
+        request: &ChatCompletionRequest,
+        cancel: &CancelSignal,
+        on_chunk: &mut (dyn FnMut(StreamChunk) + Send),
+    ) -> CowResult<CompletionOutcome> {
+        self.check_model(request)?;
+        let outcome = self.provider.chat_stream(request, cancel, on_chunk).await?;
+        self.record(outcome.usage.as_ref());
+        Ok(outcome)
     }
 }
 
@@ -240,10 +281,7 @@ impl TurnExecutor {
     }
 
     /// Give back a hold that produced no charge.
-    async fn release_hold(&self, payer: Option<&UserId>, reservation: Reservation) {
-        let Some(payer) = payer else {
-            return;
-        };
+    async fn release_hold(&self, payer: &UserId, reservation: Reservation) {
         if let Err(error) = self.credits.release(payer, reservation).await {
             warn!(error = %error, "Could not release a turn's credit hold");
         }
@@ -348,21 +386,48 @@ impl TurnExecutor {
         // carries the integration principal's account, so the same rule covers
         // it: the person a turn acts for bears its cost.
         let payer = match &message.sender {
-            Sender::User(id) => Some(UserId(id.clone())),
+            Sender::User(id) if self.credits.policy().is_enforced() => Some(UserId(id.clone())),
             _ => None,
         };
-        let before = self.store.sum_llm_usage_for_channel(channel_id).await?;
-        let mut reservation = Reservation::none();
-        if let Some(payer) = &payer {
+        let mut billing = None;
+        if let Some(payer) = payer {
+            let model = if self
+                .store
+                .get_channel(channel_id)
+                .await?
+                .is_some_and(|channel| channel.is_conversation())
+            {
+                self.store
+                    .get_conversation_settings(channel_id)
+                    .await?
+                    .ok_or_else(|| {
+                        CowError::Config(format!("conversation '{}' has no settings", channel_id.0))
+                    })?
+                    .model
+            } else {
+                self.model.clone()
+            };
+            crate::config::require_model_price(self.credits.prices(), &model)
+                .map_err(CowError::Config)?;
             // The exact prompt is built inside the service, so the hold uses
             // the configured window as a generous bound rather than a guess.
             let (prompt_bound, output_bound) = self.turn_bounds();
             match self
                 .credits
-                .reserve(payer, &self.model, prompt_bound, output_bound)
+                .reserve(&payer, &model, prompt_bound, output_bound)
                 .await?
             {
-                Some(held) => reservation = held,
+                Some(held) => {
+                    billing = Some((
+                        payer,
+                        held,
+                        Arc::new(ReplyMeter {
+                            provider: self.llm.clone(),
+                            model,
+                            usage: Mutex::default(),
+                        }),
+                    ));
+                }
                 None => {
                     // No money, no upstream call: the notice is the whole
                     // answer and nothing reached a provider.
@@ -376,13 +441,17 @@ impl TurnExecutor {
             }
         }
 
+        let provider: Arc<dyn LlmProvider> = match &billing {
+            Some((_, _, meter)) => meter.clone(),
+            None => self.llm.clone(),
+        };
         let service = self.service(&workspace_id);
         let capacity = self.participant_capacity(&workspace_id, channel_id).await;
         let outcome = service
             .reply(
                 channel_id,
                 message,
-                self.llm.clone(),
+                provider,
                 self.tools.clone(),
                 &self.model,
                 &ChannelTurnOptions {
@@ -397,43 +466,31 @@ impl TurnExecutor {
                 },
             )
             .await;
-        let report = match outcome {
-            Ok(report) => report,
-            Err(error) => {
-                self.release_hold(payer.as_ref(), reservation).await;
-                return Err(error);
+        if let Some((payer, reservation, meter)) = billing {
+            let usage = *meter.usage.lock().unwrap();
+            let cost = self.credits.price(&meter.model).cost_uc(
+                usage.uncached_input_tokens,
+                usage.cached_input_tokens,
+                usage.output_tokens,
+            );
+            if cost == 0 {
+                self.release_hold(&payer, reservation).await;
+            } else {
+                match self
+                    .credits
+                    .settle(&payer, reservation, &meter.model, usage, &message.id)
+                    .await
+                {
+                    Ok(Some(_)) => {}
+                    // A retry took a fresh hold, but the message was already charged.
+                    Ok(None) => self.release_hold(&payer, reservation).await,
+                    Err(error) => warn!(error = %error, "Could not settle a turn's credit"),
+                }
             }
-        };
-
-        // A turn that addressed nobody charged nothing and gets its hold back;
-        // one that ran is charged for what it used, referenced by the
-        // message id so a re-run of this path cannot charge twice.
-        if report.is_empty() {
-            self.release_hold(payer.as_ref(), reservation).await;
-            return Ok(());
         }
-        if let Some(payer) = &payer {
-            let after = self.store.sum_llm_usage_for_channel(channel_id).await?;
-            let used = usage_delta(&before, &after);
-            if let Err(error) = self
-                .credits
-                .settle(
-                    payer,
-                    reservation,
-                    &self.model,
-                    cowbot_service::TurnUsage {
-                        uncached_input_tokens: used.uncached_input_tokens,
-                        cached_input_tokens: used.cached_input_tokens,
-                        output_tokens: used.output_tokens,
-                    },
-                    &message.id,
-                )
-                .await
-            {
-                // A settlement failure must not fail a turn that already
-                // answered; the operator sees it in the log.
-                warn!(error = %error, "Could not settle a turn's credit");
-            }
+        let report = outcome?;
+        if report.is_empty() {
+            return Ok(());
         }
         info!(
             channel = %channel_id.0,
@@ -510,6 +567,70 @@ mod tests {
     use super::*;
     use cowbot_core::agent::AgentProfile;
     use cowbot_service::bootstrap_local;
+
+    use std::sync::atomic::{AtomicU32, Ordering};
+    use tokio::sync::Notify;
+
+    #[derive(Default)]
+    struct GatedProvider {
+        calls: AtomicU32,
+        first_entered: Notify,
+        release_first: Notify,
+    }
+
+    #[async_trait::async_trait]
+    impl LlmProvider for GatedProvider {
+        fn name(&self) -> &str {
+            "gated-test"
+        }
+
+        async fn chat_complete(
+            &self,
+            _: &ChatCompletionRequest,
+        ) -> CowResult<ChatCompletionResponse> {
+            let call = self.calls.fetch_add(1, Ordering::SeqCst);
+            if call == 0 {
+                self.first_entered.notify_one();
+                self.release_first.notified().await;
+            }
+            Ok(ChatCompletionResponse {
+                content: Some("Test reply".into()),
+                tool_calls: vec![],
+                finish_reason: None,
+                usage: Some(TokenUsage {
+                    uncached_input_tokens: 10 + call * 20,
+                    cached_input_tokens: 4,
+                    output_tokens: 3,
+                    ..TokenUsage::default()
+                }),
+                raw_usage: None,
+            })
+        }
+    }
+
+    async fn billed_executor(store: &Store, provider: Arc<GatedProvider>) -> Arc<TurnExecutor> {
+        let directory = tempfile::tempdir().unwrap();
+        let credits = CreditService::new(
+            store.clone(),
+            cowbot_service::CreditPolicy::Enforced,
+            crate::config::parse_pricing(r#"{"mock":{"input":1,"output":2,"cached":0.5}}"#)
+                .unwrap(),
+        );
+        TurnExecutor::with_provider(
+            store.clone(),
+            EventBus::default_bus(),
+            provider,
+            "mock".into(),
+            None,
+            None,
+            directory.path(),
+            std::time::Duration::from_secs(5),
+            ServerProfile::Hosted,
+        )
+        .await
+        .unwrap()
+        .with_credits(credits)
+    }
 
     async fn store_with_workspace() -> (Store, WorkspaceId) {
         let store = Store::connect_in_memory().await.unwrap();
@@ -648,18 +769,9 @@ mod tests {
             .create_channel(&workspace_id, "general", "test channel")
             .await
             .unwrap();
-        let credits = CreditService::new(
-            store.clone(),
-            cowbot_service::CreditPolicy::Enforced,
-            cowbot_core::credit::PriceTable::new(Default::default()).with_default(
-                cowbot_core::credit::ModelPrice {
-                    input_per_mtok: 1.0,
-                    output_per_mtok: 2.0,
-                    cached_per_mtok: None,
-                },
-            ),
-        );
-        let executor = executor(store.clone()).await.with_credits(credits);
+        let provider = Arc::new(GatedProvider::default());
+        provider.release_first.notify_one();
+        let executor = billed_executor(&store, provider.clone()).await;
 
         let message = cowbot_service::ChannelService::new(store.clone(), EventBus::default_bus())
             .post_thread_message(
@@ -683,57 +795,117 @@ mod tests {
             .iter()
             .any(|stored| matches!(stored.sender, cowbot_core::channel::Sender::Agent(_)));
         assert!(!answered, "no agent may answer without credit");
+        assert_eq!(provider.calls.load(Ordering::SeqCst), 0);
+        assert_eq!(
+            store
+                .credit_ledger(&UserId("someone".into()), 10, 0)
+                .await
+                .unwrap()
+                .0,
+            0
+        );
     }
 
     #[tokio::test]
-    async fn a_charged_turn_debits_the_senders_wallet() {
+    async fn an_unpriced_conversation_model_never_reaches_the_provider() {
         let (store, workspace_id) = store_with_workspace().await;
         let agent = AgentProfile::new("Helper", "assistant", "answer questions", "a test agent");
         store.upsert_agent(&workspace_id, &agent).await.unwrap();
-        let channel = cowbot_service::ChannelService::new(store.clone(), EventBus::default_bus())
+        let conversation = cowbot_service::ConversationService::new(
+            store.clone(),
+            EventBus::default_bus(),
+            workspace_id,
+        )
+        .create(None, &agent.id, None, "unpriced")
+        .await
+        .unwrap();
+        let provider = Arc::new(GatedProvider::default());
+        provider.release_first.notify_one();
+        let executor = billed_executor(&store, provider.clone()).await;
+        let message = ChannelMessage::new(
+            conversation.id.clone(),
+            Sender::User("someone".into()),
+            "hello",
+        );
+        let error = executor
+            .reply(&conversation.id, &message)
+            .await
+            .unwrap_err();
+        assert!(error.to_string().contains("'unpriced'"));
+        assert_eq!(provider.calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn overlapping_turns_charge_only_their_own_senders() {
+        let (store, workspace_id) = store_with_workspace().await;
+        let channels = cowbot_service::ChannelService::new(store.clone(), EventBus::default_bus());
+        let channel = channels
             .create_channel(&workspace_id, "general", "test channel")
             .await
             .unwrap();
-        let sender = cowbot_core::identity::UserId::random();
-        let user = cowbot_core::identity::User {
-            id: sender.clone(),
-            name: "Sender".into(),
-            email: "sender@example.com".into(),
-            password_hash: "hash".into(),
-            avatar: String::new(),
-            created_at: chrono::Utc::now(),
-        };
-        store.create_user(&user).await.unwrap();
-        let credits = CreditService::new(
-            store.clone(),
-            cowbot_service::CreditPolicy::Enforced,
-            cowbot_core::credit::PriceTable::new(Default::default()).with_default(
-                cowbot_core::credit::ModelPrice {
-                    input_per_mtok: 1.0,
-                    output_per_mtok: 2.0,
-                    cached_per_mtok: None,
-                },
-            ),
-        );
-        credits.grant_signup(&sender, 5_000_000).await.unwrap();
-        let executor = executor(store.clone()).await.with_credits(credits);
+        let provider = Arc::new(GatedProvider::default());
+        let executor = billed_executor(&store, provider.clone()).await;
+        let mut turns = Vec::new();
+        const BALANCE: i64 = 5_000_000;
+        for name in ["First", "Second"] {
+            let agent = AgentProfile::new(name, "assistant", "answer questions", "a test agent");
+            store.upsert_agent(&workspace_id, &agent).await.unwrap();
+            let sender = UserId::random();
+            store
+                .create_user(&cowbot_core::identity::User {
+                    id: sender.clone(),
+                    name: name.into(),
+                    email: format!("{name}@example.com"),
+                    password_hash: "hash".into(),
+                    avatar: String::new(),
+                    created_at: chrono::Utc::now(),
+                })
+                .await
+                .unwrap();
+            executor
+                .credits
+                .grant_signup(&sender, BALANCE)
+                .await
+                .unwrap();
+            let message = channels
+                .post_thread_message(
+                    &channel.id,
+                    Sender::User(sender.0.clone()),
+                    &format!("@{name} hello"),
+                    None,
+                )
+                .await
+                .unwrap();
+            turns.push((sender, message));
+        }
+        let (_, first) = &turns[0];
+        let (_, second) = &turns[1];
+        tokio::time::timeout(std::time::Duration::from_secs(10), async {
+            let first_reply = executor.reply(&channel.id, first);
+            let second_reply = async {
+                provider.first_entered.notified().await;
+                executor.reply(&channel.id, second).await.unwrap();
+                provider.release_first.notify_one();
+            };
+            let (result, ()) = tokio::join!(first_reply, second_reply);
+            result.unwrap();
+        })
+        .await
+        .expect("both replies must reach the provider without serializing the channel");
 
-        let message = cowbot_service::ChannelService::new(store.clone(), EventBus::default_bus())
-            .post_thread_message(
-                &channel.id,
-                cowbot_core::channel::Sender::User(sender.0.clone()),
-                &format!("@{} what is the plan?", agent.name),
-                None,
-            )
-            .await
-            .unwrap();
-        executor.reply(&channel.id, &message).await.unwrap();
-
-        let account = store.credit_account(&sender).await.unwrap();
-        assert!(
-            account.balance_uc < 5_000_000,
-            "the sender pays for the turn that ran"
-        );
-        assert_eq!(account.reserved_uc, 0, "the hold is released by settlement");
+        assert_eq!(provider.calls.load(Ordering::SeqCst), 2);
+        for ((sender, message), charge) in turns.iter().zip([18, 38]) {
+            let account = store.credit_account(sender).await.unwrap();
+            assert_eq!(account.balance_uc, BALANCE - charge);
+            assert_eq!(account.reserved_uc, 0);
+            let (_, ledger) = store.credit_ledger(sender, 10, 0).await.unwrap();
+            let usage: Vec<_> = ledger
+                .iter()
+                .filter(|entry| entry.kind == cowbot_core::credit::CreditLedgerKind::Usage)
+                .collect();
+            assert_eq!(usage.len(), 1);
+            assert_eq!(usage[0].amount_uc, -charge);
+            assert_eq!(usage[0].reference.as_deref(), Some(message.id.as_str()));
+        }
     }
 }

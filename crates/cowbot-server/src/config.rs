@@ -403,7 +403,38 @@ impl ServerConfig {
             config.registration_enabled = true;
         }
         config.llm = ServerLlmConfig::from_env()?;
+        config.validate_pricing()?;
         Ok(config)
+    }
+
+    fn validate_pricing(&self) -> Result<(), String> {
+        if let Some(llm) = self.llm.as_ref().filter(|_| self.profile.is_hosted()) {
+            require_model_price(&self.pricing, &llm.model)?;
+        }
+        Ok(())
+    }
+}
+
+/// Both startup and hosted conversation replies must reject unpriced models.
+pub(crate) fn require_model_price(
+    prices: &cowbot_core::credit::PriceTable,
+    model: &str,
+) -> Result<(), String> {
+    if prices.get(model).is_some_and(|price| {
+        price.input_per_mtok.is_finite()
+            && price.input_per_mtok > 0.0
+            && price.output_per_mtok.is_finite()
+            && price.output_per_mtok > 0.0
+            && price
+                .cached_per_mtok
+                .is_none_or(|rate| rate.is_finite() && rate >= 0.0)
+    }) {
+        Ok(())
+    } else {
+        Err(format!(
+            "hosted model '{model}' requires a valid entry in COWBOT_SERVER_PRICING_FILE \
+             (positive input and output rates; optional nonnegative cached rate)"
+        ))
     }
 }
 
@@ -465,6 +496,41 @@ pub fn parse_pricing(text: &str) -> Result<cowbot_core::credit::PriceTable, Stri
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn hosted_startup_requires_a_valid_price_for_the_configured_model() {
+        let mut config = ServerConfig {
+            profile: ServerProfile::Hosted,
+            llm: Some(ServerLlmConfig {
+                protocol: ServerLlmProtocol::Mock,
+                base_url: None,
+                api_key: None,
+                model: "mock".into(),
+                context_window: None,
+                max_output_tokens: None,
+            }),
+            ..ServerConfig::default()
+        };
+        for table in [
+            "{}",
+            r#"{"other":{"input":1,"output":2}}"#,
+            r#"{"mock":{"input":0,"output":0}}"#,
+            r#"{"mock":{"input":1,"output":-2}}"#,
+            r#"{"mock":{"input":1,"output":2,"cached":-1}}"#,
+        ] {
+            config.pricing = parse_pricing(table).unwrap();
+            let error = config.validate_pricing().unwrap_err();
+            assert!(error.contains("'mock'") && error.contains("COWBOT_SERVER_PRICING_FILE"));
+        }
+        config.pricing = parse_pricing(r#"{"mock":{"input":1,"output":2,"cached":0}}"#).unwrap();
+        config.validate_pricing().unwrap();
+        config.pricing = Default::default();
+        config.profile = ServerProfile::SelfHosted;
+        config.validate_pricing().unwrap();
+        config.profile = ServerProfile::Hosted;
+        config.llm = None;
+        config.validate_pricing().unwrap();
+    }
+
     use super::*;
 
     #[test]

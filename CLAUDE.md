@@ -167,7 +167,7 @@ Phase 1 (local MVP) is complete and Phase 2 milestones 2.1–2.5 are implemented
 **Known gaps** (do not assume these exist):
 
 - Multi-user concurrency defence when two people edit the same agent or rule; server-side rate limiting for shared deployments; a per-workspace token budget and a per-workspace model provider table (the server reads one provider from the environment).
-- The hosted profile's credits have no payment provider (redeem codes only), no external identity (GitHub/Google), and no per-workspace wallet; two concurrent turns in one channel settle by a channel-level usage delta (ADR-0077).
+- The hosted profile's credits have no payment provider (redeem codes only), no external identity (GitHub/Google), and no per-workspace wallet; settlement uses usage reported for each reply invocation (ADR-0077).
 - Streaming or stopping a turn that runs in another device's desktop process (a server-run turn does both).
 - Membership has no live event: the member list is a snapshot on open plus a Refresh button. Nothing sends invitation mail, so a code travels however the inviter chose to send it. The app manages the roster of the workspace it has open but cannot create a workspace (ADR-0066).
 - Hierarchical orchestration / DAG workflows; the remaining ADR-0006 deferred items (hierarchical manager/DAG process types, the full OpenMausBot rule set).

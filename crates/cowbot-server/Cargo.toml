@@ -27,6 +27,7 @@ cowbot-slack = { workspace = true }
 # Feishu is the fourth, over its long connection (ADR-0061).
 cowbot-feishu = { workspace = true }
 
+async-trait = { workspace = true }
 axum = { version = "0.8", features = ["ws"] }
 tokio = { workspace = true }
 serde = { workspace = true }
