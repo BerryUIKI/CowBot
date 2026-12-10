@@ -374,6 +374,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      # Publishing and marking latest cannot be one request. 0.1.22 proved it:
+      # a PATCH with `draft=false` and `make_latest=true` published the release
+      # and left the pointer on the previous tag. The flag is honoured only on a
+      # release that is already published, so the second call needs the first to
+      # have landed.
+      #
+      # `-f`, not `-F`: the endpoint takes make_latest as one of the strings
+      # "true", "false" or "legacy", and typed inference sends a JSON boolean,
+      # which it refuses with 422.
       - name: Publish
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -382,18 +391,22 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # `-f`, not `-F`: this endpoint takes make_latest as one of the strings
-          # "true", "false" or "legacy", and typed inference sends a JSON boolean,
-          # which it refuses with 422.
           gh api -X PATCH "repos/$REPO/releases/$RELEASE_ID" \
             -f draft=false \
-            -f make_latest=true \
             --jq '.tag_name + " published"'
 
-      # The endpoint the app itself reads, from tauri.conf.json, not the API's
-      # idea of current. GitHub serves latest.json through a CDN, so the pointer
-      # moves before this content does; the retry is for that gap, and is why the
-      # point of the job can be asserted rather than assumed.
+      - name: Mark it the latest release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RELEASE_ID: ${{ needs.prepare-release.outputs.release_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api -X PATCH "repos/$REPO/releases/$RELEASE_ID" \
+            -f make_latest=true \
+            --jq '"now the latest release: " + .tag_name'
+
       - name: Confirm the update channel serves this tag
         env:
           TAG: ${{ github.ref_name }}
