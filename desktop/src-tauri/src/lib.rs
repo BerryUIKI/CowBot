@@ -344,12 +344,33 @@ pub fn run() {
 }
 
 /// Resolve the paths startup needs and decide whether the database can open.
+///
+/// A database that is older than this build is upgraded here, behind a backup,
+/// rather than on a confirmation screen (ADR-0082): the only answers that screen
+/// offered were "upgrade" and "back up and upgrade", so it was a click that
+/// every user had to make and none could decide differently. A backup that could
+/// not be written is the one case worth asking about, and it lands on the same
+/// screen with the error.
+///
+/// The other states keep their screens because they are real decisions: a
+/// database from a newer build must be restored or replaced by the user, a
+/// database that cannot be read needs a choice, and an unreachable server offers
+/// retry, local, or quit.
 fn initialize(app: &tauri::App) {
     match prepare(app) {
         Ok(state) => {
-            let ready = state.status().is_ready();
+            // An upgrade needs a backup first, and a backup that fails turns
+            // the pending upgrade into a question after all.
+            let upgrading = match state.back_up_pending_upgrade() {
+                Ok(upgrading) => upgrading,
+                Err(error) => {
+                    mark_upgrade_blocked(&state, &error);
+                    false
+                }
+            };
+            let open = upgrading || state.status().is_ready();
             app.manage(state);
-            if ready {
+            if open {
                 if let Err(error) = tauri::async_runtime::block_on(finish(app.handle())) {
                     mark_failed(app.handle(), &error);
                 }
@@ -616,4 +637,13 @@ pub(crate) fn mark_failed(app: &tauri::AppHandle, error: &str) {
     let state = app.state::<startup::StartupState>();
     let status = state.failure(error.to_string());
     state.set_status(status);
+}
+
+/// Keep the upgrade question on screen because its backup could not be written.
+///
+/// The status stays `Upgrade` — the database is still older than this build and
+/// still needs a decision — and the error is recorded as the pending startup
+/// failure so the window shows why the automatic path stopped.
+fn mark_upgrade_blocked(state: &startup::StartupState, error: &str) {
+    state.record_upgrade_error(error.to_string());
 }

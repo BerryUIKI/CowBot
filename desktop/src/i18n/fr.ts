@@ -1547,14 +1547,14 @@ export const fr: Catalog = {
   startup: {
     loading: "Démarrage de CowBot…",
     kicker: "Base de données de l’espace de travail",
-    upgradeTitle: "Mise à niveau de la base de données",
+    upgradeTitle: "La base de données n'a pas pu être sauvegardée",
     upgradeCopy:
       "Cet espace de travail utilise la version de schéma {current}. CowBot le met à niveau vers la version de schéma {target}.",
     upgradeOneWay:
       "La mise à niveau est irréversible : une version antérieure de CowBot ne peut pas ouvrir la base mise à niveau.",
-    backupHint: "« Sauvegarder et mettre à niveau » écrit une copie ici :",
-    upgradeAction: "Mettre à niveau",
-    upgradeBackupAction: "Sauvegarder et mettre à niveau",
+    upgradeBlocked: "La copie n'a pas pu être écrite, donc la mise à niveau n'a pas eu lieu. {message}",
+    backupHint: "La copie est écrite ici :",
+    upgradeRetry: "Réessayer",
     newerTitle:
       "Cet espace de travail a été créé par une version plus récente de CowBot",
     newerCopy:

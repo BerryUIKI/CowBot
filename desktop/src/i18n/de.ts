@@ -1558,14 +1558,14 @@ export const de: Catalog = {
   startup: {
     loading: "CowBot wird gestartet…",
     kicker: "Arbeitsbereichsdatenbank",
-    upgradeTitle: "Datenbank-Upgrade",
+    upgradeTitle: "Die Datenbank konnte nicht gesichert werden",
     upgradeCopy:
       "Dieser Arbeitsbereich verwendet Schemaversion {current}. CowBot aktualisiert ihn auf Schemaversion {target}.",
     upgradeOneWay:
       "Das Upgrade ist nicht umkehrbar: Eine ältere CowBot-Version kann die aktualisierte Datenbank nicht öffnen.",
-    backupHint: "„Sichern und aktualisieren“ schreibt eine Kopie hierhin:",
-    upgradeAction: "Aktualisieren",
-    upgradeBackupAction: "Sichern und aktualisieren",
+    upgradeBlocked: "Die Kopie konnte nicht geschrieben werden, deshalb wurde nicht aktualisiert. {message}",
+    backupHint: "Die Kopie wird hierhin geschrieben:",
+    upgradeRetry: "Erneut versuchen",
     newerTitle: "Dieser Arbeitsbereich wurde von einer neueren CowBot-Version erstellt",
     newerCopy:
       "Die Datenbank verwendet Schemaversion {current}, diese CowBot-Version unterstützt jedoch Schemaversion {target}. Das Öffnen mit dieser Version könnte sie beschädigen.",

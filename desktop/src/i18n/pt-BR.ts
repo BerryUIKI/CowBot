@@ -1517,14 +1517,14 @@ export const ptBR: Catalog = {
   startup: {
     loading: "Iniciando o CowBot…",
     kicker: "Banco de dados do espaço de trabalho",
-    upgradeTitle: "Atualização do banco de dados",
+    upgradeTitle: "Não foi possível fazer o backup do banco de dados",
     upgradeCopy:
       "Este espaço de trabalho usa a versão de esquema {current}. O CowBot o atualiza para a versão de esquema {target}.",
     upgradeOneWay:
       "A atualização é irreversível: uma versão mais antiga do CowBot não consegue abrir o banco de dados atualizado.",
-    backupHint: "Fazer backup e atualizar grava uma cópia aqui:",
-    upgradeAction: "Atualizar",
-    upgradeBackupAction: "Fazer backup e atualizar",
+    upgradeBlocked: "A cópia não pôde ser gravada, então a atualização não foi executada. {message}",
+    backupHint: "A cópia é gravada aqui:",
+    upgradeRetry: "Tentar novamente",
     newerTitle: "Este espaço de trabalho foi criado por um CowBot mais recente",
     newerCopy:
       "O banco de dados usa a versão de esquema {current}, mas este CowBot oferece a versão de esquema {target}. Abri-lo com esta versão pode danificá-lo.",

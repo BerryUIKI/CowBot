@@ -1486,13 +1486,13 @@ export const zhCN: Catalog = {
   startup: {
     loading: "正在启动 CowBot…",
     kicker: "工作区数据库",
-    upgradeTitle: "数据库升级",
+    upgradeTitle: "数据库无法备份",
     upgradeCopy:
       "这个工作区使用结构版本 {current}，CowBot 会升级到结构版本 {target}。",
     upgradeOneWay: "升级是单向的：旧版 CowBot 无法打开升级后的数据库。",
-    backupHint: "“备份并升级”会在这里写入一份副本：",
-    upgradeAction: "升级",
-    upgradeBackupAction: "备份并升级",
+    upgradeBlocked: "副本写入失败，升级没有进行。{message}",
+    backupHint: "副本会写在这里：",
+    upgradeRetry: "重试",
     newerTitle: "这个工作区由更新版本的 CowBot 创建",
     newerCopy:
       "数据库的结构版本是 {current}，当前 CowBot 只提供到 {target}。用这个版本打开可能损坏数据。",

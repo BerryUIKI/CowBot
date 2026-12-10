@@ -1438,13 +1438,13 @@ export const zhTW: Catalog = {
   "startup": {
     "loading": "正在啟動 CowBot…",
     "kicker": "工作區資料庫",
-    "upgradeTitle": "資料庫升級",
+    "upgradeTitle": "資料庫無法備份",
     "upgradeCopy":
       "這個工作區使用結構版本 {current}，CowBot 會升級到結構版本 {target}。",
     "upgradeOneWay": "升級是單向的：舊版 CowBot 無法開啟升級後的資料庫。",
-    "backupHint": "「備份並升級」會在這裡寫入一份副本：",
-    "upgradeAction": "升級",
-    "upgradeBackupAction": "備份並升級",
+    "backupHint": "副本會寫在這裡：",
+    "upgradeBlocked": "副本寫入失敗，升級沒有進行。{message}",
+    "upgradeRetry": "重試",
     "newerTitle": "這個工作區由更新版本的 CowBot 建立",
     "newerCopy":
       "資料庫的結構版本是 {current}，目前 CowBot 只提供到 {target}。用這個版本開啟可能損壞資料。",

@@ -1517,14 +1517,14 @@ export const id: Catalog = {
   startup: {
     loading: "Memulai CowBot…",
     kicker: "Basis data ruang kerja",
-    upgradeTitle: "Peningkatan basis data",
+    upgradeTitle: "Basis data tidak dapat dicadangkan",
     upgradeCopy:
       "Ruang kerja ini menggunakan versi skema {current}. CowBot akan meningkatkannya ke versi skema {target}.",
     upgradeOneWay:
       "Peningkatan bersifat satu arah: CowBot versi lama tidak dapat membuka basis data yang sudah ditingkatkan.",
-    backupHint: "Cadangkan dan tingkatkan akan menulis salinan di sini:",
-    upgradeAction: "Tingkatkan",
-    upgradeBackupAction: "Cadangkan dan tingkatkan",
+    upgradeBlocked: "Salinan tidak dapat ditulis, jadi pemutakhiran tidak dijalankan. {message}",
+    backupHint: "Salinan ditulis di sini:",
+    upgradeRetry: "Coba lagi",
     newerTitle: "Ruang kerja ini dibuat oleh CowBot yang lebih baru",
     newerCopy:
       "Basis data menggunakan versi skema {current}, tetapi CowBot ini menyediakan versi skema {target}. Membukanya dengan versi ini dapat merusaknya.",

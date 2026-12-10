@@ -1534,14 +1534,14 @@ export const it: Catalog = {
   startup: {
     loading: "Avvio di CowBot…",
     kicker: "Database dello spazio di lavoro",
-    upgradeTitle: "Aggiornamento del database",
+    upgradeTitle: "Non è stato possibile eseguire il backup del database",
     upgradeCopy:
       "Questo spazio di lavoro usa la versione dello schema {current}. CowBot lo aggiorna alla versione dello schema {target}.",
     upgradeOneWay:
       "L’aggiornamento è irreversibile: una versione precedente di CowBot non può aprire il database aggiornato.",
-    backupHint: "L’opzione «Esegui backup e aggiorna» scrive una copia qui:",
-    upgradeAction: "Aggiorna",
-    upgradeBackupAction: "Esegui backup e aggiorna",
+    upgradeBlocked: "La copia non è stata scritta, quindi l'aggiornamento non è stato eseguito. {message}",
+    backupHint: "La copia viene scritta qui:",
+    upgradeRetry: "Riprova",
     newerTitle: "Questo spazio di lavoro è stato creato da una versione più recente di CowBot",
     newerCopy:
       "Il database usa la versione dello schema {current}, ma questa versione di CowBot fornisce la versione dello schema {target}. Aprirlo con questa versione potrebbe danneggiarlo.",

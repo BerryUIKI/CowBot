@@ -1511,14 +1511,14 @@ export const hi: Catalog = {
   startup: {
     loading: "CowBot शुरू हो रहा है…",
     kicker: "कार्यक्षेत्र डेटाबेस",
-    upgradeTitle: "डेटाबेस अपग्रेड",
+    upgradeTitle: "डेटाबेस का बैकअप नहीं लिया जा सका",
     upgradeCopy:
       "यह कार्यक्षेत्र स्कीमा संस्करण {current} का उपयोग करता है। CowBot इसे स्कीमा संस्करण {target} में अपग्रेड करेगा।",
     upgradeOneWay:
       "अपग्रेड एकतरफ़ा है: पुराना CowBot अपग्रेड किया गया डेटाबेस नहीं खोल सकता।",
-    backupHint: "बैकअप लेकर अपग्रेड करने पर यहाँ एक प्रति लिखी जाती है:",
-    upgradeAction: "अपग्रेड करें",
-    upgradeBackupAction: "बैकअप लें और अपग्रेड करें",
+    upgradeBlocked: "कॉपी नहीं लिखी जा सकी, इसलिए अपग्रेड नहीं चला। {message}",
+    backupHint: "कॉपी यहाँ लिखी जाती है:",
+    upgradeRetry: "फिर कोशिश करें",
     newerTitle: "यह कार्यक्षेत्र नए CowBot द्वारा बनाया गया है",
     newerCopy:
       "डेटाबेस स्कीमा संस्करण {current} का उपयोग करता है, लेकिन यह CowBot स्कीमा संस्करण {target} देता है। इसे इस संस्करण से खोलने पर नुकसान हो सकता है।",
