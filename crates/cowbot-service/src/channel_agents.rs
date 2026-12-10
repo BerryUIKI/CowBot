@@ -86,6 +86,50 @@ impl Default for ChannelTurnOptions {
     }
 }
 
+/// What kind of room the model is speaking into.
+///
+/// Without this the model knew what it could do but not where, so a group
+/// channel — which has no roster at all — was described to the user as if it had
+/// one, with a menu path invented to go with it (issue #324). The three kinds
+/// differ in exactly the way that answer got wrong.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Room {
+    /// An agent's direct conversation: one agent, messages reach it without a
+    /// mention.
+    Direct,
+    /// A user-created conversation: a fixed roster of two to eight agents.
+    Conversation,
+    /// A group channel: no membership, and an agent answers only when the
+    /// message mentions it.
+    GroupChannel,
+}
+
+impl Room {
+    /// The sentence describing the room's addressable set to the model.
+    pub(crate) fn sentence(&self) -> &'static str {
+        match self {
+            Self::Direct => {
+                "Room: this is a direct conversation with one agent. Every message \
+                 in it reaches that agent, with or without a mention."
+            }
+            Self::Conversation => {
+                "Room: this is a group conversation with a fixed roster of agents. \
+                 The roster is chosen once, when the conversation is created, and \
+                 cannot be changed afterwards: adding or removing an agent means \
+                 creating a new conversation. Agents on the roster are addressed \
+                 with @name, or with @team to reach every one of them."
+            }
+            Self::GroupChannel => {
+                "Room: this is a group channel. It has no member list — every agent \
+                 in the workspace can be addressed here, and an agent answers only \
+                 when the message mentions it by name. There is no panel anywhere \
+                 for adding agents to a channel, and none is needed: a channel has \
+                 no membership to edit."
+            }
+        }
+    }
+}
+
 /// Execution and possible delivery surfaces for the prompt (ADR-0074).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum WhereFrom {
@@ -304,6 +348,13 @@ impl ChannelAgentService {
         let agents = self.store.list_agents(&self.workspace_id).await?;
         let direct = channel.agent_id.is_some();
 
+        // The room the model is speaking into, so it describes the right one.
+        let room = if direct {
+            Room::Direct
+        } else {
+            Room::GroupChannel
+        };
+
         // A direct conversation has exactly one addressee: its agent answers
         // every message, so the user never has to type an @mention. Mentions
         // in a direct conversation are plain text, including @team.
@@ -412,6 +463,7 @@ impl ChannelAgentService {
                 &agents,
                 agent,
                 &options.where_from,
+                &room,
                 options.platform_context.as_deref(),
             );
             scheduler.register_agent(agent.clone(), llm.clone(), tools.clone(), model);
@@ -546,10 +598,21 @@ impl ChannelAgentService {
         // Strip the addressing mention so the model sees the question itself.
         let content = strip_addressing_mention(question, &agent.name);
 
+        // The same room description a normal turn gets: a side question is
+        // answered inside the same room and can be asked about it.
+        let room = if channel.is_conversation() {
+            Room::Conversation
+        } else if channel.agent_id.is_some() {
+            Room::Direct
+        } else {
+            Room::GroupChannel
+        };
+
         let platform = Self::platform_context(
             &agents,
             &agent,
             &options.where_from,
+            &room,
             options.platform_context.as_deref(),
         );
         let draft = format!(
@@ -729,6 +792,7 @@ impl ChannelAgentService {
         agents: &[AgentProfile],
         agent: &AgentProfile,
         where_from: &WhereFrom,
+        room: &Room,
         extra: Option<&str>,
     ) -> String {
         let mut roster = agents
@@ -755,13 +819,16 @@ impl ChannelAgentService {
 
         format!(
             "Environment: {where_from}.\n\n\
+             {room}\n\n\
              Workspace agents:\n{roster}\n\n\
              {capabilities}\n\n\
              Rendering: {rendering}\n\n\
-             Rules: reply in the language of the latest user message. Do not claim tools, \
+             Rules: reply in the language of the latest user message. Describe only the \
+             rooms and menus this environment actually has. Do not claim tools, \
              permissions, or integrations you do not have. If an action is unavailable, \
              explain the limitation and suggest an appropriate next step.{extra}",
             where_from = where_from.sentence(),
+            room = room.sentence(),
             roster = roster.join("\n"),
             capabilities = capability_paragraph(agent),
             extra = extra,
@@ -1116,8 +1183,20 @@ mod tests {
         let agents = vec![quiet.clone(), loud.clone()];
         let desktop = WhereFrom::Desktop;
 
-        let quiet_context = ChannelAgentService::platform_context(&agents, &quiet, &desktop, None);
-        let loud_context = ChannelAgentService::platform_context(&agents, &loud, &desktop, None);
+        let quiet_context = ChannelAgentService::platform_context(
+            &agents,
+            &quiet,
+            &desktop,
+            &Room::GroupChannel,
+            None,
+        );
+        let loud_context = ChannelAgentService::platform_context(
+            &agents,
+            &loud,
+            &desktop,
+            &Room::GroupChannel,
+            None,
+        );
 
         assert!(quiet_context.contains("no workspace action tools"));
         assert!(loud_context.contains("create_channel creates a group channel"));
@@ -1138,7 +1217,13 @@ mod tests {
             platform: IntegrationKind::Telegram,
         };
 
-        let context = ChannelAgentService::platform_context(&agents, &agent, &bridged, None);
+        let context = ChannelAgentService::platform_context(
+            &agents,
+            &agent,
+            &bridged,
+            &Room::GroupChannel,
+            None,
+        );
 
         // The reader is on the platform, not in the desktop window.
         assert!(context.contains("Telegram"), "{context}");
@@ -1149,15 +1234,63 @@ mod tests {
         assert!(!context.contains("Do not invent or refer"), "{context}");
     }
 
+    /// The regression behind issue #324: a group channel has no roster, but the
+    /// model was told only what it could do, never which room it was in, so it
+    /// answered with a roster and a "Settings → Members" panel that do not
+    /// exist. Each room now says what it actually is.
+    #[test]
+    fn each_room_is_described_as_what_it_is() {
+        let agent = agent_with_tools(&["read_file"]);
+        let agents = vec![agent.clone()];
+        let desktop = WhereFrom::Desktop;
+
+        let group = ChannelAgentService::platform_context(
+            &agents,
+            &agent,
+            &desktop,
+            &Room::GroupChannel,
+            None,
+        );
+        // A group channel has no membership, and the model must not offer to
+        // edit one or to point at a panel for it.
+        assert!(group.contains("no member list"), "{group}");
+        assert!(group.contains("mentions it by name"), "{group}");
+        assert!(group.contains("no panel anywhere"), "{group}");
+
+        let conversation = ChannelAgentService::platform_context(
+            &agents,
+            &agent,
+            &desktop,
+            &Room::Conversation,
+            None,
+        );
+        assert!(conversation.contains("fixed roster"), "{conversation}");
+        assert!(!conversation.contains("no member list"), "{conversation}");
+
+        let direct =
+            ChannelAgentService::platform_context(&agents, &agent, &desktop, &Room::Direct, None);
+        assert!(direct.contains("with or without a mention"), "{direct}");
+        assert!(!direct.contains("fixed roster"), "{direct}");
+    }
     #[test]
     fn a_desktop_workspace_is_still_described_as_one() {
         let agent = agent_with_tools(&["read_file"]);
         let agents = vec![agent.clone()];
 
-        let desktop =
-            ChannelAgentService::platform_context(&agents, &agent, &WhereFrom::Desktop, None);
-        let server =
-            ChannelAgentService::platform_context(&agents, &agent, &WhereFrom::Server, None);
+        let desktop = ChannelAgentService::platform_context(
+            &agents,
+            &agent,
+            &WhereFrom::Desktop,
+            &Room::GroupChannel,
+            None,
+        );
+        let server = ChannelAgentService::platform_context(
+            &agents,
+            &agent,
+            &WhereFrom::Server,
+            &Room::GroupChannel,
+            None,
+        );
 
         assert!(desktop.contains("local workspace"), "{desktop}");
         assert!(desktop.contains("```html"), "{desktop}");
@@ -1184,8 +1317,13 @@ mod tests {
         ];
 
         for environment in environments {
-            let context =
-                ChannelAgentService::platform_context(&agents, &agent, &environment, None);
+            let context = ChannelAgentService::platform_context(
+                &agents,
+                &agent,
+                &environment,
+                &Room::GroupChannel,
+                None,
+            );
             // `roster.join("\n")` and the `\n\n` separators are the only
             // whitespace runs the prompt is meant to contain.
             assert!(
