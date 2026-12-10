@@ -2,6 +2,14 @@ name: Release desktop
 
 on:
   workflow_dispatch:
+    # Only `verify-latest` reads this. The build jobs already skip a manual run
+    # without a tag, and a manual run with a tag still uploads workflow
+    # artifacts rather than opening a release.
+    inputs:
+      tag:
+        description: "Tag whose update channel to check, for example v0.1.21"
+        required: false
+        type: string
   push:
     tags:
       - "v*"
@@ -38,6 +46,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       release_id: ${{ steps.create.outputs.release_id }}
+      notes_source: ${{ steps.create.outputs.notes_source }}
     steps:
       - uses: actions/checkout@v4
 
@@ -76,19 +85,36 @@ jobs:
             exit 1
           fi
 
-          body=$(printf '%s\n\n%s' \
-            "Unsigned CowBot desktop builds for Windows, macOS, and Linux." \
-            "macOS may require allowing the app in System Settings. Windows may show a SmartScreen prompt. Verify downloads and report issues at https://github.com/BerryUIKI/CowBot/issues.")
+          # A release published without `make_latest` leaves GitHub guessing
+          # which one is newest, and it guessed wrong for 0.1.20: the release had
+          # every asset and a correct latest.json, but `releases/latest` kept
+          # pointing at 0.1.19, so no installed user could ever update to it
+          # (ADR-0083). The draft is published with it set, so the pointer can
+          # only move to the release that is being published.
+          #
+          # The body is the repository's release notes when they exist for this
+          # version; the placeholder otherwise, which a maintainer then writes.
+          notes="docs/releases/${TAG#v}.md"
+          args=(
+            -X POST "repos/$REPO/releases"
+            -f tag_name="$TAG"
+            -f name="CowBot $TAG"
+            -F draft=true
+            -F prerelease=false
+            -F make_latest=true
+          )
+          if [ -f "$notes" ]; then
+            args+=(-F "body=$(cat "$notes")")
+            notes_source="docs"
+          else
+            args+=(-F "body=Unsigned CowBot desktop builds for Windows, macOS, and Linux."$'\n\n'"macOS may require allowing the app in System Settings. Windows may show a SmartScreen prompt. Verify downloads and report issues at https://github.com/BerryUIKI/CowBot/issues.")
+            notes_source="placeholder"
+          fi
 
-          id=$(gh api -X POST "repos/$REPO/releases" \
-            -f tag_name="$TAG" \
-            -f name="CowBot $TAG" \
-            -f body="$body" \
-            -F draft=true \
-            -F prerelease=false \
-            --jq '.id')
-          echo "Created draft release $id for $TAG"
+          id=$(gh api "${args[@]}" --jq '.id')
+          echo "Created draft release $id for $TAG (notes: $notes_source)"
           echo "release_id=$id" >> "$GITHUB_OUTPUT"
+          echo "notes_source=$notes_source" >> "$GITHUB_OUTPUT"
 
   build:
     name: Build ${{ matrix.artifact }}
@@ -297,3 +323,84 @@ jobs:
 
           jq . latest.json
           gh release upload "$TAG" latest.json --repo "$REPO" --clobber
+
+      # What can be checked before publishing: the manifest this release will
+      # serve names its own version and carries every platform. The pointer that
+      # broke 0.1.20 — `releases/latest` staying on the previous tag — cannot be
+      # read before publishing, so `verify-latest` checks it after (ADR-0083).
+      - name: Check the draft is worth publishing
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+          RELEASE_ID: ${{ needs.prepare-release.outputs.release_id }}
+          NOTES_SOURCE: ${{ needs.prepare-release.outputs.notes_source }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          version=$(jq -r .version desktop/src-tauri/tauri.conf.json)
+          manifest=$(gh api "repos/$REPO/releases/$RELEASE_ID" \
+            --jq '.assets[] | select(.name == "latest.json") | .id')
+          body=$(gh api -H "Accept: application/octet-stream" \
+            "repos/$REPO/releases/assets/$manifest")
+
+          served=$(jq -r .version <<< "$body")
+          if [ "$served" != "$version" ]; then
+            echo "latest.json names $served, but this tag is v$version." >&2
+            exit 1
+          fi
+
+          platforms=$(jq -r '.platforms | length' <<< "$body")
+          if [ "$platforms" -lt 5 ]; then
+            echo "latest.json carries $platforms platforms; all five must be present." >&2
+            exit 1
+          fi
+
+          # Not a failure: a draft may carry the placeholder body, and the
+          # maintainer writes the real notes before publishing.
+          if [ "$NOTES_SOURCE" != "docs" ]; then
+            echo "note — no docs/releases/${TAG#v}.md; the draft holds the placeholder body"
+          fi
+          echo "Draft $RELEASE_ID carries v$version for all $platforms platforms."
+
+
+  # The failure 0.1.20 shipped with was invisible from every other job: the
+  # release held all its assets, its latest.json named its own version, and it
+  # was not a draft — but `releases/latest` still pointed at the previous tag, so
+  # no installed user could update to it (ADR-0083). Nothing in the workflow read
+  # that pointer, so nothing noticed.
+  #
+  # This job reads it, and it is manual for one reason: the pointer only moves
+  # when a maintainer publishes, so a job triggered by the tag would either pass
+  # against the previous release or wait on a person. Run it from the Actions
+  # tab with the tag, once the draft is published.
+  verify-latest:
+    name: Confirm the update channel points at a tag
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Read the update channel
+        env:
+          TAG: ${{ inputs.tag }}
+          REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${TAG:-}" ]; then
+            echo "Give this run the tag to verify, for example v0.1.21." >&2
+            exit 1
+          fi
+          # The endpoint is the one the app itself reads, from
+          # desktop/src-tauri/tauri.conf.json, so this asserts what an installed
+          # CowBot sees rather than what the releases API considers current.
+          served=$(curl -fsSL "https://github.com/$REPO/releases/latest/download/latest.json" | jq -r .version)
+          if [ "v$served" != "$TAG" ]; then
+            echo "The update channel serves $served, not $TAG." >&2
+            echo "The release may be published but not the latest one, so an" >&2
+            echo "installed CowBot will not see it. Mark it as the latest release:" >&2
+            echo "  gh api -X PATCH repos/$REPO/releases/<release id> -F make_latest=true" >&2
+            exit 1
+          fi
+          echo "The update channel serves $TAG."
