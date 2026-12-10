@@ -5,6 +5,7 @@ the canonical distribution point; these files keep the notes in the repository.
 
 | Version | Theme |
 | --- | --- |
+| [0.1.22](0.1.22.md) | Releases that actually reach you: publishing moves the update channel |
 | [0.1.21](0.1.21.md) | An account and a wallet: the official API leads Settings → Models, and a server can be handed out |
 | [0.1.20](0.1.20.md) | Approval boundaries restored: opaque commands ask a person, and a prompt names only the tools an agent has |
 | [0.1.19](0.1.19.md) | A picture for people and agents, and a workspace switcher in the sidebar |
