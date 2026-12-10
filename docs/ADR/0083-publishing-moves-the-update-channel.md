@@ -27,43 +27,72 @@ after the fact.
 
 ## Decision
 
-### 1. The draft is created with `make_latest=true`
+### 1. Publishing sets `make_latest`, and the workflow publishes
 
-`prepare-release` passes it on creation. Publishing a draft is what makes it
-latest, and the flag is carried with the release that is being published, so the
-pointer can only move to that release rather than to whichever one GitHub picks.
+`prepare-release` still creates a draft. The draft is not a candidate for
+"latest" — `make_latest` is accepted on one and ignored, which 0.1.21 proved by
+shipping published with `isLatest: false` and the channel still on 0.1.20 — so
+the flag has to travel with the call that publishes.
 
-### 2. Publishing uses the repository's release notes when they exist
+`publish` therefore runs after the manifest is attached and does both in one
+PATCH: `draft=false` and `make_latest=true`. They cannot drift apart because
+they are the same request.
+
+### 2. The body is the repository's release notes
 
 `docs/releases/<version>.md` is already written for every release. When the file
-exists, it becomes the release body at creation, so publishing no longer depends
-on a person copying notes into a draft. When it does not exist, the placeholder
-body is kept and the run says so.
+exists it becomes the release body at creation, so the text that publishes is the
+text that was reviewed in the release PR. When it does not exist the placeholder
+body is used and the run says so.
 
-This does not make publishing automatic. A maintainer still publishes, because
-that is the moment to read the notes and decide the release is right — but the
-body no longer has to be written twice.
+### 3. Publishing is automatic, and what that trades away
 
-### 3. Two checks, where they can actually see the problem
+Publishing used to be the maintainer's step. It is now the workflow's, because
+the one thing a person had to do at that moment — set `make_latest` — is exactly
+what kept being forgotten, and because the body no longer needs writing there.
+
+What is given up is a final look before the release goes live. What replaces it:
+
+- The body comes from the repository, reviewed in the release PR.
+- `updater-json` refuses a draft whose `latest.json` disagrees with its tag, so
+  a partial build cannot be published.
+- `publish` reads the endpoint the app reads, retrying through the CDN, and fails
+  the run if the channel still serves an older version.
+
+A maintainer who wants the look back can still publish the draft by hand; the
+job then finds it already published and re-asserts the pointer.
+
+### 4. Checks, where they can actually see the problem
 
 - **Before publishing** (`updater-json`): the `latest.json` this release serves
   names its own version and carries all five platforms. This catches a build
   that uploaded a partial manifest, which ADR-0073's asset-count assumption
   would otherwise only discover at the next release.
-- **After publishing** (`verify-latest`, manual): `releases/latest/download/latest.json`
-  serves this tag. A draft is invisible to that endpoint by design, so the
-  pointer cannot be read before someone publishes; the job is dispatched from
-  the Actions tab with the tag, and its failure message names the one command
-  that fixes the release.
+- **After publishing** (`publish`): `releases/latest/download/latest.json`
+  serves this tag. The pointer moves before the CDN serves the new content, so
+  the check retries rather than asserting once.
+
+### 5. `-f`, never `-F`
+
+`gh api -F make_latest=true` sends a JSON boolean, and the endpoint takes one of
+the strings `"true"`, `"false"` or `"legacy"`; it answers 422. This cost one
+failed release workflow to learn.
 
 ## Alternatives considered
 
 - **Leave publishing manual and document the `make_latest` step.** That is what
-  the previous process did by omission: the trap is invisible, so a checklist
-  entry is the kind of line that gets skipped precisely when it matters.
-- **Publish from the workflow once the artifacts are verified.** It would make
-  the pointer automatic, but it would also publish a release nobody had read.
-  The body is the part a person should approve.
+  the process did by omission, and 0.1.20 is what came of it: the trap is
+  invisible, so a checklist entry is the line that gets skipped exactly when it
+  matters.
+- **Set `make_latest` when the draft is created.** Tried, and wrong: the flag is
+  accepted on a draft and does nothing, because a draft is not a candidate for
+  latest. 0.1.21 shipped that way, published with `isLatest: false`.
+- **Keep the flag on the draft and rely on it when a person publishes.** The
+  same failure, slower: the flag is not carried into publication, and the API
+  does not return `make_latest` afterward, so nothing can notice.
+- **Keep `verify-latest` as a manual job.** It would still depend on someone
+  remembering to dispatch it — the same class of omission this record exists to
+  remove.
 - **Check `make_latest` on the draft and fail early.** The API does not return
   it, so the check would assert nothing.
 - **Trust that the newest `published_at` wins.** That is the behaviour that
@@ -72,14 +101,16 @@ body no longer has to be written twice.
 
 ## Consequences
 
-- A published release becomes the one installed apps are offered, which is what
-  "publish" was always meant to do.
+- A tag now reaches installed apps without anyone remembering a step, which is
+  what publishing a release was always meant to do.
 - The release body is written once, in the repository, and copied at creation.
-  A release without a notes file still needs a person to write the draft body.
-- `verify-latest` stays red until a maintainer publishes and dispatches it, which
-  is a deliberate red: the check exists to be run at that moment, not to prove
-  the tag build succeeded.
-- A manually dispatched run with `tag` set now shows a fifth job that fails
-  immediately if the tag is not the newest release. That is the point.
+  A release without a notes file publishes the placeholder, so the notes are
+  worth writing before the tag.
+- The workflow publishes, so there is no longer a pause between "the builds are
+  green" and "the update channel has moved". A maintainer who wants that pause
+  publishes the draft by hand before the job runs; the job then re-asserts the
+  pointer on an already-published release.
+- `gh api -F make_latest=true` fails with 422. The flag is one of the strings
+  `"true"`, `"false"`, `"legacy"`, so it needs `-f`.
 - Nothing here detects a release that is *wrong*; it detects one that is
-  unreachable. Reviewing the notes before publishing is still the human step.
+  unreachable. Reviewing the notes in the release PR is still the human step.

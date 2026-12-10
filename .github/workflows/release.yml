@@ -2,14 +2,6 @@ name: Release desktop
 
 on:
   workflow_dispatch:
-    # Only `verify-latest` reads this. The build jobs already skip a manual run
-    # without a tag, and a manual run with a tag still uploads workflow
-    # artifacts rather than opening a release.
-    inputs:
-      tag:
-        description: "Tag whose update channel to check, for example v0.1.21"
-        required: false
-        type: string
   push:
     tags:
       - "v*"
@@ -85,12 +77,13 @@ jobs:
             exit 1
           fi
 
-          # A release published without `make_latest` leaves GitHub guessing
-          # which one is newest, and it guessed wrong for 0.1.20: the release had
-          # every asset and a correct latest.json, but `releases/latest` kept
-          # pointing at 0.1.19, so no installed user could ever update to it
-          # (ADR-0083). The draft is published with it set, so the pointer can
-          # only move to the release that is being published.
+          # 0.1.20 shipped every asset and a correct latest.json, and
+          # `releases/latest` still pointed at the previous tag, so no
+          # installed user could update to it. 0.1.21 showed why setting
+          # `make_latest` here does not help: the flag is accepted on a
+          # draft and ignored, because a draft is not a candidate for
+          # latest until it is published. Publishing is its own job below,
+          # and it sets the flag on the call that publishes (ADR-0083).
           #
           # The body is the repository's release notes when they exist for this
           # version; the placeholder otherwise, which a maintainer then writes.
@@ -101,7 +94,6 @@ jobs:
             -f name="CowBot $TAG"
             -F draft=true
             -F prerelease=false
-            -f make_latest=true
           )
           if [ -f "$notes" ]; then
             args+=(-F "body=$(cat "$notes")")
@@ -365,42 +357,61 @@ jobs:
           echo "Draft $RELEASE_ID carries v$version for all $platforms platforms."
 
 
-  # The failure 0.1.20 shipped with was invisible from every other job: the
-  # release held all its assets, its latest.json named its own version, and it
-  # was not a draft — but `releases/latest` still pointed at the previous tag, so
-  # no installed user could update to it (ADR-0083). Nothing in the workflow read
-  # that pointer, so nothing noticed.
+  # Publishing and marking the release as latest are one step, because doing them
+  # separately is what shipped 0.1.20 and 0.1.21 without moving the update
+  # channel. A draft cannot be the latest release — the flag is accepted on one
+  # and ignored — so the flag has to travel with the call that publishes, and the
+  # same job then reads the endpoint the app reads.
   #
-  # This job reads it, and it is manual for one reason: the pointer only moves
-  # when a maintainer publishes, so a job triggered by the tag would either pass
-  # against the previous release or wait on a person. Run it from the Actions
-  # tab with the tag, once the draft is published.
-  verify-latest:
-    name: Confirm the update channel points at a tag
-    if: github.event_name == 'workflow_dispatch'
+  # This publishes automatically, which gives up the human step that reviewed the
+  # notes. What replaces it: the body comes from the repository, so nobody was
+  # writing it at publish time anyway, and the manifest job already refused a
+  # draft whose latest.json disagrees with its tag (ADR-0083).
+  publish:
+    name: Publish the release and move the update channel
+    needs: [prepare-release, updater-json]
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Read the update channel
+      - name: Publish
         env:
-          TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RELEASE_ID: ${{ needs.prepare-release.outputs.release_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # `-f`, not `-F`: this endpoint takes make_latest as one of the strings
+          # "true", "false" or "legacy", and typed inference sends a JSON boolean,
+          # which it refuses with 422.
+          gh api -X PATCH "repos/$REPO/releases/$RELEASE_ID" \
+            -f draft=false \
+            -f make_latest=true \
+            --jq '.tag_name + " published"'
+
+      # The endpoint the app itself reads, from tauri.conf.json, not the API's
+      # idea of current. GitHub serves latest.json through a CDN, so the pointer
+      # moves before this content does; the retry is for that gap, and is why the
+      # point of the job can be asserted rather than assumed.
+      - name: Confirm the update channel serves this tag
+        env:
+          TAG: ${{ github.ref_name }}
           REPO: ${{ github.repository }}
         shell: bash
         run: |
           set -euo pipefail
-          if [ -z "${TAG:-}" ]; then
-            echo "Give this run the tag to verify, for example v0.1.21." >&2
-            exit 1
-          fi
-          # The endpoint is the one the app itself reads, from
-          # desktop/src-tauri/tauri.conf.json, so this asserts what an installed
-          # CowBot sees rather than what the releases API considers current.
-          served=$(curl -fsSL "https://github.com/$REPO/releases/latest/download/latest.json" | jq -r .version)
-          if [ "v$served" != "$TAG" ]; then
-            echo "The update channel serves $served, not $TAG." >&2
-            echo "The release may be published but not the latest one, so an" >&2
-            echo "installed CowBot will not see it. Mark it as the latest release:" >&2
-            echo "  gh api -X PATCH repos/$REPO/releases/<release id> -f make_latest=true" >&2
-            exit 1
-          fi
-          echo "The update channel serves $TAG."
+          served=""
+          for attempt in $(seq 1 12); do
+            served=$(curl -fsSL "https://github.com/$REPO/releases/latest/download/latest.json" | jq -r .version)
+            if [ "v$served" = "$TAG" ]; then
+              echo "The update channel serves $TAG."
+              exit 0
+            fi
+            echo "attempt $attempt: the channel serves $served"
+            sleep 20
+          done
+          echo "The release is published but the update channel still serves $served." >&2
+          echo "Mark it as latest explicitly:" >&2
+          echo "  gh api -X PATCH repos/$REPO/releases/<release id> -f make_latest=true" >&2
+          exit 1
