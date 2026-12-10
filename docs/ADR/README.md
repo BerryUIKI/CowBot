@@ -86,6 +86,7 @@ These records accompany the [architecture](../ARCHITECTURE.md). A decision descr
 | [0080](0080-the-note-editor-is-called-a-system-prompt.md) | The note editor is called a system prompt |
 | [0081](0081-the-prompt-names-the-room.md) | A prompt says which room the agent is speaking into |
 | [0082](0082-upgrades-run-at-launch.md) | A schema upgrade runs at launch, behind a backup |
+| [0083](0083-publishing-moves-the-update-channel.md) | Publishing moves the update channel, and something checks it |
 
 For a new decision, copy [the template](TEMPLATE.md), assign the next unused four-digit number, and use a descriptive English filename. Discuss it in a linked issue/PR. Record context, alternatives, consequences, and status; do not silently rewrite an accepted decision when direction changes. Add a superseding record and link both records instead.
 
