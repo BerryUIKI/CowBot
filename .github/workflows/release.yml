@@ -101,7 +101,7 @@ jobs:
             -f name="CowBot $TAG"
             -F draft=true
             -F prerelease=false
-            -F make_latest=true
+            -f make_latest=true
           )
           if [ -f "$notes" ]; then
             args+=(-F "body=$(cat "$notes")")
@@ -400,7 +400,7 @@ jobs:
             echo "The update channel serves $served, not $TAG." >&2
             echo "The release may be published but not the latest one, so an" >&2
             echo "installed CowBot will not see it. Mark it as the latest release:" >&2
-            echo "  gh api -X PATCH repos/$REPO/releases/<release id> -F make_latest=true" >&2
+            echo "  gh api -X PATCH repos/$REPO/releases/<release id> -f make_latest=true" >&2
             exit 1
           fi
           echo "The update channel serves $TAG."
