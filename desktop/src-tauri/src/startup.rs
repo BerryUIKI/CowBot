@@ -31,12 +31,19 @@ pub enum StartupStatus {
     /// The database can be opened without asking.
     Ready,
     /// The database is older than this build and needs a one-way upgrade.
+    ///
+    /// Only reached on screen when the automatic path could not run: the upgrade
+    /// itself happens behind a backup at launch (ADR-0082). `error` says why the
+    /// backup failed, which is the one fact a user can act on.
     Upgrade {
         current: i64,
         target: i64,
         database: String,
         /// File that receives a backup before the upgrade runs.
         backup: String,
+        /// Why the automatic backup-then-upgrade could not run, if it could not.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        error: Option<String>,
     },
     /// The database was written by a newer build.
     Newer {
@@ -133,8 +140,61 @@ impl StartupState {
         self.status.lock().clone()
     }
 
+    /// Back up a database that needs an upgrade, then report whether the
+    /// upgrade may proceed on its own.
+    ///
+    /// The backup is the whole reason the upgrade no longer needs a click
+    /// (ADR-0082): it keeps a migration reversible without asking a question
+    /// whose only sensible answer is yes. The one case worth stopping for is a
+    /// backup that could not be written — disk full, a permissions change — so
+    /// that failure is reported as the startup question instead of a migration
+    /// running unbacked.
+    ///
+    /// A state that is not `Upgrade` is left exactly as it was.
+    pub fn back_up_pending_upgrade(&self) -> Result<bool, String> {
+        let StartupStatus::Upgrade {
+            current,
+            target,
+            backup,
+            ..
+        } = self.status()
+        else {
+            return Ok(false);
+        };
+        backup_database(&self.db_path, Path::new(&backup))
+            .map_err(|error| format!("failed to back up the database before upgrading: {error}"))?;
+        eprintln!(
+            "upgrading the workspace database from schema {current} to {target}; backed up to {backup}"
+        );
+        Ok(true)
+    }
+
     pub fn set_status(&self, status: StartupStatus) {
         *self.status.lock() = status;
+    }
+
+    /// Record why a pending upgrade could not be prepared, keeping the question
+    /// on screen.
+    ///
+    /// The status stays `Upgrade`: the database is still older than this build
+    /// and still needs a decision, and only the reason the automatic path stopped
+    /// changed. Replacing the status with `Failed` would offer restore-and-replace
+    /// options for a database that is perfectly readable.
+    pub fn record_upgrade_error(&self, message: String) {
+        let mut status = self.status.lock();
+        if let StartupStatus::Upgrade {
+            error,
+            database,
+            backup,
+            ..
+        } = &mut *status
+        {
+            // The database it could not back up, and where the backup was meant
+            // to go, are the two facts that make the message actionable.
+            *error = Some(format!(
+                "{message} (database: {database}; backup: {backup})"
+            ));
+        }
     }
 
     /// Failure state after the paths are known.
@@ -192,6 +252,7 @@ pub async fn inspect(db_path: &Path, database_dir: &Path) -> StartupStatus {
                     db_path,
                     &format!("backup-{current}"),
                 ))),
+                error: None,
             }
         }
         Ok(_) => StartupStatus::Ready,
@@ -436,6 +497,110 @@ mod tests {
         assert_eq!(fs::read(&target).unwrap(), b"db");
         assert_eq!(fs::read(sidecar_path(&target, "-wal")).unwrap(), b"wal");
         assert_eq!(fs::read(sidecar_path(&target, "-shm")).unwrap(), b"shm");
+    }
+
+    /// The regression behind issue #321: a workspace one schema version old
+    /// used to stop at a blocking screen whose only answers were "upgrade" and
+    /// "back up and upgrade". The upgrade now happens here, behind a backup
+    /// (ADR-0082) — so this asserts that a pending upgrade copies the database
+    /// and then says the caller may open it, without asking.
+    #[tokio::test]
+    async fn a_pending_upgrade_is_backed_up_and_then_allowed_to_run() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path().join("data");
+        fs::create_dir_all(&dir).unwrap();
+        let db = dir.join("cowbot.db");
+        write(&db, b"db");
+
+        // Report the database as one version behind by asking for the upgrade
+        // state directly: the schema on disk is current, and what this test
+        // covers is startup's handling of that state.
+        let backup = unique_path(&labelled_path(&db, "backup-1"));
+        let state = StartupState::new(
+            dir.clone(),
+            dir.clone(),
+            "cowbot.db".to_string(),
+            db.clone(),
+            dir.join("config.json"),
+            StartupStatus::Upgrade {
+                current: 1,
+                target: 2,
+                database: display(&db),
+                backup: display(&backup),
+                error: None,
+            },
+        );
+
+        let upgrading = state
+            .back_up_pending_upgrade()
+            .expect("the backup should succeed");
+
+        assert!(
+            upgrading,
+            "a pending upgrade must let startup open the database"
+        );
+        assert!(backup.exists(), "the backup is what makes the upgrade safe");
+        // The database is untouched: opening it is what runs the migrations.
+        assert!(db.exists());
+    }
+
+    /// A state that needs no upgrade must not be backed up, or every launch
+    /// would leave a copy behind.
+    #[test]
+    fn a_ready_database_is_not_backed_up() {
+        let temp = tempfile::tempdir().unwrap();
+        let db = temp.path().join("cowbot.db");
+        write(&db, b"db");
+        let state = StartupState::new(
+            temp.path().to_path_buf(),
+            temp.path().to_path_buf(),
+            "cowbot.db".to_string(),
+            db.clone(),
+            temp.path().join("config.json"),
+            StartupStatus::Ready,
+        );
+
+        assert!(!state
+            .back_up_pending_upgrade()
+            .expect("ready is not a failure"));
+    }
+
+    /// The other decision the screen keeps: a backup that cannot be written
+    /// stops the upgrade, and the pending question says why.
+    #[test]
+    fn a_failed_backup_keeps_the_question_and_names_the_reason() {
+        let temp = tempfile::tempdir().unwrap();
+        let db = temp.path().join("cowbot.db");
+        write(&db, b"db");
+        // A directory where the backup file should go.
+        let backup = temp.path().join("cowbot.db.backup-1");
+        fs::create_dir_all(&backup).unwrap();
+        let state = StartupState::new(
+            temp.path().to_path_buf(),
+            temp.path().to_path_buf(),
+            "cowbot.db".to_string(),
+            db,
+            temp.path().join("config.json"),
+            StartupStatus::Upgrade {
+                current: 1,
+                target: 2,
+                database: display(&temp.path().join("cowbot.db")),
+                backup: display(&backup),
+                error: None,
+            },
+        );
+
+        let error = state
+            .back_up_pending_upgrade()
+            .expect_err("a backup that cannot be written must stop the upgrade");
+        state.record_upgrade_error(error);
+
+        let StartupStatus::Upgrade { error, .. } = state.status() else {
+            panic!("the question must stay on screen");
+        };
+        let message = error.expect("the reason the upgrade stopped");
+        assert!(message.contains("back up"), "{message}");
+        assert!(message.contains("backup-1"), "{message}");
     }
 
     #[test]

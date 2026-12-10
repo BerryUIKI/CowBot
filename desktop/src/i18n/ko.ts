@@ -1498,14 +1498,14 @@ export const ko: Catalog = {
   startup: {
     loading: "CowBot을 시작하는 중…",
     kicker: "워크스페이스 데이터베이스",
-    upgradeTitle: "데이터베이스 업그레이드",
+    upgradeTitle: "데이터베이스를 백업하지 못했습니다",
     upgradeCopy:
       "이 워크스페이스의 스키마 버전은 {current}입니다. CowBot이 이를 {target} 버전으로 업그레이드합니다.",
     upgradeOneWay:
       "업그레이드는 단방향입니다. 이전 버전의 CowBot은 업그레이드된 데이터베이스를 열 수 없습니다.",
-    backupHint: "백업 후 업그레이드는 이 위치에 복사본을 만듭니다:",
-    upgradeAction: "업그레이드",
-    upgradeBackupAction: "백업 후 업그레이드",
+    upgradeBlocked: "사본을 쓰지 못해 업그레이드가 실행되지 않았습니다. {message}",
+    backupHint: "사본은 여기에 기록됩니다:",
+    upgradeRetry: "다시 시도",
     newerTitle: "이 워크스페이스는 더 새로운 CowBot에서 만들어졌습니다",
     newerCopy:
       "데이터베이스의 스키마 버전은 {current}인데, 이 CowBot은 스키마 버전 {target}까지만 제공합니다. 이 버전으로 열면 데이터가 손상될 수 있습니다.",

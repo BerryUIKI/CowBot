@@ -1526,14 +1526,14 @@ export const es419: Catalog = {
   startup: {
     loading: "Iniciando CowBot…",
     kicker: "Base de datos del espacio de trabajo",
-    upgradeTitle: "Actualización de la base de datos",
+    upgradeTitle: "No se pudo hacer la copia de la base de datos",
     upgradeCopy:
       "Este espacio de trabajo usa la versión de esquema {current}. CowBot lo actualizará a la versión de esquema {target}.",
     upgradeOneWay:
       "La actualización es unidireccional: una versión anterior de CowBot no puede abrir la base de datos actualizada.",
-    backupHint: "“Respaldar y actualizar” escribe una copia aquí:",
-    upgradeAction: "Actualizar",
-    upgradeBackupAction: "Respaldar y actualizar",
+    upgradeBlocked: "No se pudo escribir la copia, así que la actualización no se ejecutó. {message}",
+    backupHint: "La copia se escribe aquí:",
+    upgradeRetry: "Reintentar",
     newerTitle: "Este espacio de trabajo fue creado por una versión más reciente de CowBot",
     newerCopy:
       "La base de datos usa la versión de esquema {current}, pero esta versión de CowBot ofrece la versión de esquema {target}. Abrirla con esta versión podría dañarla.",

@@ -1517,14 +1517,14 @@ export const ja: Catalog = {
   startup: {
     loading: "CowBot を起動中…",
     kicker: "ワークスペースのデータベース",
-    upgradeTitle: "データベースのアップグレード",
+    upgradeTitle: "データベースをバックアップできませんでした",
     upgradeCopy:
       "このワークスペースはスキーマバージョン {current} を使用しています。CowBot はスキーマバージョン {target} にアップグレードします。",
     upgradeOneWay:
       "アップグレードは一方向です。古い CowBot ではアップグレード後のデータベースを開けません。",
-    backupHint: "「バックアップしてアップグレード」はここにコピーを書き込みます：",
-    upgradeAction: "アップグレード",
-    upgradeBackupAction: "バックアップしてアップグレード",
+    upgradeBlocked: "コピーを書き込めなかったため、アップグレードは実行されていません。{message}",
+    backupHint: "コピーはここに書き込まれます:",
+    upgradeRetry: "再試行",
     newerTitle: "このワークスペースは新しいバージョンの CowBot で作成されました",
     newerCopy:
       "データベースはスキーマバージョン {current} を使用していますが、この CowBot が提供するのはスキーマバージョン {target} です。このバージョンで開くと破損する可能性があります。",

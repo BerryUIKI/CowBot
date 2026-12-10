@@ -1546,14 +1546,14 @@ export const en = {
   startup: {
     loading: "Starting CowBot…",
     kicker: "Workspace database",
-    upgradeTitle: "Database upgrade",
+    upgradeTitle: "The database could not be backed up",
     upgradeCopy:
-      "This workspace uses schema version {current}. CowBot upgrades it to schema version {target}.",
+      "This workspace uses schema version {current} and CowBot upgrades it to schema version {target} at launch, keeping a copy first.",
     upgradeOneWay:
       "The upgrade is one-way: an older CowBot cannot open the upgraded database.",
-    backupHint: "Back up and upgrade writes a copy here:",
-    upgradeAction: "Upgrade",
-    upgradeBackupAction: "Back up and upgrade",
+    upgradeBlocked: "The copy could not be written, so the upgrade did not run. {message}",
+    backupHint: "The copy is written here:",
+    upgradeRetry: "Try again",
     newerTitle: "This workspace was created by a newer CowBot",
     newerCopy:
       "The database uses schema version {current}, but this CowBot provides schema version {target}. Opening it with this version could damage it.",

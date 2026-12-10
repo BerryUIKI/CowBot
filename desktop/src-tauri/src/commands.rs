@@ -3431,8 +3431,6 @@ pub fn get_startup_status(state: State<'_, startup::StartupState>) -> startup::S
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", tag = "kind")]
 pub enum StartupAction {
-    /// Apply the pending migrations directly.
-    Upgrade,
     /// Copy the database, then apply the pending migrations.
     UpgradeWithBackup,
     /// Replace the database with one of the reported backups.
@@ -3457,9 +3455,6 @@ pub async fn resolve_startup(
     }
 
     match action {
-        StartupAction::Upgrade => {
-            return open_workspace(&app, &state).await;
-        }
         StartupAction::UpgradeWithBackup => {
             let startup::StartupStatus::Upgrade { backup, .. } = state.status() else {
                 return Err("This workspace does not need an upgrade.".to_string());

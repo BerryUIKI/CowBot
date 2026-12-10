@@ -500,6 +500,12 @@ export interface OnboardingState {
 /** What the desktop needs before it can open the workspace database. */
 export type StartupStatus =
   | { state: "ready" }
+  /**
+   * A pending upgrade the automatic path could not prepare.
+   *
+   * Upgrades run at launch behind a backup (ADR-0082); this state reaches the
+   * screen only when that backup failed, and `error` says why.
+   */
   | {
       state: "upgrade";
       current: number;
@@ -507,6 +513,8 @@ export type StartupStatus =
       database: string;
       /** File that receives a backup before the upgrade runs. */
       backup: string;
+      /** Why the automatic backup-then-upgrade could not run. */
+      error?: string;
     }
   | {
       state: "newer";
@@ -538,7 +546,6 @@ export type StartupStatus =
     };
 
 export type StartupAction =
-  | { kind: "upgrade" }
   | { kind: "upgradeWithBackup" }
   | { kind: "restore"; backup: string }
   | { kind: "fresh" }

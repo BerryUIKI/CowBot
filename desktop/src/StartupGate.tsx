@@ -96,7 +96,11 @@ export default function StartupGate({ children }: { children: ReactNode }) {
                   ? `${t("startup.upgradeCopy", {
                       current: status.current,
                       target: status.target,
-                    })} ${t("startup.upgradeOneWay")}`
+                    })} ${t("startup.upgradeOneWay")}${
+                      status.error
+                        ? ` ${t("startup.upgradeBlocked", { message: status.error })}`
+                        : ""
+                    }`
                   : status.state === "newer"
                     ? t("startup.newerCopy", {
                         current: status.current,
@@ -184,24 +188,14 @@ export default function StartupGate({ children }: { children: ReactNode }) {
                   </>
                 ) : null}
                 {status.state === "upgrade" ? (
-                  <>
-                    <button
-                      type="button"
-                      className="primary-button"
-                      disabled={busy}
-                      onClick={() => void apply({ kind: "upgrade" })}
-                    >
-                      {t("startup.upgradeAction")}
-                    </button>
-                    <button
-                      type="button"
-                      className="ghost-button"
-                      disabled={busy}
-                      onClick={() => void apply({ kind: "upgradeWithBackup" })}
-                    >
-                      {t("startup.upgradeBackupAction")}
-                    </button>
-                  </>
+                  <button
+                    type="button"
+                    className="primary-button"
+                    disabled={busy}
+                    onClick={() => void apply({ kind: "upgradeWithBackup" })}
+                  >
+                    {t("startup.upgradeRetry")}
+                  </button>
                 ) : null}
                 {status.state !== "serverUnavailable" && backups.length > 0 ? (
                   <button

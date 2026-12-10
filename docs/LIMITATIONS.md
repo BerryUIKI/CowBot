@@ -300,8 +300,9 @@ tracked.
 - **The CLI cannot create group conversations**, and it does not render the
   desktop's panels.
 - **Database migrations are forward-only.** An older CowBot cannot open a
-  database a newer one upgraded; the desktop asks before upgrading and keeps a
-  copy, and refuses a newer database with recovery choices instead of starting.
+  database a newer one upgraded; the desktop upgrades at launch behind a copy
+  it writes first, and refuses a newer database with recovery choices instead
+  of starting. A copy that cannot be written is the one case that still asks.
   The CLI upgrades without asking. Development builds use their own `dev` data
   directory so they cannot upgrade an installed workspace.
 - **Interface localisation covers the desktop chrome.** Thirteen interface
@@ -351,8 +352,8 @@ expect.
   usage, group turn rows, and model providers stay on the device that produced
   them.
 - **A schema upgrade is one-way.** CowBot warns on a startup screen and offers
-  either a direct upgrade or a copy first, but the upgraded file cannot be
-  opened by an older build. Recovery restores a backup or starts an empty
+  a copy, at launch and without asking ([ADR-0082](ADR/0082-upgrades-run-at-launch.md)),
+  but the upgraded file cannot be opened by an older build. Recovery restores a backup or starts an empty
   workspace; it never deletes the database it replaces.
 - **Only one CowBot window runs at a time.** Launching the app again focuses the
   open window instead of starting a second copy. A development build is exempt:
