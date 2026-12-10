@@ -32,7 +32,7 @@ use cowbot_store::Store;
 use cowbot_tools::ToolRegistry;
 
 use crate::channel_agents::{
-    ChannelAgentService, ChannelTurnOptions, ChannelTurnReport, ParticipantCapacity,
+    ChannelAgentService, ChannelTurnOptions, ChannelTurnReport, ParticipantCapacity, Room,
 };
 use crate::channels::{normalize_channel_name, ChannelService};
 use crate::compaction_locks::CompactionLocks;
@@ -2320,7 +2320,13 @@ pub(crate) fn group_system_prompt(
     writer.push(
         PromptSlotName::Platform,
         "\n\n",
-        ChannelAgentService::platform_context(agents, agent, where_from, platform_context),
+        ChannelAgentService::platform_context(
+            agents,
+            agent,
+            where_from,
+            &Room::Conversation,
+            platform_context,
+        ),
     );
     writer.push(
         PromptSlotName::Roster,
@@ -2404,7 +2410,7 @@ pub(crate) fn conversation_system_prompt(
     writer.push(
         PromptSlotName::Platform,
         "\n\n",
-        ChannelAgentService::platform_context(agents, agent, where_from, None),
+        ChannelAgentService::platform_context(agents, agent, where_from, &Room::Direct, None),
     );
     writer.push(
         PromptSlotName::ConversationConvention,
@@ -2617,6 +2623,7 @@ mod tests {
                     &participants,
                     &planner,
                     &WhereFrom::Desktop,
+                    &Room::Conversation,
                     None
                 ),
             )
@@ -2643,6 +2650,7 @@ mod tests {
                     &participants,
                     &planner,
                     &WhereFrom::Desktop,
+                    &Room::Direct,
                     None
                 ),
             )

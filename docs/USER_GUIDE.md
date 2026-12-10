@@ -440,6 +440,13 @@ tool access. The template is shown as already added when its agents exist.
   history or a conversation's context stops its open turn first. Approval
   requests still interrupt mid-stream with their usual card, and the same reply
   continues after you decide (ADR-0041).
+- **Channels and conversations differ in membership.** A group channel is not a
+  room with a member list: any agent in the workspace answers when a message
+  mentions it, and there is no panel anywhere for adding agents to one, because
+  there is nothing to add them to. A conversation is the room with a roster —
+  the two to eight participants chosen when it was created — and that roster is
+  fixed: to work with a different team, create another conversation
+  (ADR-0032, ADR-0081).
 - **Conversations** — the collapsible **Conversations** section holds
   user-created sessions with one agent or a group of two to eight. Choose **New conversation**, give
   it a title, and select participants in the order you want them listed; use

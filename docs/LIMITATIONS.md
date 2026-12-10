@@ -51,6 +51,15 @@ tracked.
   workspace tools and project worktrees remain local. Running crews, compacting
   context, and preparing worktrees are local to the machine that opened the
   workspace.
+- **A group channel has no roster, and a conversation's roster is fixed.** These
+  are two different things, and only one of them has an editable list. A group
+  channel addresses every agent in the workspace and answers only when a message
+  mentions one; it has no membership, so nothing in the app adds agents to it and
+  the assistant is now told so rather than inventing a settings panel
+  ([ADR-0081](ADR/0081-the-prompt-names-the-room.md)). A user-created conversation
+  picks two to eight participants once, at creation, and that roster cannot be
+  changed afterwards — a different team means a new conversation
+  ([ADR-0032](ADR/0032-group-conversations-and-routing.md)).
 - **Some actions are hidden in server mode, not supported remotely.** Settings →
   Server switches between the local workspace and a server, and the controls
   that need this machine disappear rather than failing: running a task, project
