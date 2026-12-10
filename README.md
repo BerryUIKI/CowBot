@@ -198,7 +198,7 @@ Install Node.js 22.13+, pnpm, and the platform's Tauri native prerequisites firs
   </picture>
 </p>
 
-Eleven focused crates keep the domain model, runtime, and application services separate:
+Sixteen focused crates keep the domain model, runtime, application services, and messaging adapters separate:
 
 | Crate | Responsibility |
 | --- | --- |
@@ -212,6 +212,11 @@ Eleven focused crates keep the domain model, runtime, and application services s
 | [`cowbot-package`](crates/cowbot-package) | `.cowpkg` workspace packages with checksums and verified import |
 | [`cowbot-service`](crates/cowbot-service) | Local bootstrap, collaboration, templates, and assignment services |
 | [`cowbot-server`](crates/cowbot-server) | Self-hosted HTTP/WebSocket server, accounts, roles, and the collaboration API |
+| [`cowbot-integrations`](crates/cowbot-integrations) | Shared IM adapter layer: inbound ingest, outbound mirroring, approvals, and attachments |
+| [`cowbot-mattermost`](crates/cowbot-mattermost) | Mattermost WebSocket integration adapter |
+| [`cowbot-telegram`](crates/cowbot-telegram) | Telegram Bot API integration adapter |
+| [`cowbot-slack`](crates/cowbot-slack) | Slack Socket Mode integration adapter |
+| [`cowbot-feishu`](crates/cowbot-feishu) | Feishu long-connection integration adapter |
 | [`cowbot-cli`](crates/cowbot-cli) | The `cowbot` command-line interface |
 
 Read the [functional and system architecture](docs/ARCHITECTURE.md) for the desktop and server boundaries.
@@ -262,4 +267,4 @@ Report reproducible bugs and discuss proposals through [GitHub Issues](https://g
 
 ## License
 
-CowBot is licensed under the [Apache License, Version 2.0](LICENSE). All ten workspace crates and the standalone desktop package declare Apache-2.0. Third-party dependencies retain their own licenses.
+CowBot is licensed under the [Apache License, Version 2.0](LICENSE). All sixteen workspace crates and the standalone desktop package declare Apache-2.0. Third-party dependencies retain their own licenses.
