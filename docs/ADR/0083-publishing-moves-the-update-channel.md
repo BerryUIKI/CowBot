@@ -27,16 +27,24 @@ after the fact.
 
 ## Decision
 
-### 1. Publishing sets `make_latest`, and the workflow publishes
+### 1. Publishing and marking latest are two calls, in that order
 
 `prepare-release` still creates a draft. The draft is not a candidate for
-"latest" — `make_latest` is accepted on one and ignored, which 0.1.21 proved by
-shipping published with `isLatest: false` and the channel still on 0.1.20 — so
-the flag has to travel with the call that publishes.
+"latest": `make_latest` is accepted on one and ignored. 0.1.22 showed the rule is
+narrower than that — a single PATCH carrying both `draft=false` and
+`make_latest=true` also publishes without moving the pointer. The flag is honoured
+only on a release that is already published.
 
-`publish` therefore runs after the manifest is attached and does both in one
-PATCH: `draft=false` and `make_latest=true`. They cannot drift apart because
-they are the same request.
+So `publish` runs after the manifest is attached and does two requests:
+`draft=false`, then `make_latest=true`. The second only means anything because the
+first has landed, which is why they are ordered steps in one job rather than two
+fields in one call.
+
+**How this was established:** 0.1.21 was created with the flag on the draft and
+published with it still set, and `isLatest` was false. 0.1.22 was published with
+`draft=false` and `make_latest=true` in one request, and `isLatest` was still
+false. A separate `PATCH -f make_latest=true` after publishing moved it both
+times. That is the whole evidence, and it is why the two are split.
 
 ### 2. The body is the repository's release notes
 
@@ -87,9 +95,10 @@ failed release workflow to learn.
 - **Set `make_latest` when the draft is created.** Tried, and wrong: the flag is
   accepted on a draft and does nothing, because a draft is not a candidate for
   latest. 0.1.21 shipped that way, published with `isLatest: false`.
-- **Keep the flag on the draft and rely on it when a person publishes.** The
-  same failure, slower: the flag is not carried into publication, and the API
-  does not return `make_latest` afterward, so nothing can notice.
+- **Set it in the same PATCH that publishes.** Tried too, and also ignored:
+  0.1.22 published with `draft=false` and `make_latest=true` in one request and
+  `isLatest` still came back false. Only a call made after the release is
+  published moves the pointer.
 - **Keep `verify-latest` as a manual job.** It would still depend on someone
   remembering to dispatch it — the same class of omission this record exists to
   remove.
