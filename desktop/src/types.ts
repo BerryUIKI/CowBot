@@ -706,10 +706,16 @@ export interface AppInfo {
 /** Light, dark, or follow the operating system. */
 export type SkinMode = "light" | "dark" | "system";
 
+import type { CustomSkin } from "./customSkin";
+
+/** A custom skin, as the desktop backend stores it. */
+export type { CustomSkin };
+
 /** The saved interface skin, as the desktop backend reports it. */
 export interface AppearanceView {
   mode: SkinMode;
   active_skin: string;
+  custom_skins: CustomSkin[];
 }
 
 export interface CommandArgInfo {

@@ -5,6 +5,7 @@ mod notify;
 mod official;
 mod pricing;
 mod shell;
+mod skins;
 mod startup;
 mod workspace_tools;
 
@@ -45,6 +46,8 @@ pub struct AppState {
     pub model: RwLock<ModelRuntime>,
     /// Path of the local `config.json` holding model providers.
     pub config_path: PathBuf,
+    /// Path of the custom skin store beside `config.json`.
+    pub skins_path: PathBuf,
     /// Directory holding workspace databases, `config.json`, and `cowbot.db`.
     pub data_dir: PathBuf,
     /// Folder chosen for workspace databases; the app data directory unless the
@@ -301,6 +304,11 @@ pub fn run() {
             commands::get_appearance,
             commands::set_appearance_mode,
             commands::set_active_skin,
+            commands::upsert_custom_skin,
+            commands::delete_custom_skin,
+            commands::parse_skin_text,
+            commands::import_skin_file,
+            commands::export_skin_file,
             commands::restart_app,
             commands::list_workspaces,
             commands::switch_workspace,
@@ -468,6 +476,13 @@ fn prepare(app: &tauri::App) -> Result<startup::StartupState, String> {
 /// in server mode there is no local database to inspect, so a failure to reach
 /// the server is reported on the startup screen rather than guessed at.
 pub(crate) async fn finish(app: &tauri::AppHandle) -> Result<(), String> {
+    let data_dir = config::resolve_data_dir(
+        &app.path()
+            .app_data_dir()
+            .map_err(|error| error.to_string())?,
+    );
+    let skins_path = skins::skins_path(&data_dir);
+
     if app.try_state::<AppState>().is_some() {
         return Ok(());
     }
@@ -542,6 +557,7 @@ pub(crate) async fn finish(app: &tauri::AppHandle) -> Result<(), String> {
                 remote: matches!(resolved.kind, config::ProviderKind::Remote(_)),
             }),
             config_path,
+            skins_path,
             data_dir,
             database_dir,
             database_path: db_path,
@@ -611,6 +627,7 @@ pub(crate) async fn finish(app: &tauri::AppHandle) -> Result<(), String> {
             remote: matches!(resolved.kind, config::ProviderKind::Remote(_)),
         }),
         config_path,
+        skins_path,
         data_dir,
         database_dir,
         database_path: db_path,

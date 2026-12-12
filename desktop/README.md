@@ -54,6 +54,12 @@ device-local `active_skin` and `appearance_mode` live in `config.json`, and a
 `localStorage` cache lets `index.html` paint the right background before the
 bundle loads (ADR-0085).
 
+The same page creates custom skins and installs `.cowskin` files. Custom skins
+are stored in `skins.json` beside `config.json`; `src-tauri/src/skins.rs` is the
+trust boundary that validates every field, and `src/customSkin.ts` mirrors the
+rules for the editor's immediate feedback. Import works through the file picker
+and by dropping a file on the page.
+
 Model providers are OpenAI Chat Completions, Anthropic Messages, or OpenAI
 Responses endpoints kept in `config.json` under the same app-data directory as
 `cowbot.db`. **Add provider** opens a searchable, grouped vendor catalogue; each

@@ -286,10 +286,12 @@ tracked.
 - **Closing the window does not quit.** CowBot hides to a tray icon so agent
   turns and crew runs keep going. Settings → General turns that off if you want
   close to mean quit ([ADR-0064](ADR/0064-desktop-background-residency.md)).
-- **Skins are built in only.** Settings → Appearance offers six skins, each with
-  a light and a dark palette, and the light/dark/system mode. Creating a custom
-  skin, importing a `.cowskin` file, and sharing a skin are not available yet;
-  a skin can change colors, fonts, corners, and shadows but never the layout
+- **A skin cannot move the layout.** Settings → Appearance offers six built-in
+  skins plus custom ones, each with a light and a dark palette and a
+  light/dark/system mode. A skin can change colors, fonts, corner shape,
+  shadows, and a page background, but not spacing or structure. A custom skin
+  cannot set arbitrary fonts, only the three built-in stacks, and a background
+  image is capped at about 2 MB after the app scales it down
   ([ADR-0085](ADR/0085-interface-skins.md)).
 - **The tray may be invisible on Linux.** A desktop without an AppIndicator
   extension (a bare GNOME session, for instance) does not show status icons, and

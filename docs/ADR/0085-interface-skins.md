@@ -1,6 +1,6 @@
 # 0085: Interface skins
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-13
 - Discussion: Desktop appearance settings
 - Supersedes: None
@@ -95,9 +95,21 @@ a hint for the first frame, never the source of truth.
 - A skin can only change the tokens it declares; everything else falls back to
   the CowBot values. This keeps a built-in skin small and makes an incomplete
   custom skin degrade instead of breaking.
-- Custom skins, `.cowskin` import/export, and drag-and-drop installation are
-  follow-up work in a separate change; this record covers the built-in catalogue
-  and the mode axis.
+- Custom skins are user data, not code. A custom skin names a built-in base and
+  overrides color tokens, fonts, corner shape, and an optional page background
+  (color, texture preset, or a browser-downscaled image). It is stored in
+  `skins.json` beside `config.json`, because `config.json` is re-read on every
+  device-local command and an image would be decoded each time. The same file
+  format is what a `.cowskin` export writes and an import reads.
+- A `.cowskin` file crosses one trust boundary: `skins.rs` parses and validates
+  it in Rust before anything is stored — token whitelist, `#rrggbb` colors,
+  enum fonts/radii/textures, a bounded `rgb(r g b / a)` or `hex` page paint, and
+  a PNG/JPEG/WebP data URL under 2.8 million characters. The frontend validates
+  the same rules for immediate feedback, but never writes a value it has not
+  checked. Drag-and-drop and the file picker both go through the Rust parser.
+- `skins.json` is written atomically with owner-only permissions, and a corrupt
+  file is logged and ignored rather than blocking startup, the same as
+  `config.json`.
 - Background images and textures are represented by `--bg-image`,
   `--bg-texture`, and `--surface-alpha`; a skin that sets them makes the main
   panes translucent so the background shows through. No built-in skin does.

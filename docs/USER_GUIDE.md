@@ -432,6 +432,15 @@ tool access. The template is shown as already added when its agents exist.
   change colors, fonts, corner radii, and shadows; they never move the layout.
   Both choices are stored per device
   ([ADR-0085](ADR/0085-interface-skins.md)).
+- **Custom skins.** **Create a skin** starts from a built-in skin and opens an
+  editor for a name, per-mode colors, an interface font, corner shape, and an
+  optional page background: a color, a texture preset, or an image you choose.
+  The image is scaled down in the app and stored on this device. Saved skins sit
+  under **Custom skins**, where each one can be selected, edited, exported, or
+  deleted. Deleting the active skin returns the window to CowBot.
+- **Install a skin.** **Install a skin…** opens a `.cowskin` file someone shared,
+  or drop that file anywhere on the Appearance page. A file that is not a
+  `.cowskin`, is malformed, or is too large is refused and nothing is stored.
 - To turn an existing Assistant into the main assistant, open **Edit**, set the
   name to `main`, choose a role such as `Primary Assistant`, and enable the
   workspace tools (`create_channel`, `create_task`, `instantiate_team`,

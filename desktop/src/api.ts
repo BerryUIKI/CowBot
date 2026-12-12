@@ -5,6 +5,7 @@ import type {
   AgentProfile,
   AppInfo,
   AppearanceView,
+  CustomSkin,
   SkinMode,
   Approval,
   ApprovalLevel,
@@ -1031,6 +1032,31 @@ export function setAppearanceMode(mode: SkinMode): Promise<void> {
 /** Persist the active skin id. */
 export function setActiveSkin(id: string): Promise<void> {
   return invoke<void>("set_active_skin", { id });
+}
+
+/** Add or replace a custom skin. */
+export function upsertCustomSkin(skin: CustomSkin): Promise<void> {
+  return invoke<void>("upsert_custom_skin", { skin });
+}
+
+/** Remove a custom skin. */
+export function deleteCustomSkin(id: string): Promise<void> {
+  return invoke<void>("delete_custom_skin", { id });
+}
+
+/** Validate a `.cowskin` document without storing it. */
+export function parseSkinText(text: string): Promise<CustomSkin> {
+  return invoke<CustomSkin>("parse_skin_text", { text });
+}
+
+/** Read a `.cowskin` file and store the skin in it. */
+export function importSkinFile(path: string): Promise<CustomSkin> {
+  return invoke<CustomSkin>("import_skin_file", { path });
+}
+
+/** Write a stored skin to `path`. */
+export function exportSkinFile(id: string, path: string): Promise<void> {
+  return invoke<void>("export_skin_file", { id, path });
 }
 
 export function setAutoCheckUpdates(enabled: boolean): Promise<void> {

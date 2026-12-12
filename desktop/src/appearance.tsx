@@ -9,7 +9,22 @@ import {
   type ReactNode,
 } from "react";
 
-import { getAppearance, setActiveSkin as persistActiveSkin, setAppearanceMode } from "./api";
+import {
+  deleteCustomSkin as removeCustomSkin,
+  exportSkinFile as exportSkin,
+  getAppearance,
+  importSkinFile as importSkin,
+  parseSkinText,
+  setActiveSkin as persistActiveSkin,
+  setAppearanceMode,
+  upsertCustomSkin,
+} from "./api";
+import {
+  textureLayer,
+  type CustomSkin,
+  type FontId,
+  type RadiusId,
+} from "./customSkin";
 import type { AppearanceView, SkinMode } from "./types";
 
 /**
@@ -495,6 +510,103 @@ export function skinTokens(id: string, mode: ResolvedMode): Record<string, strin
   return mode === "light" ? skin.light : skin.dark;
 }
 
+/**
+ * Custom skins available to the applier.
+ *
+ * A module-level registry rather than context state because `applyAppearance`
+ * also runs before React mounts, from the first-paint cache in `main.tsx`.
+ */
+let customSkins: CustomSkin[] = [];
+
+export function setCustomSkins(list: CustomSkin[]): void {
+  customSkins = list;
+}
+
+/** Cache the choice, including the active custom skin's definition. */
+function cacheActive(mode: SkinMode, skinId: string): void {
+  writeCachedAppearance({ mode, skin: skinId, custom: customSkinById(skinId) });
+}
+
+export function customSkinById(id: string): CustomSkin | undefined {
+  return customSkins.find((skin) => skin.id === id);
+}
+
+/** The palette a custom skin paints with: its base, with its own overrides. */
+export function customSkinTokens(
+  skin: CustomSkin,
+  mode: ResolvedMode,
+): Record<string, string> {
+  const base = skinById(skin.base) ?? skins[0];
+  const baseTokens = mode === "light" ? base.light : base.dark;
+  const overrides = skin.modes[mode].tokens;
+  return withRgbCompanions({ ...baseTokens, ...overrides });
+}
+
+const radiusPresets: Record<RadiusId, Record<string, string>> = {
+  sharp: {
+    "--radius-xs": "2px",
+    "--radius-sm": "3px",
+    "--radius-md": "4px",
+    "--radius-lg": "5px",
+    "--radius-xl": "6px",
+    "--radius-2xl": "8px",
+  },
+  soft: {
+    "--radius-xs": "4px",
+    "--radius-sm": "6px",
+    "--radius-md": "8px",
+    "--radius-lg": "10px",
+    "--radius-xl": "14px",
+    "--radius-2xl": "16px",
+  },
+  round: {
+    "--radius-xs": "6px",
+    "--radius-sm": "9px",
+    "--radius-md": "12px",
+    "--radius-lg": "16px",
+    "--radius-xl": "20px",
+    "--radius-2xl": "24px",
+  },
+};
+
+const fontStacks: Record<FontId, string> = {
+  "system-sans": sansStack,
+  "system-serif": serifStack,
+  "system-mono": terminalStack,
+};
+
+/**
+ * Extra tokens a custom skin contributes beyond its palette: fonts, corner
+ * shape, and the page background.
+ */
+function customSkinExtras(skin: CustomSkin): Record<string, string> {
+  const extras: Record<string, string> = {};
+  if (skin.font) extras["--sans"] = fontStacks[skin.font];
+  if (skin.mono) extras["--mono"] = fontStacks[skin.mono];
+  if (skin.radius) Object.assign(extras, radiusPresets[skin.radius]);
+  const background = skin.background;
+  if (!background || background.kind === "none") return extras;
+  if (background.color) {
+    extras["--page-bg"] = background.color;
+  }
+  if (background.kind === "texture" && background.texture) {
+    extras["--bg-texture"] = textureLayer(
+      background.texture,
+      "rgb(var(--paper-rgb) / 0.05)",
+    );
+    if (background.texture === "dots") {
+      extras["--bg-texture-size"] = "18px 18px";
+    } else if (background.texture === "grid") {
+      extras["--bg-texture-size"] = "24px 24px";
+    }
+  }
+  if (background.kind === "image" && background.image) {
+    extras["--bg-image"] = `url("${background.image}")`;
+  }
+  extras["--surface-alpha"] = String(Math.max(0.15, 1 - background.overlay));
+  return extras;
+}
+
 /** Tokens the appearance layer may write. Anything else is ignored. */
 const tokenPrefixes = ["--", "--chrome-"];
 
@@ -509,26 +621,50 @@ function clearApplied(root: HTMLElement) {
  * Apply a skin and mode to the document.
  *
  * Idempotent: calling it again with the same values rewrites the same keys, so
- * React StrictMode's double effect is harmless.
+ * React StrictMode's double effect is harmless. A custom skin whose id is not
+ * in the registry falls back to the built-in base it names, or to CowBot.
  */
 export function applyAppearance(skinId: string, mode: ResolvedMode): void {
   const root = document.documentElement;
   clearApplied(root);
-  const skin = skinById(skinId) ?? skins[0];
-  const tokens = mode === "light" ? skin.light : skin.dark;
+  const custom = customSkinById(skinId);
+  const builtin = skinById(skinId);
+  let tokens: Record<string, string>;
+  if (custom) {
+    tokens = { ...customSkinTokens(custom, mode), ...customSkinExtras(custom) };
+    // A texture or image without an explicit page color sits on the skin's own
+    // page color, not on a transparent body.
+    if (
+      custom.background &&
+      custom.background.kind !== "none" &&
+      !custom.background.color
+    ) {
+      tokens["--page-bg"] = tokens["--ink"];
+    }
+  } else {
+    const skin = builtin ?? skins[0];
+    tokens = mode === "light" ? skin.light : skin.dark;
+  }
   for (const [key, value] of Object.entries(tokens)) {
     if (!tokenPrefixes.some((prefix) => key.startsWith(prefix))) continue;
     root.style.setProperty(key, value);
     appliedKeys.add(key);
   }
-  root.dataset.skin = skin.id;
+  root.dataset.skin = custom ? custom.id : (builtin ?? skins[0]).id;
   root.dataset.mode = mode;
+  if (custom && custom.background && custom.background.kind !== "none") {
+    root.dataset.hasBackground = "true";
+  } else {
+    delete root.dataset.hasBackground;
+  }
   root.style.colorScheme = mode;
 }
 
 export interface CachedAppearance {
   mode: SkinMode;
   skin: string;
+  /** The active custom skin's definition, so the first paint can draw it. */
+  custom?: CustomSkin;
 }
 
 export function readCachedAppearance(): CachedAppearance {
@@ -540,7 +676,15 @@ export function readCachedAppearance(): CachedAppearance {
         parsed.mode === "light" || parsed.mode === "dark" || parsed.mode === "system"
           ? parsed.mode
           : "system";
-      return { mode, skin: typeof parsed.skin === "string" ? parsed.skin : "cowbot" };
+      const custom =
+        parsed.custom && typeof parsed.custom === "object"
+          ? (parsed.custom as CustomSkin)
+          : undefined;
+      return {
+        mode,
+        skin: typeof parsed.skin === "string" ? parsed.skin : "cowbot",
+        custom,
+      };
     }
   } catch {
     // A read-only WebView storage must not stop the app from starting.
@@ -550,7 +694,17 @@ export function readCachedAppearance(): CachedAppearance {
 
 export function writeCachedAppearance(value: CachedAppearance): void {
   try {
-    window.localStorage.setItem(CACHE_KEY, JSON.stringify(value));
+    // A background image can be large; the cache only needs enough to paint the
+    // first frame, so a cached custom skin drops it.
+    const custom = value.custom
+      ? {
+          ...value.custom,
+          background: value.custom.background
+            ? { ...value.custom.background, image: null }
+            : null,
+        }
+      : undefined;
+    window.localStorage.setItem(CACHE_KEY, JSON.stringify({ ...value, custom }));
   } catch {
     // Ignore: the cache is an optimisation, not the source of truth.
   }
@@ -569,8 +723,14 @@ export interface AppearanceValue {
   mode: SkinMode;
   resolvedMode: ResolvedMode;
   activeSkin: string;
+  customSkins: CustomSkin[];
   setMode: (mode: SkinMode) => Promise<void>;
   setActiveSkin: (id: string) => Promise<void>;
+  saveCustomSkin: (skin: CustomSkin) => Promise<void>;
+  deleteCustomSkin: (id: string) => Promise<void>;
+  importSkinFile: (path: string) => Promise<CustomSkin>;
+  importSkinText: (text: string) => Promise<CustomSkin>;
+  exportSkinFile: (id: string, path: string) => Promise<void>;
 }
 
 const AppearanceContext = createContext<AppearanceValue | null>(null);
@@ -580,14 +740,16 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
   const [activeSkin, setActiveSkinState] = useState<string>(
     () => readCachedAppearance().skin,
   );
+  const [custom, setCustom] = useState<CustomSkin[]>([]);
   const [systemDark, setSystemDark] = useState<boolean>(prefersDark);
   const changedLocally = useRef(false);
 
   const resolvedMode = resolveMode(mode, systemDark);
 
   useEffect(() => {
+    setCustomSkins(custom);
     applyAppearance(activeSkin, resolvedMode);
-  }, [activeSkin, resolvedMode]);
+  }, [activeSkin, resolvedMode, custom]);
 
   useEffect(() => {
     const query = window.matchMedia("(prefers-color-scheme: dark)");
@@ -600,7 +762,10 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
     getAppearance()
       .then((stored: AppearanceView) => {
-        if (cancelled || changedLocally.current) return;
+        if (cancelled) return;
+        setCustom(stored.custom_skins);
+        setCustomSkins(stored.custom_skins);
+        if (changedLocally.current) return;
         setModeState(stored.mode);
         setActiveSkinState(stored.active_skin);
         writeCachedAppearance({ mode: stored.mode, skin: stored.active_skin });
@@ -616,20 +781,123 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
   const setMode = useCallback(async (next: SkinMode) => {
     changedLocally.current = true;
     setModeState(next);
-    writeCachedAppearance({ mode: next, skin: readCachedAppearance().skin });
+    cacheActive(next, readCachedAppearance().skin);
     await setAppearanceMode(next);
   }, []);
 
   const setActiveSkin = useCallback(async (id: string) => {
     changedLocally.current = true;
     setActiveSkinState(id);
-    writeCachedAppearance({ mode: readCachedAppearance().mode, skin: id });
+    cacheActive(readCachedAppearance().mode, id);
     await persistActiveSkin(id);
   }, []);
 
+  /** Replace the registry and the list in one step. */
+  const rememberSkin = useCallback((next: CustomSkin[]) => {
+    setCustom(next);
+    setCustomSkins(next);
+    return next;
+  }, []);
+
+  const activate = useCallback(
+    async (list: CustomSkin[], id: string) => {
+      changedLocally.current = true;
+      setActiveSkinState(id);
+      writeCachedAppearance({
+        mode: readCachedAppearance().mode,
+        skin: id,
+        custom: list.find((skin) => skin.id === id),
+      });
+      await persistActiveSkin(id);
+    },
+    [],
+  );
+
+  const saveCustomSkin = useCallback(
+    async (skin: CustomSkin) => {
+      await upsertCustomSkin(skin);
+      const next = rememberSkin(
+        custom.some((existing) => existing.id === skin.id)
+          ? custom.map((existing) => (existing.id === skin.id ? skin : existing))
+          : [...custom, skin],
+      );
+      // A saved skin is usually the one the user wants to see.
+      await activate(next, skin.id);
+    },
+    [custom, rememberSkin, activate],
+  );
+
+  const deleteCustomSkin = useCallback(
+    async (id: string) => {
+      await removeCustomSkin(id);
+      const next = rememberSkin(custom.filter((skin) => skin.id !== id));
+      if (activeSkin === id) {
+        await activate(next, "cowbot");
+      }
+    },
+    [custom, activeSkin, rememberSkin, activate],
+  );
+
+  const importSkinFile = useCallback(
+    async (path: string) => {
+      const skin = await importSkin(path);
+      const next = rememberSkin(
+        custom.some((existing) => existing.id === skin.id)
+          ? custom.map((existing) => (existing.id === skin.id ? skin : existing))
+          : [...custom, skin],
+      );
+      await activate(next, skin.id);
+      return skin;
+    },
+    [custom, rememberSkin, activate],
+  );
+
+  const importSkinText = useCallback(
+    async (text: string) => {
+      const skin = await parseSkinText(text);
+      await upsertCustomSkin(skin);
+      const next = rememberSkin(
+        custom.some((existing) => existing.id === skin.id)
+          ? custom.map((existing) => (existing.id === skin.id ? skin : existing))
+          : [...custom, skin],
+      );
+      await activate(next, skin.id);
+      return skin;
+    },
+    [custom, rememberSkin, activate],
+  );
+
+  const exportSkinFile = useCallback(async (id: string, path: string) => {
+    await exportSkin(id, path);
+  }, []);
+
   const value = useMemo<AppearanceValue>(
-    () => ({ mode, resolvedMode, activeSkin, setMode, setActiveSkin }),
-    [mode, resolvedMode, activeSkin, setMode, setActiveSkin],
+    () => ({
+      mode,
+      resolvedMode,
+      activeSkin,
+      customSkins: custom,
+      setMode,
+      setActiveSkin,
+      saveCustomSkin,
+      deleteCustomSkin,
+      importSkinFile,
+      importSkinText,
+      exportSkinFile,
+    }),
+    [
+      mode,
+      resolvedMode,
+      activeSkin,
+      custom,
+      setMode,
+      setActiveSkin,
+      saveCustomSkin,
+      deleteCustomSkin,
+      importSkinFile,
+      importSkinText,
+      exportSkinFile,
+    ],
   );
 
   return (
