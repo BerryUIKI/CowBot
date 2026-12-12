@@ -282,12 +282,27 @@ direct chats and group channels together, sorted by pin and then recent
 activity — and a **Conversations** section for user-created sessions, which
 collapses and expands from its header. The header row switches back to Chat,
 opens the task list, and starts a new channel; the local user row at the bottom
-shows `Your name · Workspace name` and opens the account menu, with Settings
-available both there and from the gear beside it.
+shows your name with the profile you are in underneath it, and opens the
+account menu, with Settings available both there and from the gear beside it.
 
-### Language and the account menu
+### Languages, profiles, and the account menu
 
-The account menu contains **Settings**, **Language**, **Model configuration**,
+A **profile** is an environment you can switch to: it keeps its own name,
+picture, conversations, agents, tasks, and memory. Locally, one profile is one
+database on this machine; when the app is connected to a server the same
+picker lists that account's workspaces instead, and those are called
+workspaces, not profiles.
+
+The account menu names the current profile under your name and offers
+**Switch profile** beside it. The picker lists every profile this device can
+open with the active one marked, and **Manage profiles** opens Settings →
+Workspace, where a profile is created, imported, exported, and switched, and
+where **Edit personal details** changes the name, picture, and email of the
+profile you are in. Creating, importing, and switching all restart CowBot, so
+a switch is refused while a task is running; finish it first.
+
+Besides the profile actions, the account menu contains **Settings**,
+**Language**, **Model configuration**,
 **Workspace settings**, **View changelog**, **Learn more**, and **Quit CowBot**.
 The changelog and Learn more open the project's GitHub releases page and
 repository. Server connection lives under

@@ -243,6 +243,17 @@ Delivered:
 > adapter ([ADR-0058](ADR-0058-telegram-adapter.md)). Slack and Feishu are the
 > stages that follow, and until each lands its rows report unsupported.
 
+> **Profiles in the account menu** (a desktop shell capability): the local
+> environment a device opens is a **profile** — its own name, picture,
+> conversations, agents, tasks, and memory, one local database each — and a
+> server workspace keeps that word instead. The sidebar footer carries one
+> control rather than two: the account row names the current profile and the
+> account menu pairs **Switch profile** with it, opening a picker of every
+> profile this device can open with **Manage profiles** beside it, and
+> **Edit personal details** is named apart from switching. A switch restarts
+> CowBot and is refused while a task is running; concurrent profile windows
+> remain open ([ADR-0084](ADR/0084-profiles-in-the-account-menu.md), #327).
+>
 > **Background residency** (a desktop shell capability, not a milestone): agent
 > turns and crew runs execute in the desktop process, so the shell now stays
 > resident. Closing the main window hides it to a system tray icon rather than

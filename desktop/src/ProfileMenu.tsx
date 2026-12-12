@@ -15,13 +15,20 @@ type MenuIconName =
 
 interface ProfileMenuProps {
   userName: string;
+  /** The profile (local) or workspace (server) this device has open. */
   workspaceName: string;
+  /**
+   * The label under the user's name: a local profile, or a server workspace.
+   * A server workspace is never called a profile (ADR-0084).
+   */
+  serverMode: boolean;
   onClose: () => void;
   onProfile: () => void;
   onSettings: () => void;
   onLanguage: () => void;
   onModels: () => void;
   onWorkspace: () => void;
+  onSwitchProfile: () => void;
   onChangelog: () => void;
   onLearnMore: () => void;
   onQuit: () => void;
@@ -90,19 +97,27 @@ function MenuIcon({ name }: { name: MenuIconName }) {
 }
 
 /**
- * Bottom-left account menu, modeled on Claude's: the user and workspace at the
- * top, then navigation to settings, language, models, workspace, and the
- * project's changelog and documentation.
+ * Bottom-left account menu, modeled on Claude's: the user and the current
+ * profile at the top, with the switch action beside the name, then navigation
+ * to settings, language, models, workspace, and the project's changelog and
+ * documentation.
+ *
+ * Switching belongs here rather than in a separate control in the footer: the
+ * footer already has to name the current environment, so a second control
+ * repeating it was two labels for one fact — and it degraded to plain text
+ * whenever there was nothing to switch to (ADR-0084).
  */
 export default function ProfileMenu({
   userName,
   workspaceName,
+  serverMode,
   onClose,
   onProfile,
   onSettings,
   onLanguage,
   onModels,
   onWorkspace,
+  onSwitchProfile,
   onChangelog,
   onLearnMore,
   onQuit,
@@ -130,7 +145,7 @@ export default function ProfileMenu({
   }, []);
 
   const items: { icon: MenuIconName; label: string; onSelect: () => void }[] = [
-    { icon: "profile", label: t("profile.profile"), onSelect: onProfile },
+    { icon: "profile", label: t("profile.editProfile"), onSelect: onProfile },
     { icon: "settings", label: t("profile.settings"), onSelect: onSettings },
     { icon: "language", label: t("profile.language"), onSelect: onLanguage },
     { icon: "models", label: t("profile.models"), onSelect: onModels },
@@ -165,7 +180,26 @@ export default function ProfileMenu({
     >
       <div className="profile-menu-head">
         <span className="profile-menu-name">{userName}</span>
-        <span className="profile-menu-workspace">{workspaceName}</span>
+        <span className="profile-menu-current">
+          <span className="profile-menu-workspace" title={workspaceName}>
+            {serverMode
+              ? t("profile.workspaceName", { name: workspaceName })
+              : t("profile.profileName", { name: workspaceName })}
+          </span>
+          <button
+            type="button"
+            role="menuitem"
+            className="profile-menu-switch"
+            onClick={() => {
+              onSwitchProfile();
+              onClose();
+            }}
+          >
+            {serverMode
+              ? t("profile.switchWorkspace")
+              : t("profile.switchProfile")}
+          </button>
+        </span>
       </div>
       <div className="profile-menu-separator" role="separator" />
       {items.slice(0, 5).map((item) => (

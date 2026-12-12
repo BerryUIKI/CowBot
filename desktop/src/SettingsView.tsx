@@ -1172,14 +1172,24 @@ export default function SettingsView({
             <>
               <section className="settings-section" aria-labelledby="settings-workspace">
                 <div className="settings-section-head">
-                  <h3 id="settings-workspace">{t("settings.workspace.title")}</h3>
+                  <h3 id="settings-workspace">
+                    {localRuntime
+                      ? t("settings.workspace.profileTitle")
+                      : t("settings.workspace.title")}
+                  </h3>
                   <p className="settings-hint">
-                    {t("settings.workspace.hint")}
+                    {localRuntime
+                      ? t("settings.workspace.profileHint")
+                      : t("settings.workspace.hint")}
                   </p>
                 </div>
                 <dl className="settings-meta">
                   <div>
-                    <dt>{t("settings.workspace.workspace")}</dt>
+                    <dt>
+                      {localRuntime
+                        ? t("settings.workspace.profileName")
+                        : t("settings.workspace.workspace")}
+                    </dt>
                     <dd>{session?.workspace.name ?? "—"}</dd>
                   </div>
                   <div>
@@ -1274,7 +1284,7 @@ export default function SettingsView({
               >
                 <div className="settings-section-head">
                   <h3 id="settings-local-workspaces">
-                    {t("settings.workspace.localTitle")}
+                    {t("settings.workspace.profilesTitle")}
                   </h3>
                   <p className="settings-hint">
                     {t("settings.workspace.localHint")}
@@ -1294,7 +1304,7 @@ export default function SettingsView({
 
                 <div className="workspace-create">
                   <label className="field">
-                    <span>{t("settings.workspace.newWorkspace")}</span>
+                    <span>{t("settings.workspace.newProfile")}</span>
                     <input
                       value={newWorkspaceName}
                       onChange={(event) => setNewWorkspaceName(event.target.value)}
@@ -1311,7 +1321,7 @@ export default function SettingsView({
                   >
                     {workspaceBusy === "create"
                       ? t("settings.workspace.creating")
-                      : t("settings.workspace.createWorkspace")}
+                      : t("settings.workspace.createProfile")}
                   </button>
                 </div>
 
