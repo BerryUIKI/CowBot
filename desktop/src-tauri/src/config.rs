@@ -269,6 +269,19 @@ pub struct AppConfig {
     /// those files follow the operating system language.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ui_locale: Option<String>,
+    /// Interface skin: `cowbot`, `mono`, `terminal`, `meadow`, `ocean`, or
+    /// `sepia`.
+    ///
+    /// A skin is a visual style, not a brightness: each one ships a light and a
+    /// dark palette, and `appearance_mode` picks which. Missing means the CowBot
+    /// skin, so an existing configuration keeps its current look (ADR-0085).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active_skin: Option<String>,
+    /// Light, dark, or `system` (follow the operating system).
+    ///
+    /// Missing means `system`, the choice a new installation starts with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub appearance_mode: Option<String>,
     /// Whether agent names show a `bot` tag in the interface.
     ///
     /// Device-local presentation only: agent names are workspace data, while
@@ -344,6 +357,8 @@ impl Default for AppConfig {
             onboarding_completed: false,
             auto_check_updates: true,
             ui_locale: None,
+            active_skin: None,
+            appearance_mode: None,
             show_agent_bot_tags: false,
             close_to_tray: true,
             notifications_enabled: true,
@@ -1123,6 +1138,29 @@ mod tests {
     }
 
     #[test]
+    fn appearance_defaults_are_absent_and_preserved() {
+        let root = tempfile::tempdir().unwrap();
+        let path = config_path(root.path());
+        // A file written before skins existed follows the system mode on the
+        // default skin, and the getter in `commands` fills those defaults in.
+        fs::write(&path, r#"{"version":1,"providers":[]}"#).unwrap();
+        let legacy = load(&path).unwrap();
+        assert!(legacy.active_skin.is_none());
+        assert!(legacy.appearance_mode.is_none());
+
+        let config = AppConfig {
+            active_skin: Some("mono".to_string()),
+            appearance_mode: Some("light".to_string()),
+            ..AppConfig::default()
+        };
+        save(&path, &config).unwrap();
+
+        let loaded = load(&path).unwrap();
+        assert_eq!(loaded.active_skin.as_deref(), Some("mono"));
+        assert_eq!(loaded.appearance_mode.as_deref(), Some("light"));
+    }
+
+    #[test]
     fn notifications_default_on_for_existing_configurations() {
         let root = tempfile::tempdir().unwrap();
         let path = config_path(root.path());
@@ -1148,6 +1186,8 @@ mod tests {
             onboarding_completed: true,
             auto_check_updates: true,
             ui_locale: None,
+            active_skin: None,
+            appearance_mode: None,
             show_agent_bot_tags: false,
             close_to_tray: true,
             notifications_enabled: false,

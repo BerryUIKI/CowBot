@@ -1,10 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react";
 
 import { getStartupStatus, quitApp, resolveStartup } from "./api";
-import wordmark from "./assets/cowbot-wordmark-dark.svg";
 import { errorMessage } from "./errors";
 import { useT } from "./i18n";
 import { TitleBar } from "./TitleBar";
+import Wordmark from "./Wordmark";
 import type { StartupAction, StartupStatus } from "./types";
 
 /**
@@ -71,7 +71,7 @@ export default function StartupGate({ children }: { children: ReactNode }) {
   return (
     <div className="startup">
       <TitleBar
-        leading={<img className="wordmark" src={wordmark} alt="CowBot" />}
+        leading={<Wordmark />}
       />
       <main className="startup-main">
         <div className="startup-panel">

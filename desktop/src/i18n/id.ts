@@ -126,6 +126,7 @@ export const id: Catalog = {
   settings: {
     nav: {
       general: "Umum",
+      appearance: "Tampilan",
       model: "Model",
       team: "Tim",
       memory: "Memori",
@@ -158,6 +159,19 @@ export const id: Catalog = {
       notificationsHint:
         "Tampilkan notifikasi sistem saat tugas selesai atau persetujuan mulai menunggu selama jendela disembunyikan atau diperkecil. Tidak ada yang ditampilkan saat Anda sedang melihat jendela.",
       notificationsToggle: "Beri tahu saya saat CowBot disembunyikan",
+    },
+    appearance: {
+      title: "Tampilan",
+      hint: "Pilih tampilan perangkat ini. Kulit adalah gaya, dan setiap kulit memiliki palet terang dan gelap.",
+      modeTitle: "Mode",
+      modeHint: "Saat ini menampilkan palet {mode}.",
+      modeLight: "Terang",
+      modeDark: "Gelap",
+      modeSystem: "Sistem",
+      resolvedLight: "terang",
+      resolvedDark: "gelap",
+      skinTitle: "Kulit",
+      skinHint: "Kulit bawaan hanya berupa palet: mereka mengubah warna, font, sudut, dan bayangan, tidak pernah tata letak. Kulit kustom dan terpasang akan hadir di pembaruan berikutnya.",
     },
     models: {
       title: "Model",

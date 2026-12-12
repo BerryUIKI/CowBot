@@ -3681,6 +3681,59 @@ pub fn set_show_agent_bot_tags(state: State<'_, AppState>, enabled: bool) -> Res
         .map_err(|error| format!("failed to write {}: {error}", state.config_path.display()))
 }
 
+/// The saved skin and mode.
+///
+/// The backend only stores the values; the frontend owns the skin catalogue and
+/// falls back to the CowBot skin for an id this build does not ship, so an older
+/// configuration or a skin from a newer build never leaves the window unskinned.
+#[derive(Debug, Clone, Serialize)]
+pub struct AppearanceView {
+    pub mode: String,
+    pub active_skin: String,
+}
+
+/// The skin ids this build ships (ADR-0085).
+const BUILTIN_SKINS: &[&str] = &["cowbot", "mono", "terminal", "meadow", "ocean", "sepia"];
+
+#[tauri::command]
+pub fn get_appearance(state: State<'_, AppState>) -> Result<AppearanceView, String> {
+    let config = load_config(&state)?;
+    let mode = config
+        .appearance_mode
+        .unwrap_or_else(|| "system".to_string());
+    let active_skin = config
+        .active_skin
+        .filter(|id| BUILTIN_SKINS.contains(&id.as_str()))
+        .unwrap_or_else(|| "cowbot".to_string());
+    Ok(AppearanceView { mode, active_skin })
+}
+
+/// Persist the light / dark / system mode.
+#[tauri::command]
+pub fn set_appearance_mode(state: State<'_, AppState>, mode: String) -> Result<(), String> {
+    let mode = mode.trim();
+    if !matches!(mode, "light" | "dark" | "system") {
+        return Err("Unsupported appearance mode.".to_string());
+    }
+    let mut config = load_config(&state)?;
+    config.appearance_mode = Some(mode.to_string());
+    config::save(&state.config_path, &config)
+        .map_err(|error| format!("failed to write {}: {error}", state.config_path.display()))
+}
+
+/// Persist the active skin id.
+#[tauri::command]
+pub fn set_active_skin(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    let id = id.trim();
+    if !BUILTIN_SKINS.contains(&id) {
+        return Err("Unsupported skin.".to_string());
+    }
+    let mut config = load_config(&state)?;
+    config.active_skin = Some(id.to_string());
+    config::save(&state.config_path, &config)
+        .map_err(|error| format!("failed to write {}: {error}", state.config_path.display()))
+}
+
 /// Restart the app so an installed update takes effect.
 #[tauri::command]
 pub fn restart_app(app: AppHandle) {

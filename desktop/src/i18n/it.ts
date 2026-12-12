@@ -133,6 +133,7 @@ export const it: Catalog = {
   settings: {
     nav: {
       general: "Generale",
+      appearance: "Aspetto",
       model: "Modelli",
       team: "Team",
       memory: "Memoria",
@@ -165,6 +166,19 @@ export const it: Catalog = {
       notificationsHint:
         "Mostra una notifica di sistema quando un’attività termina o un’approvazione resta in attesa mentre la finestra è nascosta o ridotta a icona. Nulla viene mostrato mentre hai la finestra sott’occhio.",
       notificationsToggle: "Avvisami mentre CowBot è nascosto",
+    },
+    appearance: {
+      title: "Aspetto",
+      hint: "Scegli l'aspetto di questo dispositivo. Un tema è uno stile, e ogni tema ha una palette chiara e una scura.",
+      modeTitle: "Modalità",
+      modeHint: "Al momento è mostrata la palette {mode}.",
+      modeLight: "Chiaro",
+      modeDark: "Scuro",
+      modeSystem: "Sistema",
+      resolvedLight: "chiara",
+      resolvedDark: "scura",
+      skinTitle: "Tema",
+      skinHint: "I temi integrati sono solo palette: cambiano colori, caratteri, angoli e ombre, mai il layout. I temi personalizzati e installati arriveranno in un aggiornamento successivo.",
     },
     models: {
       title: "Modelli",

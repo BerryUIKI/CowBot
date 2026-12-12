@@ -88,6 +88,7 @@ These records accompany the [architecture](../ARCHITECTURE.md). A decision descr
 | [0082](0082-upgrades-run-at-launch.md) | A schema upgrade runs at launch, behind a backup |
 | [0083](0083-publishing-moves-the-update-channel.md) | Publishing moves the update channel, and something checks it |
 | [0084](0084-profiles-in-the-account-menu.md) | Profiles live in the account menu |
+| [0085](0085-interface-skins.md) | Interface skins: a style per skin, light and dark per skin |
 
 For a new decision, copy [the template](TEMPLATE.md), assign the next unused four-digit number, and use a descriptive English filename. Discuss it in a linked issue/PR. Record context, alternatives, consequences, and status; do not silently rewrite an accepted decision when direction changes. Add a superseding record and link both records instead.
 

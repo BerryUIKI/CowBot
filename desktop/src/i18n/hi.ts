@@ -125,6 +125,7 @@ export const hi: Catalog = {
   settings: {
     nav: {
       general: "सामान्य",
+      appearance: "रूप-रंग",
       model: "मॉडल",
       team: "टीम",
       memory: "मेमोरी",
@@ -157,6 +158,19 @@ export const hi: Catalog = {
       notificationsHint:
         "विंडो छिपी या छोटी होने पर कोई कार्य पूरा होने या कोई स्वीकृति प्रतीक्षा में आने पर सिस्टम सूचना दिखाएँ। जब आप विंडो देख रहे हों तब कुछ नहीं दिखता।",
       notificationsToggle: "CowBot छिपा होने पर मुझे सूचित करें",
+    },
+    appearance: {
+      title: "रूप-रंग",
+      hint: "इस डिवाइस का रूप चुनें। एक स्किन एक शैली है, और हर स्किन में एक हल्का और एक गहरा पैलेट होता है।",
+      modeTitle: "मोड",
+      modeHint: "अभी {mode} पैलेट दिख रहा है।",
+      modeLight: "हल्का",
+      modeDark: "गहरा",
+      modeSystem: "सिस्टम",
+      resolvedLight: "हल्का",
+      resolvedDark: "गहरा",
+      skinTitle: "स्किन",
+      skinHint: "अंतर्निहित स्किन केवल पैलेट हैं: वे रंग, फ़ॉन्ट, कोने और छाया बदलते हैं, लेआउट कभी नहीं। कस्टम और इंस्टॉल किए गए स्किन बाद के अपडेट में आएंगे।",
     },
     models: {
       title: "मॉडल",

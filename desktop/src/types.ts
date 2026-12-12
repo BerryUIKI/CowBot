@@ -703,6 +703,15 @@ export interface AppInfo {
   backend: "local" | "server";
 }
 
+/** Light, dark, or follow the operating system. */
+export type SkinMode = "light" | "dark" | "system";
+
+/** The saved interface skin, as the desktop backend reports it. */
+export interface AppearanceView {
+  mode: SkinMode;
+  active_skin: string;
+}
+
 export interface CommandArgInfo {
   placeholder: string;
   required: boolean;
