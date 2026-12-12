@@ -74,6 +74,14 @@ tracked.
 - **Switching backends restarts CowBot.** The transport is chosen at startup, so
   connecting, switching a server workspace, or returning to local mode reloads
   the window. The saved session survives the restart; only Disconnect forgets it.
+- **A profile is a whole environment, so switching one restarts CowBot.**
+  Locally each profile is its own database — its own name, picture,
+  conversations, agents, tasks, and memory — and switching opens a different
+  file, which the process cannot do in place
+  ([ADR-0084](ADR/0084-profiles-in-the-account-menu.md)). There is no
+  concurrent-window mode: two profiles open at once is not supported (#327).
+  A switch is refused while a turn or run is in flight rather than interrupting
+  it.
 - **Hosted turns cannot run commands or read or write host files through agent tools.**
   These tools are self-hosted only. Their absence does not establish full tenant
   isolation ([ADR-0078](ADR/0078-hosted-turns-without-host-tools.md)).

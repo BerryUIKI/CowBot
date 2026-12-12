@@ -51,7 +51,7 @@ import UpdateBanner from "./UpdateBanner";
 import LanguageDialog from "./LanguageDialog";
 import ProfileDialog from "./ProfileDialog";
 import ProfileMenu from "./ProfileMenu";
-import WorkspaceSwitcher from "./WorkspaceSwitcher";
+import ProfileSwitcher from "./ProfileSwitcher";
 import {
   addMemoryEntry,
   addProject,
@@ -351,6 +351,8 @@ export default function App() {
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   /// The account's own profile dialog, opened from the account menu.
   const [profileOpen, setProfileOpen] = useState(false);
+  /// The profile (or server workspace) picker, also opened from that menu.
+  const [switcherOpen, setSwitcherOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>("model");
   const [session, setSession] = useState<ClientSession | null>(null);
   const [channels, setChannels] = useState<Channel[]>([]);
@@ -3800,11 +3802,6 @@ export default function App() {
             updater={updater}
             tasksRunning={runningTasks.size > 0 || pendingReply !== null}
           />
-          <WorkspaceSwitcher
-            currentName={session?.workspace.name ?? t("app.sidebar.localWorkspace")}
-            serverMode={!localRuntime}
-            disabled={runningTasks.size > 0 || pendingReply !== null}
-          />
           <div className="profile">
             <button
               type="button"
@@ -3821,7 +3818,12 @@ export default function App() {
                 src={session?.user.avatar}
               />
               <span className="profile-trigger-text">
-                {session?.user.name ?? t("app.sender.you")}
+                <span className="profile-trigger-name">
+                  {session?.user.name ?? t("app.sender.you")}
+                </span>
+                <span className="profile-trigger-workspace">
+                  {session?.workspace.name ?? t("app.sidebar.localWorkspace")}
+                </span>
               </span>
               <svg
                 className="profile-trigger-chevron"
@@ -3861,8 +3863,10 @@ export default function App() {
                 workspaceName={
                   session?.workspace.name ?? t("app.sidebar.localWorkspace")
                 }
+                serverMode={!localRuntime}
                 onClose={() => setProfileMenuOpen(false)}
                 onProfile={() => setProfileOpen(true)}
+                onSwitchProfile={() => setSwitcherOpen(true)}
                 onSettings={() => setView("settings")}
                 onLanguage={() => setLanguageOpen(true)}
                 onModels={() => {
@@ -4957,6 +4961,19 @@ export default function App() {
           session={session}
           onClose={() => setProfileOpen(false)}
           onSaved={setSession}
+        />
+      ) : null}
+
+      {switcherOpen ? (
+        <ProfileSwitcher
+          serverMode={!localRuntime}
+          disabled={runningTasks.size > 0 || pendingReply !== null}
+          onClose={() => setSwitcherOpen(false)}
+          onManage={() => {
+            setSwitcherOpen(false);
+            setSettingsSection("workspace");
+            setView("settings");
+          }}
         />
       ) : null}
 
