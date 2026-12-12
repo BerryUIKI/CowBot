@@ -286,6 +286,11 @@ tracked.
 - **Closing the window does not quit.** CowBot hides to a tray icon so agent
   turns and crew runs keep going. Settings → General turns that off if you want
   close to mean quit ([ADR-0064](ADR/0064-desktop-background-residency.md)).
+- **Skins are built in only.** Settings → Appearance offers six skins, each with
+  a light and a dark palette, and the light/dark/system mode. Creating a custom
+  skin, importing a `.cowskin` file, and sharing a skin are not available yet;
+  a skin can change colors, fonts, corners, and shadows but never the layout
+  ([ADR-0085](ADR/0085-interface-skins.md)).
 - **The tray may be invisible on Linux.** A desktop without an AppIndicator
   extension (a bare GNOME session, for instance) does not show status icons, and
   a hidden window is then only reachable through the account menu's quit —

@@ -182,6 +182,7 @@ pub const APPROVAL_CHOICES: &[&str] = &["safe_auto", "ask", "accept_edits", "pla
 /// Sections accepted by `/settings`, matching the desktop's Settings view.
 pub const SETTINGS_CHOICES: &[&str] = &[
     "general",
+    "appearance",
     "model",
     "team",
     "memory",

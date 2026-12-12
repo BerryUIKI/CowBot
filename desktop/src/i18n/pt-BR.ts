@@ -128,6 +128,7 @@ export const ptBR: Catalog = {
   settings: {
     nav: {
       general: "Geral",
+      appearance: "Aparência",
       model: "Modelos",
       team: "Equipe",
       memory: "Memória",
@@ -160,6 +161,19 @@ export const ptBR: Catalog = {
       notificationsHint:
         "Mostra uma notificação do sistema quando uma tarefa termina ou uma aprovação fica aguardando enquanto a janela está oculta ou minimizada. Nada aparece enquanto você está vendo a janela.",
       notificationsToggle: "Notificar enquanto o CowBot está oculto",
+    },
+    appearance: {
+      title: "Aparência",
+      hint: "Escolha a aparência deste dispositivo. Um tema é um estilo, e cada tema tem uma paleta clara e uma escura.",
+      modeTitle: "Modo",
+      modeHint: "No momento, a paleta {mode} está em uso.",
+      modeLight: "Claro",
+      modeDark: "Escuro",
+      modeSystem: "Sistema",
+      resolvedLight: "clara",
+      resolvedDark: "escura",
+      skinTitle: "Tema",
+      skinHint: "Os temas integrados são apenas paletas: mudam cores, fontes, cantos e sombras, nunca o layout. Temas personalizados e instalados chegam em uma atualização futura.",
     },
     models: {
       title: "Modelos",

@@ -120,6 +120,7 @@ export const zhTW: Catalog = {
   "settings": {
     "nav": {
       "general": "通用",
+      "appearance": "外觀",
       "model": "模型",
       "team": "團隊",
       "memory": "記憶",
@@ -147,7 +148,20 @@ export const zhTW: Catalog = {
       "closeToTrayToggle": "關閉視窗後 CowBot 繼續執行",
       "notificationsTitle": "通知",
       "notificationsHint": "視窗隱藏或最小化時，工作結束或出現待處理的核准會發出系統通知。視窗就在眼前時不會打擾。",
-      "notificationsToggle": "CowBot 隱藏時通知我"
+      "notificationsToggle": "CowBot 隱藏時通知我",
+    },
+    "appearance": {
+      "title": "外觀",
+      "hint": "選擇這台裝置的外觀。皮膚是一種風格，每套皮膚都有淺色與深色兩套配色。",
+      "modeTitle": "模式",
+      "modeHint": "目前顯示{mode}配色。",
+      "modeLight": "淺色",
+      "modeDark": "深色",
+      "modeSystem": "跟隨系統",
+      "resolvedLight": "淺色",
+      "resolvedDark": "深色",
+      "skinTitle": "皮膚",
+      "skinHint": "內建皮膚只改變配色、字型、圓角與陰影，不改變版面。自訂皮膚與安裝皮膚將在後續更新中提供。"
     },
     "models": {
       "title": "模型",

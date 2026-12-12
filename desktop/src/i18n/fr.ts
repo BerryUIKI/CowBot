@@ -131,6 +131,7 @@ export const fr: Catalog = {
   settings: {
     nav: {
       general: "Général",
+      appearance: "Apparence",
       model: "Modèles",
       team: "Équipe",
       memory: "Mémoire",
@@ -163,6 +164,19 @@ export const fr: Catalog = {
       notificationsHint:
         "Affiche une notification système lorsqu’une tâche se termine ou qu’une approbation attend pendant que la fenêtre est masquée ou réduite. Rien ne s’affiche tant que vous avez la fenêtre sous les yeux.",
       notificationsToggle: "Me notifier pendant que CowBot est masqué",
+    },
+    appearance: {
+      title: "Apparence",
+      hint: "Choisissez l'apparence de cet appareil. Un thème est un style, et chaque thème a une palette claire et une palette sombre.",
+      modeTitle: "Mode",
+      modeHint: "La palette {mode} est affichée.",
+      modeLight: "Clair",
+      modeDark: "Sombre",
+      modeSystem: "Système",
+      resolvedLight: "claire",
+      resolvedDark: "sombre",
+      skinTitle: "Thème",
+      skinHint: "Les thèmes intégrés ne sont que des palettes : ils changent les couleurs, les polices, les angles et les ombres, jamais la mise en page. Les thèmes personnalisés et installés arriveront dans une prochaine mise à jour.",
     },
     models: {
       title: "Modèles",

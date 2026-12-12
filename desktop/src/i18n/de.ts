@@ -132,6 +132,7 @@ export const de: Catalog = {
   settings: {
     nav: {
       general: "Allgemein",
+      appearance: "Darstellung",
       model: "Modelle",
       team: "Team",
       memory: "Speicher",
@@ -164,6 +165,19 @@ export const de: Catalog = {
       notificationsHint:
         "Zeigt eine Systembenachrichtigung, wenn eine Aufgabe endet oder eine Freigabe ansteht, während das Fenster ausgeblendet oder minimiert ist. Solange du das Fenster siehst, passiert nichts.",
       notificationsToggle: "Benachrichtigen, während CowBot ausgeblendet ist",
+    },
+    appearance: {
+      title: "Darstellung",
+      hint: "Wähle das Erscheinungsbild dieses Geräts. Ein Skin ist ein Stil, und jeder Skin hat eine helle und eine dunkle Palette.",
+      modeTitle: "Modus",
+      modeHint: "Aktuell wird die {mode} Palette angezeigt.",
+      modeLight: "Hell",
+      modeDark: "Dunkel",
+      modeSystem: "System",
+      resolvedLight: "helle",
+      resolvedDark: "dunkle",
+      skinTitle: "Skin",
+      skinHint: "Integrierte Skins sind reine Paletten: Sie ändern Farben, Schriften, Ecken und Schatten, nie das Layout. Eigene und installierte Skins folgen in einem späteren Update.",
     },
     models: {
       title: "Modelle",

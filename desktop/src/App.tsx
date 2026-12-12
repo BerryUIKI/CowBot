@@ -14,6 +14,7 @@ import Avatar from "./Avatar";
 import AvatarPicker from "./AvatarPicker";
 import BotTag from "./BotTag";
 import { TitleBar } from "./TitleBar";
+import Wordmark from "./Wordmark";
 import BackgroundTaskCard from "./BackgroundTaskCard";
 import GroupAvatar from "./GroupAvatar";
 import Inspector from "./Inspector";
@@ -116,7 +117,6 @@ import {
 import type { ChannelReplyFinished } from "./api";
 import type { TurnEvent } from "./types";
 import icon from "./assets/cowbot-icon.svg";
-import wordmark from "./assets/cowbot-wordmark-dark.svg";
 import { errorMessage, mayBeOutOfCredit } from "./errors";
 import { dayKey, formatDayLabel, formatListTime, formatTime } from "./format";
 import { useI18n, useT } from "./i18n";
@@ -3327,7 +3327,7 @@ export default function App() {
       <TitleBar
         title={selectedChannel ? selectedChannelLabel : undefined}
         actions={titlebarActions}
-        leading={<img className="wordmark" src={wordmark} alt="CowBot" />}
+        leading={<Wordmark />}
       />
       <div className={`app${inspectorTab ? " with-inspector" : ""}`}>
       <aside className="sidebar" inert={onboardingOpen}>

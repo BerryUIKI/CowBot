@@ -126,6 +126,7 @@ export const ko: Catalog = {
   settings: {
     nav: {
       general: "일반",
+      appearance: "모양",
       model: "모델",
       team: "팀",
       memory: "메모리",
@@ -157,6 +158,19 @@ export const ko: Catalog = {
       notificationsHint:
         "창이 숨겨져 있거나 최소화된 동안 작업이 끝나거나 승인이 대기하면 시스템 알림을 표시합니다. 창을 보고 있는 동안에는 아무것도 표시되지 않습니다.",
       notificationsToggle: "CowBot이 숨겨져 있을 때 알림",
+    },
+    appearance: {
+      title: "모양",
+      hint: "이 기기의 모양을 선택합니다. 스킨은 스타일이며, 모든 스킨에는 밝은 팔레트와 어두운 팔레트가 있습니다.",
+      modeTitle: "모드",
+      modeHint: "현재 {mode} 팔레트로 표시 중입니다.",
+      modeLight: "밝게",
+      modeDark: "어둡게",
+      modeSystem: "시스템",
+      resolvedLight: "밝은",
+      resolvedDark: "어두운",
+      skinTitle: "스킨",
+      skinHint: "기본 스킨은 팔레트일 뿐입니다. 색상, 글꼴, 모서리, 그림자를 바꾸며 레이아웃은 바꾸지 않습니다. 사용자 지정 및 설치한 스킨은 이후 업데이트에서 제공됩니다.",
     },
     models: {
       title: "모델",

@@ -425,6 +425,13 @@ tool access. The template is shown as already added when its agents exist.
   chips, message senders, approvals, and Settings → Team. It is off by default
   and stored per device. The tag is presentation only: it never changes an
   agent's name, a mention, an assignee, or a prompt.
+- **Appearance.** **Settings → Appearance** has two independent choices. The
+  **mode** is Light, Dark, or System (follow the operating system). The **skin**
+  is a visual style — CowBot, Mono, Terminal, Meadow, Ocean, or Sepia — and every
+  skin ships a light and a dark palette, so any skin works in any mode. Skins
+  change colors, fonts, corner radii, and shadows; they never move the layout.
+  Both choices are stored per device
+  ([ADR-0085](ADR/0085-interface-skins.md)).
 - To turn an existing Assistant into the main assistant, open **Edit**, set the
   name to `main`, choose a role such as `Primary Assistant`, and enable the
   workspace tools (`create_channel`, `create_task`, `instantiate_team`,

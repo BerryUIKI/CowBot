@@ -122,6 +122,7 @@ export const zhCN: Catalog = {
   settings: {
     nav: {
       general: "通用",
+      appearance: "外观",
       model: "模型",
       team: "团队",
       memory: "记忆",
@@ -153,6 +154,19 @@ export const zhCN: Catalog = {
       notificationsHint:
         "窗口隐藏或最小化时，任务结束或出现待处理的审批会发出系统通知。窗口正在你眼前时不会打扰。",
       notificationsToggle: "CowBot 隐藏时通知我",
+    },
+    appearance: {
+      title: "外观",
+      hint: "选择这台设备的外观。皮肤是一种风格，每套皮肤都有浅色和深色两套配色。",
+      modeTitle: "模式",
+      modeHint: "当前显示{mode}配色。",
+      modeLight: "浅色",
+      modeDark: "深色",
+      modeSystem: "跟随系统",
+      resolvedLight: "浅色",
+      resolvedDark: "深色",
+      skinTitle: "皮肤",
+      skinHint: "内置皮肤只改变配色、字体、圆角和阴影，不改变布局。自定义皮肤与安装皮肤将在后续更新中提供。",
     },
     models: {
       title: "模型",

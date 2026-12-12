@@ -127,6 +127,7 @@ export const esES: Catalog = {
   settings: {
     nav: {
       general: "General",
+      appearance: "Apariencia",
       model: "Modelos",
       team: "Equipo",
       memory: "Memoria",
@@ -159,6 +160,19 @@ export const esES: Catalog = {
       notificationsHint:
         "Muestra una notificación del sistema cuando una tarea termina o una aprobación queda en espera mientras la ventana está oculta o minimizada. No aparece nada mientras tienes la ventana a la vista.",
       notificationsToggle: "Avisarme mientras CowBot está oculto",
+    },
+    appearance: {
+      title: "Apariencia",
+      hint: "Elige el aspecto de este dispositivo. Un tema es un estilo, y cada tema tiene una paleta clara y una oscura.",
+      modeTitle: "Modo",
+      modeHint: "Ahora se muestra la paleta {mode}.",
+      modeLight: "Claro",
+      modeDark: "Oscuro",
+      modeSystem: "Sistema",
+      resolvedLight: "clara",
+      resolvedDark: "oscura",
+      skinTitle: "Tema",
+      skinHint: "Los temas integrados son solo paletas: cambian colores, tipografías, esquinas y sombras, nunca el diseño. Los temas propios e instalados llegarán en una actualización posterior.",
     },
     models: {
       title: "Modelos",

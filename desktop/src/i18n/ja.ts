@@ -131,6 +131,7 @@ export const ja: Catalog = {
   settings: {
     nav: {
       general: "一般",
+      appearance: "外観",
       model: "モデル",
       team: "チーム",
       memory: "メモリ",
@@ -162,6 +163,19 @@ export const ja: Catalog = {
       notificationsHint:
         "ウィンドウが非表示または最小化されている間に、タスクが終了したときや承認待ちが発生したときにシステム通知を表示します。ウィンドウを見ている間は表示されません。",
       notificationsToggle: "CowBot が非表示のときに通知する",
+    },
+    appearance: {
+      title: "外観",
+      hint: "このデバイスの見た目を選びます。スキンはスタイルで、どのスキンにもライトとダークのパレットがあります。",
+      modeTitle: "モード",
+      modeHint: "現在は{mode}パレットで表示しています。",
+      modeLight: "ライト",
+      modeDark: "ダーク",
+      modeSystem: "システム",
+      resolvedLight: "ライト",
+      resolvedDark: "ダーク",
+      skinTitle: "スキン",
+      skinHint: "組み込みスキンはパレットのみです。色、フォント、角丸、影を変え、レイアウトは変えません。カスタムスキンとインストールしたスキンは今後のアップデートで追加されます。",
     },
     models: {
       title: "モデル",

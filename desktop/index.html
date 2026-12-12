@@ -4,6 +4,41 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>CowBot</title>
+    <!--
+      Apply the saved mode and skin before the bundle loads. Vite injects the
+      stylesheet from JavaScript in dev, so without this the window paints white
+      before the app starts. The palette itself is applied by appearance.tsx;
+      this only needs to get the background and `color-scheme` right, and it must
+      stay in sync with the `cowbot.appearance` cache written there.
+    -->
+    <script>
+      (function () {
+        var mode = "system";
+        var skin = "cowbot";
+        try {
+          var cached = JSON.parse(localStorage.getItem("cowbot.appearance") || "null");
+          if (cached) {
+            if (cached.mode === "light" || cached.mode === "dark" || cached.mode === "system") {
+              mode = cached.mode;
+            }
+            if (typeof cached.skin === "string" && cached.skin) skin = cached.skin;
+          }
+        } catch (error) {
+          /* A read-only storage must not stop the app from starting. */
+        }
+        var dark =
+          mode === "dark" ||
+          (mode === "system" &&
+            window.matchMedia &&
+            window.matchMedia("(prefers-color-scheme: dark)").matches);
+        var root = document.documentElement;
+        root.dataset.skin = skin;
+        root.dataset.mode = dark ? "dark" : "light";
+        root.style.colorScheme = dark ? "dark" : "light";
+        // CowBot's page color in each mode; the exact skin palette follows.
+        root.style.backgroundColor = dark ? "#272622" : "#faf8f2";
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

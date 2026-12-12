@@ -129,6 +129,7 @@ export const en = {
   settings: {
     nav: {
       general: "General",
+      appearance: "Appearance",
       model: "Models",
       team: "Team",
       memory: "Memory",
@@ -161,6 +162,20 @@ export const en = {
       notificationsHint:
         "Show a system notification when a task finishes or an approval starts waiting while the window is hidden or minimised. Nothing is shown while you are looking at the window.",
       notificationsToggle: "Notify me while CowBot is hidden",
+    },
+    appearance: {
+      title: "Appearance",
+      hint: "Choose the look of this device. A skin is a style, and every skin has a light and a dark palette.",
+      modeTitle: "Mode",
+      modeHint: "Currently showing the {mode} palette.",
+      modeLight: "Light",
+      modeDark: "Dark",
+      modeSystem: "System",
+      resolvedLight: "light",
+      resolvedDark: "dark",
+      skinTitle: "Skin",
+      skinHint:
+        "Built-in skins are palettes only: they change colors, fonts, corners, and shadows, never the layout. Custom skins and installed skins arrive in a later update.",
     },
     models: {
       title: "Models",

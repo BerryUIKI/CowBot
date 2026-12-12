@@ -3,6 +3,7 @@ import type { FormEvent } from "react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
+import AppearanceSettings from "./AppearanceSettings";
 import AvatarPicker from "./AvatarPicker";
 import BotTag from "./BotTag";
 import ModelProviderSettings from "./ModelProviderSettings";
@@ -80,6 +81,7 @@ interface SettingsViewProps {
 
 export type SettingsSection =
   | "general"
+  | "appearance"
   | "model"
   | "team"
   | "memory"
@@ -97,6 +99,7 @@ export const settingsSections: {
   labelKey: TranslationKey;
 }[] = [
   { id: "general", labelKey: "settings.nav.general" },
+  { id: "appearance", labelKey: "settings.nav.appearance" },
   { id: "model", labelKey: "settings.nav.model" },
   { id: "team", labelKey: "settings.nav.team" },
   { id: "memory", labelKey: "settings.nav.memory" },
@@ -691,6 +694,8 @@ export default function SettingsView({
               ) : null}
             </section>
           ) : null}
+
+          {section === "appearance" ? <AppearanceSettings /> : null}
 
           {section === "model" ? (
             <section className="settings-section" aria-labelledby="settings-model">

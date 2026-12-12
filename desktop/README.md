@@ -45,6 +45,15 @@ Settings → General also has an **Agent tags** switch that adds a small transla
 and off by default; the tag is presentation only and never enters a name, a
 mention, or a prompt (ADR-0052).
 
+Settings → Appearance chooses the interface **skin** and the light/dark/system
+**mode** as two independent choices. A skin is a style (CowBot, Mono, Terminal,
+Meadow, Ocean, or Sepia) and every skin has a light and a dark palette, so the
+mode selects which one shows. Tokens are applied inline on `<html>` by
+`src/appearance.tsx`; the stylesheet's `:root` block is the no-JS fallback. The
+device-local `active_skin` and `appearance_mode` live in `config.json`, and a
+`localStorage` cache lets `index.html` paint the right background before the
+bundle loads (ADR-0085).
+
 Model providers are OpenAI Chat Completions, Anthropic Messages, or OpenAI
 Responses endpoints kept in `config.json` under the same app-data directory as
 `cowbot.db`. **Add provider** opens a searchable, grouped vendor catalogue; each

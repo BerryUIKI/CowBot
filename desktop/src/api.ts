@@ -4,6 +4,8 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
   AgentProfile,
   AppInfo,
+  AppearanceView,
+  SkinMode,
   Approval,
   ApprovalLevel,
   Assignment,
@@ -1014,6 +1016,21 @@ export function setShowAgentBotTags(enabled: boolean): Promise<void> {
 
 export function setUiLocale(locale: string): Promise<void> {
   return invoke<void>("set_ui_locale", { locale });
+}
+
+/** The saved interface skin and mode, plus the skins this build knows. */
+export function getAppearance(): Promise<AppearanceView> {
+  return invoke<AppearanceView>("get_appearance");
+}
+
+/** Persist the light / dark / system mode. */
+export function setAppearanceMode(mode: SkinMode): Promise<void> {
+  return invoke<void>("set_appearance_mode", { mode });
+}
+
+/** Persist the active skin id. */
+export function setActiveSkin(id: string): Promise<void> {
+  return invoke<void>("set_active_skin", { id });
 }
 
 export function setAutoCheckUpdates(enabled: boolean): Promise<void> {
