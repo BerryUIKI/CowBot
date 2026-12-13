@@ -5,6 +5,7 @@ the canonical distribution point; these files keep the notes in the repository.
 
 | Version | Theme |
 | --- | --- |
+| [0.1.24](0.1.24.md) | A window that belongs on the Mac: native macOS chrome and icon, and interface skins |
 | [0.1.23](0.1.23.md) | The release that proves the last one worked: the corrected publish pipeline, exercised end to end |
 | [0.1.22](0.1.22.md) | Releases that actually reach you: publishing moves the update channel |
 | [0.1.21](0.1.21.md) | An account and a wallet: the official API leads Settings → Models, and a server can be handed out |
