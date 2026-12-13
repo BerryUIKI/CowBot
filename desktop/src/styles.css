@@ -62,9 +62,11 @@
 
   /* Skin background: a texture layer and an optional image, both empty by
      default. `--surface-alpha` below 1 lets the background show through the
-     main panes. */
+     main panes, and `--page-bg` lets a custom skin paint the page itself. */
+  --page-bg: transparent;
   --bg-image: none;
   --bg-texture: none;
+  --bg-texture-size: auto;
   --surface-alpha: 1;
 
   --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
@@ -98,14 +100,15 @@ body,
   margin: 0;
 }
 
+/* The page is painted by `.app-shell` and the startup screen, so the body
+   behind them only needs the skin's page color as a fallback. */
 body {
   background-color: var(--ink);
-  background-image: var(--bg-texture), var(--bg-image);
-  background-repeat: repeat, no-repeat;
-  background-size: auto, cover;
-  background-position: 0 0, center;
-  background-attachment: fixed, fixed;
   color: var(--paper);
+}
+
+html[data-has-background="true"] body {
+  background-color: var(--page-bg);
 }
 
 button,
@@ -145,8 +148,18 @@ button {
   height: 100%;
   min-height: 0;
   /* A skin background shows through the panes; the default skin keeps this
-     fully opaque, so nothing changes for it. */
-  background: rgb(var(--ink-rgb) / var(--surface-alpha));
+     fully opaque, so nothing changes for it. The color is the page paint and
+     the texture and image layers sit above it. */
+  background-color: rgb(var(--ink-rgb) / var(--surface-alpha));
+  background-image: var(--bg-texture), var(--bg-image);
+  background-repeat: repeat, no-repeat;
+  background-size: var(--bg-texture-size), cover;
+  background-position: 0 0, center;
+  background-attachment: fixed, fixed;
+}
+
+html[data-has-background="true"] .app-shell {
+  background-color: var(--page-bg);
 }
 
 .titlebar {
@@ -4405,7 +4418,16 @@ button {
   display: flex;
   flex-direction: column;
   height: 100%;
-  background: var(--ink);
+  background-color: rgb(var(--ink-rgb) / var(--surface-alpha));
+  background-image: var(--bg-texture), var(--bg-image);
+  background-repeat: repeat, no-repeat;
+  background-size: var(--bg-texture-size), cover;
+  background-position: 0 0, center;
+  background-attachment: fixed, fixed;
+}
+
+html[data-has-background="true"] .startup {
+  background-color: var(--page-bg);
 }
 
 .startup-main {
@@ -7099,4 +7121,213 @@ button {
   .skin-grid {
     grid-template-columns: 1fr 1fr;
   }
+}
+
+/* Skin editor (ADR-0085, follow-up).
+
+   The modal is wide because the form and the live preview sit side by side;
+   the preview reuses the gallery's miniature window so a skin looks the same
+   while it is being edited as it will in the gallery. */
+
+.skin-editor-modal {
+  width: min(880px, 100%);
+}
+
+.skin-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 240px;
+  gap: 24px;
+}
+
+.skin-editor-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.skin-editor-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.skin-editor-group-title {
+  color: var(--paper-faint);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.skin-color-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--paper-dim);
+}
+
+.skin-color-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.skin-color-row input[type="color"] {
+  width: 34px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-xs);
+  background: transparent;
+  cursor: pointer;
+}
+
+.skin-color-value {
+  width: 68px;
+  color: var(--paper-faint);
+  font-family: var(--mono);
+  font-size: 11px;
+  text-align: right;
+}
+
+.skin-editor-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-self: start;
+  position: sticky;
+  top: 0;
+}
+
+.skin-editor-preview-label {
+  color: var(--paper-faint);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.skin-preview.is-large {
+  height: 180px;
+  border-radius: var(--radius-xl);
+  background-color: var(--preview-page);
+  background-image: var(--preview-image);
+  background-size: cover;
+  background-position: center;
+}
+
+.skin-preview.is-large .skin-preview-main,
+.skin-preview.is-large .skin-preview-side {
+  background-color: transparent;
+}
+
+.skin-preview.is-large .skin-preview-main {
+  background-color: var(--preview-panel);
+  margin: 14px;
+  border-radius: var(--preview-radius);
+}
+
+.skin-preview.is-large .skin-preview-side {
+  margin: 14px 0 14px 14px;
+  border-radius: var(--preview-radius);
+  background-color: var(--preview-sidebar);
+}
+
+.skin-paint-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.skin-swatch {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.skin-swatch.is-selected {
+  outline: 2px solid var(--brass);
+  outline-offset: 1px;
+}
+
+.skin-paint-input {
+  flex: 1;
+  min-width: 120px;
+  padding: 6px 9px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-sm);
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.skin-image-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.skin-card-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.skin-card-actions .ghost-button {
+  padding: 2px 6px;
+  font-size: 11px;
+}
+
+.skin-drop-hint {
+  margin-top: 10px;
+  padding: 14px;
+  border: 1px dashed var(--rule-strong);
+  border-radius: var(--radius-lg);
+  color: var(--paper-faint);
+  font-size: 12px;
+  text-align: center;
+}
+
+.skin-drop-hint.is-active {
+  border-color: var(--brass);
+  background: var(--brass-tint);
+  color: var(--paper);
+}
+
+.skin-install-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+@media (max-width: 760px) {
+  .skin-editor {
+    grid-template-columns: 1fr;
+  }
+
+  .skin-editor-preview {
+    position: static;
+  }
+}
+
+/* A custom skin card holds a selectable body and a row of actions; the body is
+   the radio, so the actions never trigger a selection. */
+.skin-card-select {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
 }

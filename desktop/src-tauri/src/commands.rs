@@ -43,7 +43,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
 
-use crate::{config, official, pricing, startup, AppState};
+use crate::{config, official, pricing, skins, startup, AppState};
 
 /// Payload emitted on `cowbot-run-finished` when a crew run settles.
 #[derive(Debug, Clone, Serialize)]
@@ -3681,7 +3681,7 @@ pub fn set_show_agent_bot_tags(state: State<'_, AppState>, enabled: bool) -> Res
         .map_err(|error| format!("failed to write {}: {error}", state.config_path.display()))
 }
 
-/// The saved skin and mode.
+/// The saved skin and mode, plus every custom skin this device holds.
 ///
 /// The backend only stores the values; the frontend owns the skin catalogue and
 /// falls back to the CowBot skin for an id this build does not ship, so an older
@@ -3690,10 +3690,8 @@ pub fn set_show_agent_bot_tags(state: State<'_, AppState>, enabled: bool) -> Res
 pub struct AppearanceView {
     pub mode: String,
     pub active_skin: String,
+    pub custom_skins: Vec<skins::CustomSkin>,
 }
-
-/// The skin ids this build ships (ADR-0085).
-const BUILTIN_SKINS: &[&str] = &["cowbot", "mono", "terminal", "meadow", "ocean", "sepia"];
 
 #[tauri::command]
 pub fn get_appearance(state: State<'_, AppState>) -> Result<AppearanceView, String> {
@@ -3701,11 +3699,19 @@ pub fn get_appearance(state: State<'_, AppState>) -> Result<AppearanceView, Stri
     let mode = config
         .appearance_mode
         .unwrap_or_else(|| "system".to_string());
+    let custom_skins = skins::load(&state.skins_path);
     let active_skin = config
         .active_skin
-        .filter(|id| BUILTIN_SKINS.contains(&id.as_str()))
+        .filter(|id| {
+            skins::BUILTIN_SKINS.contains(&id.as_str())
+                || custom_skins.iter().any(|skin| &skin.id == id)
+        })
         .unwrap_or_else(|| "cowbot".to_string());
-    Ok(AppearanceView { mode, active_skin })
+    Ok(AppearanceView {
+        mode,
+        active_skin,
+        custom_skins,
+    })
 }
 
 /// Persist the light / dark / system mode.
@@ -3725,13 +3731,72 @@ pub fn set_appearance_mode(state: State<'_, AppState>, mode: String) -> Result<(
 #[tauri::command]
 pub fn set_active_skin(state: State<'_, AppState>, id: String) -> Result<(), String> {
     let id = id.trim();
-    if !BUILTIN_SKINS.contains(&id) {
+    if !skins::exists(&state.skins_path, id) {
         return Err("Unsupported skin.".to_string());
     }
     let mut config = load_config(&state)?;
     config.active_skin = Some(id.to_string());
     config::save(&state.config_path, &config)
         .map_err(|error| format!("failed to write {}: {error}", state.config_path.display()))
+}
+
+/// Add or replace a custom skin.
+#[tauri::command]
+pub fn upsert_custom_skin(
+    state: State<'_, AppState>,
+    skin: skins::CustomSkin,
+) -> Result<(), String> {
+    skins::upsert(&state.skins_path, skin)
+}
+
+/// Remove a custom skin.
+///
+/// If it was the active skin the selection moves back to CowBot, so the window
+/// never points at a skin that is no longer there.
+#[tauri::command]
+pub fn delete_custom_skin(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    skins::remove(&state.skins_path, &id)?;
+    let mut config = load_config(&state)?;
+    if config.active_skin.as_deref() == Some(id.as_str()) {
+        config.active_skin = Some("cowbot".to_string());
+        config::save(&state.config_path, &config)
+            .map_err(|error| format!("failed to write {}: {error}", state.config_path.display()))?;
+    }
+    Ok(())
+}
+
+/// Parse and validate a `.cowskin` document without storing it.
+///
+/// Dragged files arrive as text and go through this same check, so a file from
+/// another user crosses exactly one trust boundary whichever way it was opened.
+#[tauri::command]
+pub fn parse_skin_text(text: String) -> Result<skins::CustomSkin, String> {
+    skins::parse_document(&text)
+}
+
+/// Read a `.cowskin` file and store the skin in it.
+#[tauri::command]
+pub fn import_skin_file(
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<skins::CustomSkin, String> {
+    let skin = skins::read_file(Path::new(&path))?;
+    skins::upsert(&state.skins_path, skin.clone())?;
+    Ok(skin)
+}
+
+/// Write a stored skin to `path` as a `.cowskin` document.
+#[tauri::command]
+pub fn export_skin_file(
+    state: State<'_, AppState>,
+    id: String,
+    path: String,
+) -> Result<(), String> {
+    let skin = skins::load(&state.skins_path)
+        .into_iter()
+        .find(|skin| skin.id == id)
+        .ok_or_else(|| "Unknown skin.".to_string())?;
+    skins::write_file(Path::new(&path), &skin)
 }
 
 /// Restart the app so an installed update takes effect.
