@@ -257,7 +257,13 @@ tracked.
 
 - **No hierarchical orchestration or DAG workflows.** A crew runs sequentially;
   the assignment scheduler handles depth and concurrency but cannot express a
-  graph.
+  graph. `delegate`, `mark_waiting`, `resume` and `needs_input` exist in the
+  assignment service and have no production caller, so every crew task is a
+  root at depth zero. [ADR-0086](ADR/0086-delegation-runs-on-the-assignment-tree.md)
+  is the accepted fix, not yet built: an agent-facing `delegate` tool, a parked
+  parent woken by its children, and an `ask_requester` tool that parks on
+  `needs_input`. Until it lands, `create_task` queues work for another agent
+  but nothing runs it and no result returns to the caller.
 - **No consolidated group-plan approval** and no turn grouping in the background
   panel. Each participant's work is approved and shown on its own.
 - **Group routing is mention-, router-, or default-based.** Reply rotation,
