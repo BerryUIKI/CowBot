@@ -150,7 +150,31 @@ CC Switch is a desktop manager that keeps several API provider configurations fo
 
 ---
 
-## 5. Adoption Summary
+## 5. Orca
+
+Repository: <https://github.com/stablyai/orca>
+
+Orca is an MIT-licensed desktop IDE for running several CLI coding agents in parallel, one git worktree per task. It is a different product from CowBot — it hosts agents the user brings, it does not own a model protocol, and its remote tier routes connectors through a hosted service — so the useful reading is its orchestration model, not its surface.
+
+What it gets right, and where CowBot differs:
+
+- **The unit of isolation is the task.** One task, one worktree, one branch, one agent terminal. CowBot reaches the same isolation with `TaskWorktree` (ADR-0031), but only when a task opts in; the assignment tree that would make parallel work meaningful is not wired (ADR-0086).
+- **The CLI is a peer of the GUI.** Everything the app can do, an agent can do from the command line against the running runtime. CowBot's CLI covers `run`, `channel`, `message`, `memory` and packages but cannot observe or advance a task, so an agent cannot participate in collaboration. This is a gap worth closing; no record yet decides it.
+- **Completion authority belongs to one attempt.** `worker_done` carries both a task id and a dispatch id, so a retry from an earlier attempt cannot settle a newer one. CowBot's `Assignment.executions` counter already names the attempt; ADR-0086 makes `complete` and `fail` check it.
+- **A worker's question does not block a turn.** `ask` records the question and returns; the answer arrives later as mail. CowBot's `needs_input` status exists for the same purpose and has no writer or exit today (ADR-0086).
+- **Notifications carry a scope.** A change notice names the kinds of change and the agents they concern, so each reader re-reads only its own state. CowBot's desktop reloads whole screens per event (`App.tsx`), which costs nothing locally and will cost a lot over the server's event socket.
+
+What not to copy:
+
+- **The mailbox.** `send` / `ask` / `worker_done` and delivery ids are a transport answer to a process boundary — an Orca worker is an external process reachable only through its terminal. A CowBot assignment is a row in the same database, and its `requester` / `reply` / wake transition already carry the same information, so a mailbox would add a second wake path, which ADR-0006 rules out.
+- **The agents-as-CLI-wrapper model.** CowBot owns the model protocol (`LlmProvider`) precisely so a provider quirk does not become a domain concept.
+- **A hosted relay for connectors.** CowBot's IM adapters dial out directly and the self-hosted server holds the state (ADR-0056).
+- **Per-account quota failover.** It matters to a product where the subscription belongs to the user's CLI; CowBot has its own provider table, wallet and credits.
+- **Decision gates on top of a question status.** A gate is the same mechanism with a different owner; `needs_input` covers the case until a coordinator needs to block a *different* task on an answer.
+
+---
+
+## 6. Adoption Summary
 
 | Idea | Source | CowBot phase | Decision |
 | --- | --- | --- | --- |
@@ -166,3 +190,6 @@ CC Switch is a desktop manager that keeps several API provider configurations fo
 | Namespaces, egress gate, credential broker, seccomp | OpenMausBot | Phase 3 | Adopt later |
 | Decision-model routing for channels | OpenMausBot | P2 | Defer |
 | Electron, provider CLIs, cloud VMs, voice | OpenMausBot | — | Reject |
+| Delegation through the assignment tree, attempt-bound receipts | Orca | Next (ADR-0086) | Adopt the shape, not the mailbox |
+| A CLI that can observe and advance tasks | Orca | P2/P3 | Adopt later |
+| Scoped change notices instead of per-event reloads | Orca | P2 | Adopt when the server event stream becomes the bottleneck |
