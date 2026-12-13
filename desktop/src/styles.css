@@ -177,6 +177,13 @@ html[data-has-background="true"] .app-shell {
   user-select: none;
 }
 
+/* macOS draws the traffic lights itself over the full-size content view
+   (ADR-0087). The leading edge keeps the room they occupy, so the wordmark
+   starts after them instead of underneath them. */
+.titlebar.is-macos {
+  --traffic-light-inset: 78px;
+}
+
 .titlebar-leading {
   display: flex;
   align-items: center;
@@ -184,6 +191,10 @@ html[data-has-background="true"] .app-shell {
   width: var(--sidebar-width);
   flex: 0 0 var(--sidebar-width);
   padding: 0 14px;
+}
+
+.titlebar.is-macos .titlebar-leading {
+  padding-left: calc(var(--traffic-light-inset, 0px) + 14px);
 }
 
 .titlebar-drag {
