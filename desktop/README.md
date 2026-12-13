@@ -137,6 +137,33 @@ pnpm run tauri dev
 The dev server runs on `http://localhost:1420`; the Tauri window opens once the
 backend compiles.
 
+### Window chrome
+
+The base `tauri.conf.json` draws no native title bar (`decorations: false`) and
+the React shell renders its own title row with the app's own minimize,
+maximize, and close buttons. `src-tauri/tauri.macos.conf.json` overrides that
+on macOS only: the native title bar is back, but transparent and layered over
+the full-size content view (`titleBarStyle: Overlay`, `hiddenTitle`), so the OS
+draws the traffic lights at the left and the window keeps its standard rounded
+shape. `desktop/src/TitleBar.tsx` keeps the row as the drag surface and hides
+its own buttons on macOS, reserving the traffic-light inset instead. Windows
+and Linux are unchanged. See
+[ADR-0087](../docs/ADR/0087-native-macos-window-chrome.md).
+
+### macOS bundle icon
+
+macOS renders a custom `.icns` exactly as drawn, so a full-bleed square reads as
+a square tile in the Dock. `assets/brand/generate-macos-icon.py` draws the mark
+on Apple's icon grid — an 824x824 rounded tile inside the 1024 canvas, with
+transparent margins — and writes `desktop/src-tauri/icons/icon.icns` plus the
+shaped source artwork. It needs only tools that ship with macOS. The square
+PNGs, `icon.ico`, and `icon.png` (the tray and Linux window icon) are left
+alone. Re-run it after the brand artwork changes:
+
+```bash
+python3 assets/brand/generate-macos-icon.py
+```
+
 ### Data directory during development
 
 A debug build keeps its workspace and `config.json` under `app_data_dir()/dev`,

@@ -90,6 +90,7 @@ These records accompany the [architecture](../ARCHITECTURE.md). A decision descr
 | [0084](0084-profiles-in-the-account-menu.md) | Profiles live in the account menu |
 | [0085](0085-interface-skins.md) | Interface skins: a style per skin, light and dark per skin |
 | [0086](0086-delegation-runs-on-the-assignment-tree.md) | Delegation runs on the assignment tree |
+| [0087](0087-native-macos-window-chrome.md) | Native window chrome on macOS, and its icon |
 
 For a new decision, copy [the template](TEMPLATE.md), assign the next unused four-digit number, and use a descriptive English filename. Discuss it in a linked issue/PR. Record context, alternatives, consequences, and status; do not silently rewrite an accepted decision when direction changes. Add a superseding record and link both records instead.
 

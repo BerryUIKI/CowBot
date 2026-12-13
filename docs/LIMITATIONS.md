@@ -299,6 +299,14 @@ tracked.
   cannot set arbitrary fonts, only the three built-in stacks, and a background
   image is capped at about 2 MB after the app scales it down
   ([ADR-0085](ADR/0085-interface-skins.md)).
+- **The window chrome follows the platform.** On macOS the OS draws the traffic
+  lights and the rounded frame, and the app's title row only lays out around
+  them. On Windows and Linux the app draws its own square title row with its
+  own minimize, maximize, and close buttons, because those platforms ship a
+  frameless window ([ADR-0087](ADR/0087-native-macos-window-chrome.md)). The
+  macOS inset is a fixed 78px: it covers the buttons as the OS positions them
+  today, and a future macOS release that moves them would need that number
+  adjusted rather than measuring the buttons at runtime.
 - **The tray may be invisible on Linux.** A desktop without an AppIndicator
   extension (a bare GNOME session, for instance) does not show status icons, and
   a hidden window is then only reachable through the account menu's quit —
