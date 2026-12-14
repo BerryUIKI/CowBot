@@ -14,7 +14,7 @@ use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager};
 
-use crate::{config, startup, AppState};
+use crate::{config, sessions, startup};
 
 /// The tray icon's id, so the menu is reachable without a second handle.
 pub const TRAY_ID: &str = "main";
@@ -109,7 +109,12 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
 
 /// Bring the main window back after it was hidden or minimised.
 pub fn reveal(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window("main") {
+    reveal_window(app, sessions::MAIN_LABEL);
+}
+
+/// The same for one profile window, which a notification names.
+pub fn reveal_window(app: &AppHandle, label: &str) {
+    if let Some(window) = app.get_webview_window(label) {
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();
@@ -130,12 +135,11 @@ fn quit(app: &AppHandle) {
     app.exit(0);
 }
 
-/// Whether a crew run or a channel turn is still executing.
+/// Whether a crew run or a channel turn is still executing in any window.
 fn work_in_flight(app: &AppHandle) -> bool {
-    let Some(state) = app.try_state::<AppState>() else {
-        return false;
-    };
-    !state.running.lock().is_empty() || !state.replies.lock().is_empty()
+    app.try_state::<sessions::Sessions>()
+        .map(|sessions| sessions.work_in_flight())
+        .unwrap_or(false)
 }
 
 /// What the window's close button should do right now.
@@ -145,13 +149,13 @@ pub fn close_action_for(app: &AppHandle) -> CloseAction {
 
 /// Whether the shell finished opening its workspace.
 fn initialized(app: &AppHandle) -> bool {
-    app.try_state::<AppState>().is_some()
+    app.try_state::<sessions::Sessions>().is_some()
 }
 
 /// The stored preference.
 ///
 /// Read from `config.json` directly: the startup screen's window is closed
-/// before `AppState` exists, and it still has to obey the switch.
+/// before a window's runtime exists, and it still has to obey the switch.
 fn close_to_tray(app: &AppHandle) -> bool {
     let Some(path) = config_path(app) else {
         return true;
@@ -168,8 +172,8 @@ fn close_to_tray(app: &AppHandle) -> bool {
 }
 
 fn config_path(app: &AppHandle) -> Option<std::path::PathBuf> {
-    if let Some(state) = app.try_state::<AppState>() {
-        return Some(state.config_path.clone());
+    if let Some(sessions) = app.try_state::<sessions::Sessions>() {
+        return Some(sessions.paths().config_path.clone());
     }
     app.try_state::<startup::StartupState>()
         .map(|state| state.config_path.clone())
@@ -177,12 +181,12 @@ fn config_path(app: &AppHandle) -> Option<std::path::PathBuf> {
 }
 
 /// Persist whether closing the window hides it.
-pub fn set_close_to_tray(state: &AppState, enabled: bool) -> Result<(), String> {
-    let mut config = config::load(&state.config_path)
-        .map_err(|error| format!("failed to read {}: {error}", state.config_path.display()))?;
+pub fn set_close_to_tray(config_path: &std::path::Path, enabled: bool) -> Result<(), String> {
+    let mut config = config::load(config_path)
+        .map_err(|error| format!("failed to read {}: {error}", config_path.display()))?;
     config.close_to_tray = enabled;
-    config::save(&state.config_path, &config)
-        .map_err(|error| format!("failed to write {}: {error}", state.config_path.display()))
+    config::save(config_path, &config)
+        .map_err(|error| format!("failed to write {}: {error}", config_path.display()))
 }
 
 #[cfg(test)]

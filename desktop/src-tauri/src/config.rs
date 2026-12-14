@@ -45,6 +45,26 @@ pub struct WorkspaceEntry {
     pub name: String,
 }
 
+/// A profile window left open at the previous launch (ADR-0089).
+///
+/// The label is stable across launches so a restored window keeps its identity;
+/// the database is what the window opens, and the position and size are where
+/// the user left it. Only local profiles get one: a server workspace is not a
+/// profile and the device is in exactly one mode.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SecondaryWindow {
+    pub label: String,
+    pub database: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub y: Option<f64>,
+}
+
 /// One local git repository that worktree tasks can target.
 ///
 /// Projects are device-local: the path is never exported in a `.cowpkg`
@@ -248,7 +268,7 @@ pub struct OfficialAccount {
 }
 
 /// Whole desktop configuration file.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AppConfig {
     #[serde(default)]
     pub active_provider_id: Option<String>,
@@ -297,6 +317,25 @@ pub struct AppConfig {
     /// "close means quit" behaviour turns it off in Settings → General.
     #[serde(default = "close_to_tray_default")]
     pub close_to_tray: bool,
+    /// Whether opening another local profile opens it in its own window
+    /// instead of restarting this one (ADR-0089).
+    ///
+    /// Off by default, which is the one-window behaviour every existing
+    /// installation already has. On, the profile picker and the workspace list
+    /// open the chosen profile in a new window, or focus the window that
+    /// already has it open. Device-wide rather than per-profile: it describes
+    /// how this machine shows profiles, not what a profile contains.
+    #[serde(default)]
+    pub open_profiles_in_windows: bool,
+    /// The profile windows this device had open when it last ran (ADR-0089).
+    ///
+    /// Only meaningful with `open_profiles_in_windows`: the device restores the
+    /// windows on the next launch, and the main window is left out because it
+    /// opens the stored active profile by itself. A window that opened a
+    /// profile and then closed is forgotten here, so a stale entry never
+    /// becomes a window the user did not leave open.
+    #[serde(default)]
+    pub secondary_windows: Vec<SecondaryWindow>,
     /// Whether a run that settles, or an approval that starts waiting, raises a
     /// system notification while the window is hidden (ADR-0065).
     ///
@@ -361,6 +400,8 @@ impl Default for AppConfig {
             appearance_mode: None,
             show_agent_bot_tags: false,
             close_to_tray: true,
+            open_profiles_in_windows: false,
+            secondary_windows: Vec::new(),
             notifications_enabled: true,
             database_dir: None,
             active_workspace_database: None,
@@ -1190,6 +1231,8 @@ mod tests {
             appearance_mode: None,
             show_agent_bot_tags: false,
             close_to_tray: true,
+            open_profiles_in_windows: false,
+            secondary_windows: Vec::new(),
             notifications_enabled: false,
             database_dir: None,
             active_workspace_database: Some("workspaces/one.db".to_string()),

@@ -176,6 +176,13 @@ export interface WorkspaceChoice {
   active: boolean;
   /** Which switch command to call. */
   kind: "local" | "server";
+  /**
+   * Whether a window on this device already has the profile open (ADR-0089).
+   *
+   * A local profile only: opening one that is already open focuses its window
+   * rather than opening a second one over the same database.
+   */
+  open?: boolean;
 }
 
 export interface ClientSession {
