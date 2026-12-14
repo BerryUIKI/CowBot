@@ -125,10 +125,16 @@ pub async fn list_workspace_choices(state: Session) -> Result<Vec<WorkspaceChoic
         }
         config::BackendMode::Local => {
             let config = load_config(&state)?;
-            let active = config
-                .active_workspace_database
-                .clone()
-                .unwrap_or_else(|| config::DEFAULT_DATABASE.to_string());
+            // The profile this window shows is its own current one; the stored
+            // choice is only what the next launch starts with (ADR-0089).
+            let active = if config.open_profiles_in_windows {
+                state.active_database.clone()
+            } else {
+                config
+                    .active_workspace_database
+                    .clone()
+                    .unwrap_or_else(|| config::DEFAULT_DATABASE.to_string())
+            };
             // With profile windows on, a profile the device already shows is
             // marked as open so the list can call focusing it what it is
             // (ADR-0089). Off, there is one window and nothing to mark.
@@ -3385,6 +3391,9 @@ pub async fn activate_model_provider(
             if config.providers.iter().all(|provider| provider.id != id) {
                 return Err(format!("provider '{id}' was not found"));
             }
+            // A provider list is one device file, so a choice made in one window
+            // is the device's choice and `persist_config` hands the rebuilt
+            // provider to every open window (ADR-0089).
             config.active_provider_id = Some(id.to_string());
         }
         None => config.active_provider_id = None,
@@ -4110,10 +4119,17 @@ pub fn disconnect_server(app: AppHandle, state: Session) -> Result<(), String> {
 #[tauri::command]
 pub fn list_workspaces(state: Session) -> Result<Vec<WorkspaceView>, String> {
     let config = load_config(&state)?;
-    let active = config
-        .active_workspace_database
-        .clone()
-        .unwrap_or_else(|| config::DEFAULT_DATABASE.to_string());
+    // "Active" is this window's profile, not the one the next launch opens: with
+    // several windows open the stored choice belongs to the main window, and a
+    // profile is current for the window that shows it (ADR-0089).
+    let active = if config.open_profiles_in_windows {
+        state.active_database.clone()
+    } else {
+        config
+            .active_workspace_database
+            .clone()
+            .unwrap_or_else(|| config::DEFAULT_DATABASE.to_string())
+    };
 
     Ok(config
         .workspaces
