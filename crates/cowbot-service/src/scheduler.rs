@@ -8,8 +8,8 @@ use cowbot_bus::EventBus;
 use cowbot_core::agent::{AgentId, AgentProfile};
 use cowbot_core::approval::ApprovalLevel;
 use cowbot_core::assignment::{
-    Assignment, AssignmentId, AssignmentOrigin, AssignmentOutcome, AssignmentRequester,
-    AssignmentStatus,
+    Assignment, AssignmentEventKind, AssignmentId, AssignmentOrigin, AssignmentOutcome,
+    AssignmentRequester, AssignmentStatus,
 };
 use cowbot_core::channel::ChannelId;
 use cowbot_core::conversation::TurnId;
@@ -29,7 +29,9 @@ use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 
 use crate::approvals::{ApprovalService, ScopedApprovalGate};
+use crate::ask_requester::{AskRequesterTool, ASK_REQUESTER_TOOL_NAME};
 use crate::assignments::AssignmentService;
+use crate::delegate::{DelegateTool, DELEGATE_TOOL_NAME};
 use crate::memory::MemoryService;
 use crate::permissions::ModelPermissionEvaluator;
 use crate::prompt_snapshots::{seal_with_context, PromptSnapshotService, SnapshotContext};
@@ -243,8 +245,45 @@ impl cowbot_agent::ConversationRecorder for CollectingConversation {
     }
 }
 
-/// One finished root: its root assignment, its task, and the execution result.
-type SettledRoot = (AssignmentId, TaskId, CowResult<(TaskId, String)>);
+/// What one execution of an assignment produced, as far as the run is
+/// concerned.
+struct ExecutedAssignment {
+    /// The task id and its answer, when the assignment settled as completed.
+    ///
+    /// `None` when the assignment parked: the work is not done, so there is no
+    /// result to record against the run yet.
+    output: Option<(TaskId, String)>,
+    /// Whether the assignment reached a terminal status in this execution.
+    ///
+    /// A parked assignment is still `waiting` and will settle on a later
+    /// execution, so its task is not reported as settled now (ADR-0086).
+    settled: bool,
+}
+
+/// One finished execution: its root, its task, the execution result, and
+/// whether the task settled or the assignment parked.
+///
+/// A parked assignment returns `Ok(None)` and `false`: its turn ended, but the
+/// task is still the children's to complete (ADR-0086).
+type SettledRoot = (
+    AssignmentId,
+    TaskId,
+    CowResult<Option<(TaskId, String)>>,
+    bool,
+);
+
+/// Offer one per-execution tool to the model by adding its name to the copy of
+/// the profile the execution runs with.
+///
+/// Tool definitions are filtered by `profile.tools`, so registering a tool in
+/// the registry alone leaves the model unable to call it. The copy is the
+/// execution's own: nothing is written back, so the workspace agent keeps the
+/// tools the user gave it.
+fn offer_tool(profile: &mut AgentProfile, name: &str) {
+    if !profile.tools.iter().any(|tool| tool == name) {
+        profile.tools.push(name.to_string());
+    }
+}
 
 /// Dispatches queued and resumed assignments until no work is left.
 ///
@@ -570,9 +609,13 @@ impl AssignmentScheduler {
                         active_roots.insert(root_id.clone());
                         let scheduler = self.clone();
                         running.spawn(async move {
-                            let result = scheduler.execute_assignment(assignment).await;
+                            let finished = scheduler.execute_assignment(assignment).await;
                             drop(permit);
-                            (root_id, task_id, result)
+                            let (result, settled_now) = match finished {
+                                Ok(outcome) => (Ok(outcome.output), outcome.settled),
+                                Err(error) => (Err(error), true),
+                            };
+                            (root_id, task_id, result, settled_now)
                         });
                         progressed = true;
                     }
@@ -581,7 +624,8 @@ impl AssignmentScheduler {
                             first_error = Some(CowError::Task(reason.clone()));
                         }
                         let task_id = assignment.task_id.clone();
-                        match self.assignments.fail(&assignment.id, reason).await {
+                        let attempt = assignment.executions;
+                        match self.assignments.fail(&assignment.id, attempt, reason).await {
                             Ok(_) => {
                                 progressed = true;
                                 if let Some(sender) = &settled {
@@ -611,20 +655,27 @@ impl AssignmentScheduler {
                 break;
             };
             match joined {
-                Ok((root_id, task_id, result)) => {
+                Ok((root_id, task_id, result, settled_now)) => {
                     active_roots.remove(&root_id);
                     match result {
-                        Ok((task_id, output)) => {
+                        Ok(Some((task_id, output))) => {
                             completed.insert(task_id, output);
                         }
+                        Ok(None) => {}
                         Err(error) => {
                             if first_error.is_none() {
                                 first_error = Some(error);
                             }
                         }
                     }
-                    if let Some(sender) = &settled {
-                        let _ = sender.send(task_id);
+                    // A parked assignment is not settled: it is waiting for
+                    // children that will complete it on a later attempt
+                    // (ADR-0086). Reporting it here would tell a reply poster
+                    // the task finished while it reads `in_progress`.
+                    if settled_now {
+                        if let Some(sender) = &settled {
+                            let _ = sender.send(task_id);
+                        }
                     }
                 }
                 Err(error) => {
@@ -745,7 +796,7 @@ impl AssignmentScheduler {
         Ok(DependencyState::Ready)
     }
 
-    async fn execute_assignment(&self, assignment: Assignment) -> CowResult<(TaskId, String)> {
+    async fn execute_assignment(&self, assignment: Assignment) -> CowResult<ExecutedAssignment> {
         let Some(task) = self
             .assignments
             .store()
@@ -754,14 +805,14 @@ impl AssignmentScheduler {
         else {
             let reason = format!("task '{}' was not found", assignment.task_id);
             self.assignments
-                .fail(&assignment.id, reason.clone())
+                .fail(&assignment.id, assignment.executions, reason.clone())
                 .await?;
             return Err(CowError::Task(reason));
         };
         let Some(mut executor) = self.executions.get(&assignment.assignee).cloned() else {
             let reason = format!("no executor registered for agent '{}'", assignment.assignee);
             self.assignments
-                .fail(&assignment.id, reason.clone())
+                .fail(&assignment.id, assignment.executions, reason.clone())
                 .await?;
             return Err(CowError::Agent(reason));
         };
@@ -780,6 +831,44 @@ impl AssignmentScheduler {
                 assignment.assignee.clone(),
                 task.channel_id.clone(),
             )));
+        }
+        // `delegate` is offered to an agent whose profile allows delegation.
+        // `allow_delegation` is the grant: it is the flag the profile editor
+        // and every built-in template carry, and the one the capability
+        // paragraph describes. Tool definitions follow `profile.tools`, and the
+        // tool exists only inside this execution, so no workspace catalogue can
+        // list it to be granted; the name is added to this execution's copy of
+        // the profile for that reason, which is also what tells the model it
+        // has the tool.
+        //
+        // It is bound to this assignment's id, so the model names an assignee
+        // and never its own parent, which is what keeps the depth, ancestor,
+        // and budget rails meaningful (ADR-0086).
+        if executor.profile.allow_delegation {
+            executor.tools.register(Arc::new(DelegateTool::new(
+                self.assignments.clone(),
+                self.workspace_id.clone(),
+                assignment.id.clone(),
+                assignment.assignee.clone(),
+                assignment.approval_level,
+                task.channel_id.clone(),
+                task.run_group.clone(),
+            )));
+            offer_tool(&mut executor.profile, DELEGATE_TOOL_NAME);
+        }
+        // `ask_requester` is offered whenever the assignment has somebody to
+        // ask: it needs no grant, it changes no workspace state, and a
+        // coordinator that cannot ask is the assignment that hangs instead
+        // (ADR-0086). A `System` requester has no one, so the tool is not
+        // offered at all rather than offered and always refused.
+        if !matches!(assignment.requester, AssignmentRequester::System) {
+            executor.tools.register(Arc::new(AskRequesterTool::new(
+                self.assignments.clone(),
+                assignment.id.clone(),
+                assignment.assignee.clone(),
+                assignment.requester.clone(),
+            )));
+            offer_tool(&mut executor.profile, ASK_REQUESTER_TOOL_NAME);
         }
         let context = self.context_for(&assignment, &task).await?;
         let prepared = self
@@ -804,6 +893,15 @@ impl AssignmentScheduler {
         };
 
         self.assignments.start(&assignment.id).await?;
+        // The attempt this execution is, read straight back from `start`. The
+        // receipt below carries it so a superseded attempt cannot settle the
+        // assignment that replaced it (ADR-0086).
+        let attempt = self
+            .assignments
+            .get(&assignment.id)
+            .await?
+            .map(|started| started.executions)
+            .unwrap_or(assignment.executions + 1);
 
         let run = Run::new(task.id.clone(), assignment.assignee.clone())
             .with_agent_profile(executor.profile.clone());
@@ -934,6 +1032,22 @@ impl AssignmentScheduler {
 
         match output {
             Ok(output) => {
+                // A parked execution ends its turn but settles nothing: the
+                // children will complete it on a later attempt, and reporting
+                // the task as settled now would stand its partial text in as
+                // the run's result (ADR-0086).
+                if self.parked_status(&assignment).await? != AssignmentStatus::Running {
+                    self.assignments
+                        .store()
+                        .update_run_status(&run.id, RunStatus::Completed, Some(Utc::now()))
+                        .await?;
+                    self.finish_turn(&turn_id, TurnCompletion::done(output.clone()))
+                        .await;
+                    return Ok(ExecutedAssignment {
+                        output: None,
+                        settled: false,
+                    });
+                }
                 if let (Some(turn), Some(messages)) = (&prepared, recorded) {
                     if turn.record_context {
                         let entries = context_entries_from_messages(
@@ -952,7 +1066,7 @@ impl AssignmentScheduler {
                                 .update_run_status(&run.id, RunStatus::Failed, Some(Utc::now()))
                                 .await?;
                             self.assignments
-                                .fail(&assignment.id, error.to_string())
+                                .fail(&assignment.id, attempt, error.to_string())
                                 .await?;
                             self.finish_turn(
                                 &turn_id,
@@ -967,7 +1081,9 @@ impl AssignmentScheduler {
                     .store()
                     .update_run_status(&run.id, RunStatus::Completed, Some(Utc::now()))
                     .await?;
-                self.assignments.complete(&assignment.id, &output).await?;
+                self.assignments
+                    .complete(&assignment.id, attempt, &output)
+                    .await?;
                 if self
                     .plan_tasks
                     .lock()
@@ -988,9 +1104,43 @@ impl AssignmentScheduler {
                 }
                 self.finish_turn(&turn_id, TurnCompletion::done(output.clone()))
                     .await;
-                Ok((task.id.clone(), output))
+                Ok(ExecutedAssignment {
+                    output: Some((task.id.clone(), output)),
+                    settled: true,
+                })
             }
             Err(error) => {
+                // A stopped or failed execution settles nothing when it parked
+                // itself: the question it asked, or the child it started, is
+                // why it ended, and the wake comes on a later attempt
+                // (ADR-0086).
+                let parked = self.parked_status(&assignment).await?;
+                if parked == AssignmentStatus::NeedsInput {
+                    // Parking is not stopping: the run produced its question
+                    // and ended normally, so the turn reports what it said.
+                    self.assignments
+                        .store()
+                        .update_run_status(&run.id, RunStatus::Completed, Some(Utc::now()))
+                        .await?;
+                    self.finish_turn(&turn_id, TurnCompletion::done(draft.trim().to_string()))
+                        .await;
+                    return Ok(ExecutedAssignment {
+                        output: None,
+                        settled: false,
+                    });
+                }
+                if parked != AssignmentStatus::Running {
+                    self.assignments
+                        .store()
+                        .update_run_status(&run.id, RunStatus::Cancelled, Some(Utc::now()))
+                        .await?;
+                    self.finish_turn(&turn_id, TurnCompletion::stopped(draft.trim().to_string()))
+                        .await;
+                    return Ok(ExecutedAssignment {
+                        output: None,
+                        settled: false,
+                    });
+                }
                 // A stopped turn keeps the text it produced; a failed turn
                 // persists its partial reply too, so a reload shows what the
                 // user already saw (ADR-0041).
@@ -1026,12 +1176,57 @@ impl AssignmentScheduler {
                     } else {
                         error.to_string()
                     };
-                    self.assignments.fail(&assignment.id, failure).await?;
+                    self.assignments
+                        .fail(&assignment.id, attempt, failure)
+                        .await?;
                 }
                 self.finish_turn(&turn_id, completion).await;
                 Err(error)
             }
         }
+    }
+
+    /// Park this execution instead of settling it, when the model handed work
+    /// off or asked a question.
+    ///
+    /// Two things park an assignment, and both happen *inside* the agent loop:
+    /// a `delegate` call enqueues a child, and an `ask_requester` call sets the
+    /// status to `NeedsInput` itself. The loop then keeps going and returns an
+    /// answer, which would settle an assignment whose work is not done — a
+    /// parent would complete before its child ran, and a questioner would
+    /// finish before its question was answered.
+    ///
+    /// So after the loop, before any settlement, this asks the row what
+    /// happened:
+    ///
+    /// - `NeedsInput` — the question is the reason the turn ended. Left as it
+    ///   is; the answer resumes it.
+    /// - `Running` with a non-terminal child — the model delegated. Park as
+    ///   `Waiting`; `wake_parent` turns the last child's settlement into a
+    ///   `Resume` and re-enters this assignment with the children's outputs.
+    ///
+    /// Returns the status the assignment is in now, or `Running` to settle
+    /// normally.
+    async fn parked_status(&self, assignment: &Assignment) -> CowResult<AssignmentStatus> {
+        let Some(current) = self.assignments.get(&assignment.id).await? else {
+            return Ok(AssignmentStatus::Running);
+        };
+        if current.status == AssignmentStatus::NeedsInput {
+            return Ok(AssignmentStatus::NeedsInput);
+        }
+        if current.status != AssignmentStatus::Running {
+            return Ok(current.status);
+        }
+        let children = self
+            .assignments
+            .store()
+            .list_child_assignments(&assignment.id)
+            .await?;
+        if children.iter().all(|child| child.is_terminal()) {
+            return Ok(AssignmentStatus::Running);
+        }
+        let parked = self.assignments.mark_waiting(&assignment.id).await?;
+        Ok(parked.status)
     }
 
     /// Publish a turn's terminal event after its reply is stored.
@@ -1052,6 +1247,13 @@ impl AssignmentScheduler {
                     context.push(output);
                 }
             }
+            // A resume that followed a question carries its answer in the
+            // `Resumed` event. This is the only place it reaches the model: an
+            // answer is not a message, a memory entry, or a child output
+            // (ADR-0086).
+            if let Some(answer) = self.answer_for(&assignment.id).await? {
+                context.push(format!("Answer to your question:\n{answer}"));
+            }
         }
         // An approved plan is the instruction for the follow-up Manual run.
         if assignment.approval_level != ApprovalLevel::PlanOnly && task.plan_approved {
@@ -1060,6 +1262,42 @@ impl AssignmentScheduler {
             }
         }
         Ok(context)
+    }
+
+    /// The answer a `NeedsInput` resume carried, if the last wake was one.
+    ///
+    /// The event before a `Resumed` says what the assignment was doing: a wake
+    /// from `NeedsInput` is an answer, and a wake from `Waiting` is a child
+    /// settling. Nothing is added to the stored detail, so the desktop shows
+    /// the question and the answer as they were written (ADR-0086).
+    async fn answer_for(&self, assignment_id: &AssignmentId) -> CowResult<Option<String>> {
+        let events = self.assignments.events(assignment_id).await?;
+        let Some(last) = events
+            .iter()
+            .rposition(|event| event.kind == AssignmentEventKind::Resumed)
+        else {
+            return Ok(None);
+        };
+        let asked = events[..last]
+            .iter()
+            .rev()
+            .find(|event| {
+                !matches!(
+                    event.kind,
+                    AssignmentEventKind::Waiting | AssignmentEventKind::Started
+                )
+            })
+            .map(|event| event.kind == AssignmentEventKind::NeedsInput)
+            .unwrap_or(false);
+        if !asked {
+            return Ok(None);
+        }
+        Ok(events[last]
+            .detail
+            .as_deref()
+            .map(str::trim)
+            .filter(|detail| !detail.is_empty())
+            .map(str::to_string))
     }
 
     async fn task_context_outputs(&self, task: &Task) -> CowResult<Vec<String>> {

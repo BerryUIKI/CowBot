@@ -72,10 +72,10 @@ async fn assignment_transitions_publish_events() {
         .unwrap();
     service.start(&assignment.id).await.unwrap();
     service.mark_waiting(&assignment.id).await.unwrap();
-    service.resume(&assignment.id).await.unwrap();
+    service.resume(&assignment.id, None).await.unwrap();
     service.start(&assignment.id).await.unwrap();
     service
-        .complete(&assignment.id, "Login implemented")
+        .complete(&assignment.id, 2, "Login implemented")
         .await
         .unwrap();
 
@@ -108,7 +108,7 @@ async fn failure_cancellation_and_reconcile_publish_events() {
         .await
         .unwrap();
     service.start(&failed.id).await.unwrap();
-    service.fail(&failed.id, "boom").await.unwrap();
+    service.fail(&failed.id, 1, "boom").await.unwrap();
     assert_eq!(
         assignment_events(&recorder, &failed_task).last(),
         Some(&(AssignmentStatus::Failed, AssignmentEventKind::Failed))

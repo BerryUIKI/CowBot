@@ -4,7 +4,7 @@ import Avatar from "./Avatar";
 import { useT } from "./i18n";
 import { t as translate } from "./i18n/catalog";
 import type { AgentProfile, Task } from "./types";
-import { taskStatusKind, taskStatusLabel } from "./types";
+import { isTurnSource, taskStatusKind, taskStatusLabel } from "./types";
 
 type TaskFilter = "active" | "archived" | "all";
 
@@ -40,7 +40,7 @@ export default function TaskList({
   const rows = useMemo(
     () =>
       tasks
-        .filter((task) => showTurns || task.source === "user")
+        .filter((task) => showTurns || !isTurnSource(task.source))
         .filter((task) =>
           filter === "all"
             ? true
@@ -105,7 +105,11 @@ export default function TaskList({
                       <span className={`status-dot status-${kind}`} />{" "}
                       {taskStatusLabel(task.status)} · {assignee}
                       {task.archived ? t("taskList.archivedSuffix") : ""}
-                      {task.source !== "user" ? t("taskList.turnSuffix") : ""}
+                      {task.source === "delegated"
+                        ? t("taskList.delegatedSuffix")
+                        : isTurnSource(task.source)
+                          ? t("taskList.turnSuffix")
+                          : ""}
                     </span>
                   </span>
                 </button>

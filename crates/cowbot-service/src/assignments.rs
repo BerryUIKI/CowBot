@@ -55,13 +55,18 @@ impl AssignmentService {
         Ok(assignment)
     }
 
-    pub async fn delegate(
+    /// Refuse a delegation before its task exists.
+    ///
+    /// The `delegate` tool persists a child task before calling
+    /// [`Self::delegate`], because the service takes a stored task. A refusal
+    /// after the write would leave a task nothing will ever run, and there is
+    /// no task deletion to undo it with. Every rail depends only on the parent
+    /// and the assignee, so the tool can ask first and write only what will be
+    /// enqueued (ADR-0086). Returns the parent the caller already needs.
+    pub async fn check_delegation(
         &self,
         parent_id: &AssignmentId,
-        task: &Task,
-        requester: AssignmentRequester,
-        assignee: cowbot_core::agent::AgentId,
-        approval_level: ApprovalLevel,
+        assignee: &cowbot_core::agent::AgentId,
     ) -> CowResult<Assignment> {
         let parent = self.load(parent_id).await?;
         if parent.is_terminal() {
@@ -75,7 +80,6 @@ impl AssignmentService {
                 "assignment depth limit ({MAX_ASSIGNMENT_DEPTH}) reached"
             )));
         }
-
         let request_count = self
             .store
             .count_assignments_for_root(&parent.root_id)
@@ -86,13 +90,23 @@ impl AssignmentService {
                 parent.root_id
             )));
         }
-
-        if self.is_ancestor_assignee(&parent, &requester).await? {
+        if self.is_ancestor_assignee(&parent, assignee).await? {
             return Err(CowError::Task(
                 "delegation cannot return work to an ancestor agent".to_string(),
             ));
         }
+        Ok(parent)
+    }
 
+    pub async fn delegate(
+        &self,
+        parent_id: &AssignmentId,
+        task: &Task,
+        requester: AssignmentRequester,
+        assignee: cowbot_core::agent::AgentId,
+        approval_level: ApprovalLevel,
+    ) -> CowResult<Assignment> {
+        let parent = self.check_delegation(parent_id, &assignee).await?;
         let child = Assignment::new_child(
             &parent,
             task.id.clone(),
@@ -177,20 +191,30 @@ impl AssignmentService {
         Ok(assignment)
     }
 
-    pub async fn resume(&self, id: &AssignmentId) -> CowResult<Assignment> {
+    /// Park a waiting assignment and let it run again.
+    ///
+    /// Two states resume: `Waiting`, whose children have all settled, and
+    /// `NeedsInput`, whose question was just answered (ADR-0086). Both re-enter
+    /// as `Resume` so the scheduler's one claim path picks them up. `detail`
+    /// becomes the event's record — for a question it is the answer, which is
+    /// also what the resumed prompt appends.
+    pub async fn resume(&self, id: &AssignmentId, detail: Option<String>) -> CowResult<Assignment> {
         let mut assignment = self.load(id).await?;
         if assignment.status == AssignmentStatus::Resume {
             return Ok(assignment);
         }
-        if assignment.status != AssignmentStatus::Waiting {
+        if !matches!(
+            assignment.status,
+            AssignmentStatus::Waiting | AssignmentStatus::NeedsInput
+        ) {
             return Err(CowError::Task(format!(
-                "assignment '{}' is not waiting",
+                "assignment '{}' is not waiting for a wake",
                 assignment.id
             )));
         }
         assignment.status = AssignmentStatus::Resume;
         assignment.updated_at = Utc::now();
-        self.save_assignment(&assignment, AssignmentEventKind::Resumed, None)
+        self.save_assignment(&assignment, AssignmentEventKind::Resumed, detail)
             .await?;
         Ok(assignment)
     }
@@ -214,9 +238,22 @@ impl AssignmentService {
         Ok(assignment)
     }
 
+    /// Settle an assignment that ran, on behalf of one attempt of it.
+    ///
+    /// `attempt` is the `executions` value the caller read from [`Self::start`]
+    /// before it called the model. A receipt from an attempt that has since
+    /// been superseded — the assignment went `waiting`, woke, and ran again —
+    /// is refused rather than allowed to settle the newer one, so completion
+    /// authority belongs to one attempt and not to the row (ADR-0086).
+    ///
+    /// A caller settling an assignment it never started (the scheduler failing
+    /// work whose executor is missing) passes that assignment's current
+    /// `executions`, which is what [`Self::start`] would have returned had it
+    /// run.
     pub async fn complete(
         &self,
         id: &AssignmentId,
+        attempt: u32,
         output: impl Into<String>,
     ) -> CowResult<Assignment> {
         let mut assignment = self.load(id).await?;
@@ -224,6 +261,12 @@ impl AssignmentService {
             return Err(CowError::Task(format!(
                 "assignment '{}' is already terminal",
                 assignment.id
+            )));
+        }
+        if assignment.executions != attempt {
+            return Err(CowError::Task(format!(
+                "assignment '{}' is on attempt {} but this receipt is from attempt {attempt}",
+                assignment.id, assignment.executions
             )));
         }
         let output = output.into();
@@ -250,12 +293,23 @@ impl AssignmentService {
         Ok(assignment)
     }
 
-    pub async fn fail(&self, id: &AssignmentId, error: impl Into<String>) -> CowResult<Assignment> {
+    pub async fn fail(
+        &self,
+        id: &AssignmentId,
+        attempt: u32,
+        error: impl Into<String>,
+    ) -> CowResult<Assignment> {
         let mut assignment = self.load(id).await?;
         if assignment.status.is_terminal() {
             return Err(CowError::Task(format!(
                 "assignment '{}' is already terminal",
                 assignment.id
+            )));
+        }
+        if assignment.executions != attempt {
+            return Err(CowError::Task(format!(
+                "assignment '{}' is on attempt {} but this receipt is from attempt {attempt}",
+                assignment.id, assignment.executions
             )));
         }
         let error = error.into();
@@ -438,17 +492,22 @@ impl AssignmentService {
             .ok_or_else(|| CowError::Task(format!("assignment '{}' was not found", id)))
     }
 
+    /// Refuse a delegation back to an agent the work already passed through.
+    ///
+    /// The rail is about the **assignee**: a child assigned to an agent that is
+    /// already an ancestor of the parent would create a cycle the wake path
+    /// could not resolve. It is not about the requester — the requester of a
+    /// delegated child is the agent that delegated it, which is obviously
+    /// seated in the parent chain, so checking that would refuse every
+    /// delegation the `delegate` tool makes (ADR-0086).
     async fn is_ancestor_assignee(
         &self,
         parent: &Assignment,
-        requester: &AssignmentRequester,
+        assignee: &cowbot_core::agent::AgentId,
     ) -> CowResult<bool> {
-        let AssignmentRequester::Agent(agent) = requester else {
-            return Ok(false);
-        };
         let mut current = Some(parent.clone());
         while let Some(assignment) = current {
-            if &assignment.assignee == agent {
+            if &assignment.assignee == assignee {
                 return Ok(true);
             }
             current = match &assignment.parent_id {

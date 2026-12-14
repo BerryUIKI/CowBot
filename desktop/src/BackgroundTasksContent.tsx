@@ -132,6 +132,11 @@ function ActiveRun({ entry, agents, now, onOpenTask }: ActiveRunProps) {
                       {assignment.detail}
                     </span>
                   ) : null}
+                  {assignment.question ? (
+                    <span className="background-assignment-question">
+                      {assignment.question}
+                    </span>
+                  ) : null}
                 </span>
               </li>
             ))}

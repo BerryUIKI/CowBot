@@ -525,6 +525,14 @@ export function approveTaskPlan(taskId: string): Promise<Task> {
   return invoke<Task>("approve_task_plan", { taskId });
 }
 
+/** Answer a parked agent's question; the assignment resumes with it. */
+export function answerQuestion(
+  assignmentId: string,
+  answer: string,
+): Promise<Assignment> {
+  return invoke<Assignment>("answer_question", { assignmentId, answer });
+}
+
 export function listAssignments(taskId: string): Promise<Assignment[]> {
   return invoke<Assignment[]>("list_assignments", { taskId });
 }

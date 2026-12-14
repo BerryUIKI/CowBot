@@ -67,14 +67,14 @@ async fn assignment_lifecycle_records_events() {
     let waiting = service.mark_waiting(&assignment.id).await.unwrap();
     assert_eq!(waiting.status, AssignmentStatus::Waiting);
 
-    let resumed = service.resume(&assignment.id).await.unwrap();
+    let resumed = service.resume(&assignment.id, None).await.unwrap();
     assert_eq!(resumed.status, AssignmentStatus::Resume);
 
     let running = service.start(&assignment.id).await.unwrap();
     assert_eq!(running.executions, 2);
 
     let completed = service
-        .complete(&assignment.id, "Login implemented")
+        .complete(&assignment.id, 2, "Login implemented")
         .await
         .unwrap();
     assert_eq!(completed.status, AssignmentStatus::Completed);
@@ -138,18 +138,38 @@ async fn delegation_builds_tree_and_rejects_ancestor_work() {
     assert_eq!(child.root_id, root.id);
     assert_eq!(child.approval_level, ApprovalLevel::Trusted);
 
-    let child_agent = AgentId::new("agent-3");
-    let third_task = make_task(&store, &workspace_id, &child_agent, "Review the plan").await;
+    // Delegating from the child to the root's own agent would return the work
+    // to an ancestor, which is the cycle ADR-0006 forbids. The refusal is about
+    // the assignee: the requester of a delegated child is always an ancestor of
+    // its parent, so refusing on that would forbid every delegation a
+    // coordinator makes.
+    let third_task = make_task(&store, &workspace_id, &agent, "Review the plan").await;
     let result = service
         .delegate(
             &child.id,
             &third_task,
-            AssignmentRequester::Agent(agent.clone()),
-            child_agent,
+            AssignmentRequester::Agent(child.assignee.clone()),
+            agent.clone(),
             ApprovalLevel::Ask,
         )
         .await;
     assert!(result.is_err());
+
+    // A new agent is not an ancestor, so the depth grows normally.
+    let reviewer = AgentId::new("agent-3");
+    let fourth_task = make_task(&store, &workspace_id, &reviewer, "Review the plan").await;
+    let grandchild = service
+        .delegate(
+            &child.id,
+            &fourth_task,
+            AssignmentRequester::Agent(child.assignee.clone()),
+            reviewer,
+            ApprovalLevel::Ask,
+        )
+        .await
+        .unwrap();
+    assert_eq!(grandchild.depth, 2);
+    assert_eq!(grandchild.parent_id, Some(child.id.clone()));
 }
 
 #[tokio::test]
@@ -209,13 +229,14 @@ async fn cancellation_cascades_to_descendants() {
         .await
         .unwrap();
 
-    let grandchild_task = make_task(&store, &workspace_id, &agent, "Grandchild").await;
+    let grandchild_agent = AgentId::new("agent-3");
+    let grandchild_task = make_task(&store, &workspace_id, &grandchild_agent, "Grandchild").await;
     let grandchild = service
         .delegate(
             &child.id,
             &grandchild_task,
             AssignmentRequester::User("user-2".to_string()),
-            agent.clone(),
+            grandchild_agent,
             ApprovalLevel::Ask,
         )
         .await
@@ -357,7 +378,7 @@ async fn execution_budget_failure_is_persisted() {
 
     service.start(&assignment.id).await.unwrap();
     service.mark_waiting(&assignment.id).await.unwrap();
-    service.resume(&assignment.id).await.unwrap();
+    service.resume(&assignment.id, None).await.unwrap();
     let result = service.start(&assignment.id).await;
     assert!(result.is_err());
 

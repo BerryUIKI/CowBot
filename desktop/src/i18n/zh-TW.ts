@@ -1301,6 +1301,12 @@ export const zhTW: Catalog = {
       "runTasksHint": "此執行拆分為 {count} 個團隊任務。開啟其中一個可檢視其指派和工具呼叫。",
       "noAssignments": "還沒有指派。",
       "assignmentId": "指派 {id}",
+      "answerAria": "回答代理的問題",
+      "answerLabel": "你的回答",
+      "answerPlaceholder": "回答這個問題以繼續此任務",
+      "answerSend": "傳送回答",
+      "answering": "正在傳送…",
+      "questionMissing": "此代理正在等待回答。",
       "noRuns": "還沒有執行記錄。",
       "agent": "代理 {id}",
       "runningStatus": "執行中",
@@ -1594,6 +1600,7 @@ export const zhTW: Catalog = {
     "unknownAgent": "未知代理",
     "archivedSuffix": " · 已歸檔",
     "turnSuffix": " · 輪次",
+    "delegatedSuffix": " · 已委派",
     "showTurns": "顯示對話輪次"
   },
   "notes": {

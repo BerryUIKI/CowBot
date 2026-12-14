@@ -1538,6 +1538,14 @@ html[data-has-background="true"] .app-shell {
   -webkit-line-clamp: 2;
 }
 
+/* The question a parked agent is waiting on: the one thing on the card a
+   person has to act on, so it reads as a prompt rather than as history. */
+.background-assignment-question {
+  color: var(--accent-text, var(--paper));
+  font-size: 12px;
+  line-height: 1.45;
+}
+
 .background-upnext {
   margin: 0;
   padding-top: 8px;

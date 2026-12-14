@@ -33,6 +33,7 @@ import type {
   RoutingMode,
 } from "./generated/index";
 
+import type { TaskSource } from "./generated/TaskSource";
 import { t, type TranslationKey } from "./i18n/catalog";
 
 
@@ -233,6 +234,21 @@ export type TaskStatus =
 
 export function isActiveOverviewStatus(status: TaskOverviewStatus): boolean {
   return status !== "completed" && status !== "failed" && status !== "cancelled";
+}
+
+/**
+ * Whether a task source is a turn rather than a work item.
+ *
+ * Mirrors `TaskSource::is_turn` in `cowbot-core`, which is a positive list: a
+ * delegated task is work the user asked for, one step removed, so it stays
+ * visible with their own tasks (ADR-0086).
+ */
+export function isTurnSource(source: TaskSource): boolean {
+  return (
+    source === "channel_turn" ||
+    source === "conversation_turn" ||
+    source === "side_question"
+  );
 }
 
 export interface ConversationParticipantView {
@@ -679,6 +695,8 @@ export interface TaskOverviewAssignment {
   assignee: string;
   status: AssignmentStatus;
   detail: string | null;
+  /** The question a `needs_input` assignment is parked on (ADR-0086). */
+  question: string | null;
 }
 
 export interface TaskOverviewEntry {
