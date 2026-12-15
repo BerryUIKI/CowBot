@@ -58,6 +58,7 @@ import {
   addProject,
   askSideQuestion,
   archiveTask,
+  answerQuestion,
   approveTaskPlan,
   cancelTask,
   cancelTurn,
@@ -363,6 +364,8 @@ export default function App() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [taskAssignments, setTaskAssignments] = useState<AssignmentWithEvents[]>([]);
+  /** The parked assignment whose answer is being sent (ADR-0086). */
+  const [answeringAssignment, setAnsweringAssignment] = useState<string | null>(null);
   const [taskRuns, setTaskRuns] = useState<RunWithCalls[]>([]);
   const [taskRunTasks, setTaskRunTasks] = useState<Task[]>([]);
   const [taskWorktree, setTaskWorktree] = useState<TaskWorktree | null>(null);
@@ -2903,6 +2906,22 @@ export default function App() {
     }
   }
 
+  async function handleAnswerQuestion(assignmentId: string, answer: string) {
+    setAnsweringAssignment(assignmentId);
+    setError(null);
+    try {
+      await answerQuestion(assignmentId, answer);
+      await refreshTasks();
+      if (selectedTaskId) await refreshTaskDetail(selectedTaskId);
+      scheduleOverviewRefresh();
+    } catch (err) {
+      setError(errorMessage(err));
+      throw err;
+    } finally {
+      setAnsweringAssignment(null);
+    }
+  }
+
   async function handleDecideApproval(
     approval: Approval,
     approved: boolean,
@@ -3252,6 +3271,8 @@ export default function App() {
       onRun={() => handleRunTask(selectedTask.id)}
       onApprovePlan={() => void handleApprovePlan(selectedTask.id)}
       approvingPlan={busy === "approve-plan"}
+      onAnswerQuestion={handleAnswerQuestion}
+      answeringAssignment={answeringAssignment}
       onToggleArchive={() => void handleToggleArchive(selectedTask)}
       archiveBusy={busy === "archive-task"}
       localRuntime={localRuntime}

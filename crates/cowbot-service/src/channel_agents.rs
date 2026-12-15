@@ -1125,6 +1125,14 @@ fn workspace_capability(tool: &str) -> Option<&'static str> {
     match tool {
         "create_channel" => Some("create_channel creates a group channel"),
         "create_task" => Some("create_task queues work for another agent but does not run it"),
+        "delegate" => Some(
+            "delegate hands one part of this task to another agent and wakes you with its result \
+             when it settles",
+        ),
+        "ask_requester" => Some(
+            "ask_requester parks this task on a question to whoever asked for it, and wakes you \
+             with the answer",
+        ),
         "instantiate_team" => Some("instantiate_team adds agents from a template"),
         "list_agents" => Some("list_agents lists the workspace agents"),
         "list_channels" => Some("list_channels lists the channels"),

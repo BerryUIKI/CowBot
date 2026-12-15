@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-13
-- Discussion: None yet. Recorded after reviewing the assignment runtime against Orca's orchestration model; the code side is not written.
+- Discussion: None yet. Recorded after reviewing the assignment runtime against Orca's orchestration model; implemented in 0.1.25 with the deviations recorded under [Implementation status](#implementation-status).
 - Supersedes: None. Implements the delegation half of [ADR-0006](0006-assignment-runtime.md) and narrows the "agent-facing delegation remains deferred" line of [ADR-0019](0019-assignment-scheduler.md).
 
 ## Context
@@ -225,11 +225,42 @@ coordinator actually needs to block work it is not itself waiting on.
 
 ### Implementation status
 
-The decision is accepted; none of it is implemented. `delegate`, `mark_waiting`,
-`resume` and `needs_input` still have no production caller,
-`TaskSource::Delegated` does not exist, and the scheduler still settles every
-execution as `Completed`. The direction above is what the next change builds;
-this section is replaced with the state of that work rather than deleted.
+Implemented in 0.1.25, with three deviations the code forced and which this
+section records rather than hides:
+
+1. **`delegate` is granted by `allow_delegation`, not by a tool name.** The
+   decision says the tool is registered when the profile grants it, like
+   `remember`. That cannot work: tool definitions are filtered by
+   `profile.tools`, and no workspace catalogue can list a tool that only exists
+   inside one execution, so a profile could never name it to grant it. The flag
+   is the grant instead — it is what the profile editor and every built-in
+   template already carry, and what the capability paragraph describes. The
+   execution's copy of the profile gains the name so the model sees the tool;
+   nothing is written back.
+2. **The ancestor rail checks the assignee, not the requester.** As written, and
+   as `AssignmentService::delegate` implemented it, the check walked the parent
+   chain looking for the _requester_ — which for a delegated child is always the
+   coordinator that delegated it, i.e. an ancestor by construction. It only ever
+   passed because no production caller used an agent requester. Checking the
+   assignee is what ADR-0006 states ("no assignment may be delegated back to an
+   ancestor") and what actually prevents a cycle.
+3. **A refusal is decided before the task is written.** The decision has the
+   tool call `delegate` unchanged, but the tool must persist a task before the
+   service can see one, and the store has no task deletion. `check_delegation`
+   exposes the same rails so the tool refuses first and writes only what will be
+   enqueued.
+
+`ask_requester` is offered to every assignment with a known requester, not gated
+by a profile tool list, for the same reason: it needs no grant, it changes no
+workspace state, and an assignment that cannot ask is the one that hangs.
+
+The remainder landed as decided: `TaskSource::Delegated` with `is_turn` as a
+positive list, `complete`/`fail` taking the expected attempt, `resume` accepting
+`Waiting` and `NeedsInput` with the answer as its detail, the scheduler parking
+after the loop instead of settling, `run_until_idle_inner` reporting a task as
+settled only when its assignment is terminal, `PreviewService` and the desktop
+task list filtering on `is_turn` rather than comparing to `User`,
+`Client::answer_question` with its Tauri command, and server mode refusing it.
 
 ## Alternatives considered
 

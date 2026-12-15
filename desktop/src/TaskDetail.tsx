@@ -18,6 +18,7 @@ import { errorMessage } from "./errors";
 import { formatDateTime, formatTime } from "./format";
 import { t, type TranslationKey } from "./i18n/catalog";
 import Modal from "./Modal";
+import QuestionForm from "./QuestionForm";
 import { RunPromptSnapshotsToggle } from "./PromptSnapshotViewer";
 import RichText from "./RichText";
 
@@ -48,6 +49,9 @@ interface TaskDetailProps {
   onRun: () => void;
   onApprovePlan: () => void;
   approvingPlan: boolean;
+  /** Answer a parked assignment's question (ADR-0086). */
+  onAnswerQuestion: (assignmentId: string, answer: string) => Promise<void>;
+  answeringAssignment: string | null;
   onToggleArchive: () => void;
   archiveBusy: boolean;
   /** False in server mode, where a crew cannot run in this process. */
@@ -138,6 +142,8 @@ export default function TaskDetail({
   onRun,
   onApprovePlan,
   approvingPlan,
+  onAnswerQuestion,
+  answeringAssignment,
   onToggleArchive,
   archiveBusy,
   localRuntime,
@@ -556,6 +562,14 @@ export default function TaskDetail({
               </p>
               {assignment.outcome ? (
                 <p className="assignment-outcome">{outcomeText(assignment.outcome)}</p>
+              ) : null}
+              {assignment.status === "needs_input" ? (
+                <QuestionForm
+                  assignment={assignment}
+                  events={events}
+                  busy={answeringAssignment === assignment.id}
+                  onAnswer={onAnswerQuestion}
+                />
               ) : null}
               {assignment.last_error ? (
                 <p className="assignment-error">{assignment.last_error}</p>

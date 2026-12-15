@@ -56,6 +56,21 @@ impl StaticRiskClassifier {
                 rule_id: "workspace.create_task".to_string(),
                 reason: "create_task queues work for another agent".to_string(),
             },
+            // Delegation writes a task and a child assignment, the same
+            // workspace mutation as `create_task`, so it is graded the same.
+            // The tool is not gated: its depth, ancestor, and budget rails hold
+            // without a human present, which a five-minute approval card inside
+            // a delegated child would not (ADR-0086).
+            "delegate" => RiskAssessment {
+                level: RiskLevel::Medium,
+                rule_id: "workspace.delegate".to_string(),
+                reason: "delegate queues work for another agent on this task's tree".to_string(),
+            },
+            "ask_requester" => RiskAssessment {
+                level: RiskLevel::Low,
+                rule_id: "workspace.ask_requester".to_string(),
+                reason: "ask_requester parks the task on a question to its requester".to_string(),
+            },
             "instantiate_team" => RiskAssessment {
                 level: RiskLevel::High,
                 rule_id: "workspace.instantiate_team".to_string(),
@@ -715,6 +730,27 @@ mod tests {
                 ))
                 .level,
             RiskLevel::High
+        );
+        // Delegation mutates the workspace like create_task and is graded the
+        // same; asking parks the task and changes nothing (ADR-0086).
+        assert_eq!(
+            classifier
+                .classify(&call(
+                    "delegate",
+                    json!({
+                        "description": "x",
+                        "expected_output": "y",
+                        "assignee": "Cow-Reviewer"
+                    })
+                ))
+                .level,
+            RiskLevel::Medium
+        );
+        assert_eq!(
+            classifier
+                .classify(&call("ask_requester", json!({ "question": "which?" })))
+                .level,
+            RiskLevel::Low
         );
     }
 

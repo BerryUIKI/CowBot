@@ -212,6 +212,23 @@ impl LocalClient {
         Sender::User(self.session.user.id.0.clone())
     }
 
+    /// Whether this session may answer an assignment's question.
+    ///
+    /// The rule is the one approval cards already use: whoever the work was
+    /// asked for decides, and a workspace administrator may decide for them.
+    /// A question asked on behalf of an agent — a delegated child's — is
+    /// answered by that coordinator's turn, not by the user, so the local
+    /// session is refused it rather than speaking for an agent (ADR-0086).
+    fn may_answer(&self, assignment: &Assignment) -> bool {
+        if self.session.role.can_administer() {
+            return true;
+        }
+        matches!(
+            &assignment.requester,
+            AssignmentRequester::User(user) if user == &self.session.user.id.0
+        )
+    }
+
     /// Export the current workspace as a `.cowpkg` archive.
     pub async fn export_workspace(&self) -> CowResult<Vec<u8>> {
         cowbot_package::export_workspace(&self.store, &self.session.workspace.id)
@@ -1003,6 +1020,40 @@ impl Client for LocalClient {
 
     async fn approve_task_plan(&self, task_id: &TaskId) -> CowResult<Task> {
         self.tasks.approve_plan(task_id).await
+    }
+
+    async fn answer_question(
+        &self,
+        assignment_id: &AssignmentId,
+        answer: &str,
+    ) -> CowResult<Assignment> {
+        let answer = answer.trim();
+        if answer.is_empty() {
+            return Err(CowError::Task(
+                "an answer cannot be empty; cancel the task instead".to_string(),
+            ));
+        }
+        // The question is in the assignment's last `needs_input` event, and the
+        // answer goes back through the same resume the scheduler's wake path
+        // uses, so a parked agent continues on a new attempt with it in context
+        // (ADR-0086).
+        let assignment = self.assignments.get(assignment_id).await?.ok_or_else(|| {
+            CowError::NotFound(format!("assignment '{assignment_id}' was not found"))
+        })?;
+        if assignment.status != AssignmentStatus::NeedsInput {
+            return Err(CowError::Task(format!(
+                "assignment '{}' is not waiting for an answer",
+                assignment.id
+            )));
+        }
+        if !self.may_answer(&assignment) {
+            return Err(CowError::Config(
+                "only the person or agent this task was asked for can answer it".to_string(),
+            ));
+        }
+        self.assignments
+            .resume(assignment_id, Some(answer.to_string()))
+            .await
     }
 
     async fn list_assignments(&self, task_id: &TaskId) -> CowResult<Vec<Assignment>> {

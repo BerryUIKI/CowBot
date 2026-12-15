@@ -263,6 +263,7 @@ pub fn run() {
             commands::archive_task,
             commands::unarchive_task,
             commands::approve_task_plan,
+            commands::answer_question,
             commands::list_assignments,
             commands::list_assignment_events,
             commands::list_runs,

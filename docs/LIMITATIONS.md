@@ -255,15 +255,22 @@ tracked.
 
 ### Orchestration
 
-- **No hierarchical orchestration or DAG workflows.** A crew runs sequentially;
-  the assignment scheduler handles depth and concurrency but cannot express a
-  graph. `delegate`, `mark_waiting`, `resume` and `needs_input` exist in the
-  assignment service and have no production caller, so every crew task is a
-  root at depth zero. [ADR-0086](ADR/0086-delegation-runs-on-the-assignment-tree.md)
-  is the accepted fix, not yet built: an agent-facing `delegate` tool, a parked
-  parent woken by its children, and an `ask_requester` tool that parks on
-  `needs_input`. Until it lands, `create_task` queues work for another agent
-  but nothing runs it and no result returns to the caller.
+- **Delegation is bounded and local.** An agent whose profile allows delegation
+  can hand part of its task to another agent (ADR-0086). The assignment tree is
+  live: the child runs, the parent parks, and the parent is woken with the
+  child's output. Three rails bound it — a depth limit of 8, a per-root request
+  budget, and a refusal to hand work back to an ancestor agent — and they are
+  enforced in the service, so a model cannot talk its way past them. The tool is
+  refused in server mode, which hosts no scheduler, and a delegated child's
+  question is answered by its coordinator rather than by you.
+- **No hierarchical orchestration or DAG workflows.** The assignment scheduler
+  handles depth and concurrency but cannot express a graph: there is no
+  message-passing layer between assignments, no decision gates, and no plan
+  approval that spans a group of tasks. [ADR-0086](ADR/0086-delegation-runs-on-the-assignment-tree.md)
+  records why a mailbox and gates stay deferred.
+- **`create_task` still queues work nothing runs.** A task the main assistant
+  creates is a pending task a person has to start; only `delegate` runs what it
+  creates, because only it is bound to the tree that will run it.
 - **No consolidated group-plan approval** and no turn grouping in the background
   panel. Each participant's work is approved and shown on its own.
 - **Group routing is mention-, router-, or default-based.** Reply rotation,

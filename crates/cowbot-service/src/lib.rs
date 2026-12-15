@@ -5,6 +5,7 @@
 
 mod agents;
 mod approvals;
+mod ask_requester;
 mod assignments;
 mod bootstrap;
 mod channel_agents;
@@ -13,6 +14,7 @@ mod compaction_locks;
 mod conversations;
 mod credit;
 mod crew_runner;
+mod delegate;
 mod memory;
 mod permissions;
 mod permissions_rules;
@@ -30,6 +32,7 @@ pub use agents::{AgentService, AgentUpdate};
 pub use approvals::{
     decision_for, decision_for_call, ApprovalDecision, ApprovalService, ScopedApprovalGate,
 };
+pub use ask_requester::{AskRequesterTool, ASK_REQUESTER_TOOL_NAME};
 pub use assignments::AssignmentService;
 pub use bootstrap::{bootstrap_local, bootstrap_local_named, LocalContext};
 pub use channel_agents::{
@@ -44,6 +47,7 @@ pub use credit::{
     TurnUsage,
 };
 pub use crew_runner::CrewRunner;
+pub use delegate::{DelegateTool, DELEGATE_TOOL_NAME};
 pub use memory::{
     parse_extraction_response, ExtractionCandidate, MemoryFilter, MemorySave, MemoryService,
     MemorySettingsUpdate, MemoryUpdate, NewMemory, NoteSave, RecalledMemory,

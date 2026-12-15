@@ -549,6 +549,21 @@ pub trait Client: Send + Sync {
     async fn unarchive_task(&self, task_id: &TaskId) -> CowResult<Task>;
     /// Approve the Plan-mode artifact stored with a task.
     async fn approve_task_plan(&self, task_id: &TaskId) -> CowResult<Task>;
+    /// Answer a question an agent asked with `ask_requester` (ADR-0086).
+    ///
+    /// `assignment_id` is the parked assignment the question came from: its
+    /// `needs_input` event carries the question, and this resume carries the
+    /// answer back into the model's next prompt. The caller is whoever may act
+    /// on that assignment — the requester it was parked for, or a workspace
+    /// administrator.
+    ///
+    /// Server mode refuses it: a question is parked in the local scheduler,
+    /// which the server does not host.
+    async fn answer_question(
+        &self,
+        assignment_id: &AssignmentId,
+        answer: &str,
+    ) -> CowResult<Assignment>;
     async fn list_assignments(&self, task_id: &TaskId) -> CowResult<Vec<Assignment>>;
 
     async fn list_runs(&self, task_id: &TaskId) -> CowResult<Vec<Run>>;

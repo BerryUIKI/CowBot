@@ -21,7 +21,7 @@ use cowbot_core::prompt::{
     PromptTool,
 };
 use cowbot_core::run::{Run, RunId};
-use cowbot_core::task::{task_execution_prompt, Task, TaskId, TaskSource};
+use cowbot_core::task::{task_execution_prompt, Task, TaskId};
 use cowbot_core::tool::ToolDefinition;
 use cowbot_core::usage::TokenCounter;
 use cowbot_llm::token_counter_for_model;
@@ -299,9 +299,14 @@ impl PreviewService {
                 run.task_id.0, run.id.0
             )));
         };
-        if task.source != TaskSource::User {
+        // A turn is assembled from its conversation's branch, so its request is
+        // not something this preview can rebuild; that is what the conversation
+        // context meter is for. The question is whether the run executed *work*
+        // or a turn, which `is_turn` answers — a delegated task is work the
+        // user asked for, one step removed (ADR-0086).
+        if task.source.is_turn() {
             return Err(CowError::Config(format!(
-                "run '{}' executed a {} turn, not a user task; inspect the conversation's \
+                "run '{}' executed a {} turn, not a task; inspect the conversation's \
                  context meter instead",
                 run.id.0,
                 task.source.as_str().replace('_', " ")

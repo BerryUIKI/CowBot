@@ -1349,6 +1349,18 @@ impl Client for RemoteClient {
         .await
     }
 
+    async fn answer_question(
+        &self,
+        _assignment_id: &AssignmentId,
+        _answer: &str,
+    ) -> CowResult<Assignment> {
+        // A question is parked in the scheduler's `NeedsInput` status, and the
+        // server hosts no scheduler: nothing there would resume. Reporting that
+        // plainly is better than a route that stores an answer no turn reads
+        // (ADR-0086).
+        Err(local_only("answering an agent's question"))
+    }
+
     async fn list_assignments(&self, task_id: &TaskId) -> CowResult<Vec<Assignment>> {
         self.request(
             Method::GET,

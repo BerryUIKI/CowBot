@@ -8,7 +8,8 @@ use cowbot_client::{
 use cowbot_core::agent::{AgentId, AgentProfile};
 use cowbot_core::approval::{Approval, ApprovalId, ApprovalLevel, BypassCritical, WorkspacePolicy};
 use cowbot_core::assignment::{
-    Assignment, AssignmentEvent, AssignmentId, AssignmentOutcome, AssignmentStatus,
+    Assignment, AssignmentEvent, AssignmentEventKind, AssignmentId, AssignmentOutcome,
+    AssignmentStatus,
 };
 use cowbot_core::audit::AuditEvent;
 use cowbot_core::channel::{Channel, ChannelId, ChannelMessage};
@@ -1089,6 +1090,12 @@ pub struct TaskOverviewAssignment {
     pub assignee: String,
     pub status: AssignmentStatus,
     pub detail: Option<String>,
+    /// The question a `needs_input` assignment is parked on (ADR-0086).
+    ///
+    /// Read from the last `needs_input` event, which is where the tool writes
+    /// it, so the card can show what is being asked rather than only that
+    /// something is.
+    pub question: Option<String>,
 }
 
 /// Display status for a run, derived from its assignments.
@@ -1331,21 +1338,37 @@ pub async fn list_task_overview(
                     .find_map(|task| task.channel_id.as_ref().map(|channel| channel.0.clone()))
             });
 
+        let mut overview_assignments = Vec::with_capacity(assignments.len());
+        for assignment in &assignments {
+            let question = if assignment.status == AssignmentStatus::NeedsInput {
+                state
+                    .client
+                    .list_assignment_events(&assignment.id)
+                    .await
+                    .map_err(|error| error.to_string())?
+                    .into_iter()
+                    .rev()
+                    .find(|event| event.kind == AssignmentEventKind::NeedsInput)
+                    .and_then(|event| event.detail)
+            } else {
+                None
+            };
+            overview_assignments.push(TaskOverviewAssignment {
+                id: assignment.id.0.clone(),
+                assignee: assignment.assignee.0.clone(),
+                status: assignment.status,
+                detail: overview_detail(assignment),
+                question,
+            });
+        }
+
         entries.push(TaskOverviewEntry {
             run_id,
             title,
             channel_id,
             status: overview_status(&assignments).to_string(),
             progress: TaskOverviewProgress { completed, total },
-            assignments: assignments
-                .iter()
-                .map(|assignment| TaskOverviewAssignment {
-                    id: assignment.id.0.clone(),
-                    assignee: assignment.assignee.0.clone(),
-                    status: assignment.status,
-                    detail: overview_detail(assignment),
-                })
-                .collect(),
+            assignments: overview_assignments,
             worktree,
             latest_tool_call,
             started_at,
@@ -1409,6 +1432,19 @@ pub async fn approve_task_plan(
     state
         .client
         .approve_task_plan(&TaskId::new(task_id))
+        .await
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub async fn answer_question(
+    state: State<'_, AppState>,
+    assignment_id: String,
+    answer: String,
+) -> Result<Assignment, String> {
+    state
+        .client
+        .answer_question(&AssignmentId::new(assignment_id), &answer)
         .await
         .map_err(|error| error.to_string())
 }

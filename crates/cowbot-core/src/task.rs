@@ -68,6 +68,12 @@ pub enum TaskSource {
     /// to be that anchor: it is never scheduled, never completed, and the
     /// desktop hides it with the other turn sources.
     SideQuestion,
+    /// Work one agent delegated to another on the assignment tree
+    /// (ADR-0086).
+    ///
+    /// This is real work the user asked for, one step removed, so it is shown
+    /// with the user's own work rather than hidden with the turns.
+    Delegated,
 }
 
 impl TaskSource {
@@ -77,16 +83,22 @@ impl TaskSource {
             Self::ChannelTurn => "channel_turn",
             Self::ConversationTurn => "conversation_turn",
             Self::SideQuestion => "side_question",
+            Self::Delegated => "delegated",
         }
     }
 
-    /// Whether this row is a turn rather than a work item the user created.
+    /// Whether this row is a turn rather than a work item.
     ///
     /// The desktop hides these from the task list by default; a side question
     /// belongs to that group because it is a question asked in passing, not
-    /// work to run.
+    /// work to run. This is a positive list on purpose (ADR-0086): a new work
+    /// source is visible unless it says otherwise, and a new turn source is
+    /// expected to say so.
     pub fn is_turn(self) -> bool {
-        !matches!(self, Self::User)
+        matches!(
+            self,
+            Self::ChannelTurn | Self::ConversationTurn | Self::SideQuestion
+        )
     }
 }
 
@@ -343,11 +355,15 @@ mod tests {
         assert_eq!(legacy.source, TaskSource::User);
         assert_eq!(TaskSource::ConversationTurn.as_str(), "conversation_turn");
         assert_eq!(TaskSource::SideQuestion.as_str(), "side_question");
+        assert_eq!(TaskSource::Delegated.as_str(), "delegated");
     }
 
     #[test]
-    fn only_a_user_task_is_a_work_item() {
+    fn only_turn_sources_are_turns() {
         assert!(!TaskSource::User.is_turn());
+        // Delegated work is the user's, one step removed, so it stays visible
+        // with their own work (ADR-0086).
+        assert!(!TaskSource::Delegated.is_turn());
         for source in [
             TaskSource::ChannelTurn,
             TaskSource::ConversationTurn,
