@@ -18,6 +18,9 @@ use cowbot_core::agent::{AgentId, AgentProfile};
 use cowbot_core::approval::{Approval, ApprovalId, ApprovalLevel, BypassCritical, WorkspacePolicy};
 use cowbot_core::assignment::{Assignment, AssignmentEvent, AssignmentId};
 use cowbot_core::audit::AuditEvent;
+use cowbot_core::automation::{
+    Automation, AutomationId, AutomationRun, AutomationUpdate, NewAutomation,
+};
 use cowbot_core::channel::{Channel, ChannelId, ChannelMessage};
 use cowbot_core::conversation::ChannelKind;
 use cowbot_core::conversation::{
@@ -1751,6 +1754,78 @@ impl Client for RemoteClient {
                 id.0,
                 urlencode(external_id)
             )),
+        )
+        .await
+    }
+
+    async fn list_automations(&self) -> CowResult<Vec<Automation>> {
+        self.request(Method::GET, self.workspace_path("/automations"), None)
+            .await
+    }
+
+    async fn get_automation(&self, id: &AutomationId) -> CowResult<Option<Automation>> {
+        match self
+            .request::<Automation>(
+                Method::GET,
+                self.workspace_path(&format!("/automations/{}", id.0)),
+                None,
+            )
+            .await
+        {
+            Ok(automation) => Ok(Some(automation)),
+            Err(CowError::NotFound(_)) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    async fn create_automation(&self, new: &NewAutomation) -> CowResult<Automation> {
+        self.request(
+            Method::POST,
+            self.workspace_path("/automations"),
+            Some(serde_json::to_value(new)?),
+        )
+        .await
+    }
+
+    async fn update_automation(
+        &self,
+        id: &AutomationId,
+        update: &AutomationUpdate,
+    ) -> CowResult<Automation> {
+        self.request(
+            Method::PATCH,
+            self.workspace_path(&format!("/automations/{}", id.0)),
+            Some(serde_json::to_value(update)?),
+        )
+        .await
+    }
+
+    async fn delete_automation(&self, id: &AutomationId) -> CowResult<()> {
+        self.send_empty(
+            Method::DELETE,
+            self.workspace_path(&format!("/automations/{}", id.0)),
+        )
+        .await
+    }
+
+    async fn list_automation_runs(
+        &self,
+        id: &AutomationId,
+        limit: u32,
+    ) -> CowResult<Vec<AutomationRun>> {
+        self.request(
+            Method::GET,
+            self.workspace_path(&format!("/automations/{}/runs?limit={limit}", id.0)),
+            None,
+        )
+        .await
+    }
+
+    async fn run_automation_now(&self, id: &AutomationId) -> CowResult<AutomationRun> {
+        self.request(
+            Method::POST,
+            self.workspace_path(&format!("/automations/{}/run", id.0)),
+            None,
         )
         .await
     }

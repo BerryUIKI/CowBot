@@ -28,7 +28,7 @@ use cowbot_core::error::CowResult;
 use cowbot_core::integration::{IntegrationId, IntegrationRecord};
 use cowbot_integrations::adapter::{InboundRequest, WebhookReply};
 use cowbot_integrations::sink::{ChannelSink, TurnStart};
-use cowbot_service::ChannelService;
+use cowbot_service::{ChannelService, ConnectorEvents};
 use cowbot_store::Store;
 use tracing::{debug, warn};
 
@@ -50,6 +50,9 @@ pub struct WebhookReceiver {
     turns: Arc<dyn TurnStart>,
     /// The directory the deployment's file tools are rooted at.
     attachments: Option<std::path::PathBuf>,
+    /// Notified after a webhook delivery is stored, so event-triggered
+    /// automations can start (ADR-0090).
+    events: Option<Arc<dyn ConnectorEvents>>,
 }
 
 impl WebhookReceiver {
@@ -64,7 +67,14 @@ impl WebhookReceiver {
             bus,
             turns,
             attachments,
+            events: None,
         }
+    }
+
+    /// Notify `events` after a stored webhook delivery (ADR-0090).
+    pub fn with_events(mut self, events: Arc<dyn ConnectorEvents>) -> Self {
+        self.events = Some(events);
+        self
     }
 
     /// The adapter for one integration, with its configuration applied.
@@ -131,15 +141,17 @@ impl WebhookReceiver {
         // and a body has to be attributed to the workspace that owns it. It is
         // built the same way startup builds one, so a webhook message and a
         // socket message take one path.
-        let sink = Arc::new(
-            ChannelSink::new(
-                self.store.clone(),
-                ChannelService::new(self.store.clone(), self.bus.clone()),
-                record.clone(),
-            )
-            .with_turns(Box::new(SharedTurns(self.turns.clone())))
-            .with_adapter(adapter.clone()),
-        );
+        let mut sink = ChannelSink::new(
+            self.store.clone(),
+            ChannelService::new(self.store.clone(), self.bus.clone()),
+            record.clone(),
+        )
+        .with_turns(Box::new(SharedTurns(self.turns.clone())))
+        .with_adapter(adapter.clone());
+        if let Some(events) = &self.events {
+            sink = sink.with_events(events.clone());
+        }
+        let sink = Arc::new(sink);
         let ctx = cowbot_integrations::IntegrationContext {
             store: self.store.clone(),
             bus: self.bus.clone(),

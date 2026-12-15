@@ -7,6 +7,7 @@ mod agents;
 mod approvals;
 mod ask_requester;
 mod assignments;
+mod automations;
 mod bootstrap;
 mod channel_agents;
 mod channels;
@@ -34,6 +35,11 @@ pub use approvals::{
 };
 pub use ask_requester::{AskRequesterTool, ASK_REQUESTER_TOOL_NAME};
 pub use assignments::AssignmentService;
+pub use automations::{
+    next_occurrence, run_precheck, AutomationEngine, AutomationHost, AutomationRunState,
+    AutomationService, ConnectorEvent, ConnectorEvents, EngineEventHook, NoAutomationHost,
+    PrecheckResult, AUTOMATION_ORIGIN, MAX_PRECHECK_OUTPUT_CHARS,
+};
 pub use bootstrap::{bootstrap_local, bootstrap_local_named, LocalContext};
 pub use channel_agents::{
     ChannelAgentService, ChannelTurnOptions, ChannelTurnReport, ParticipantCapacity, SideAnswer,

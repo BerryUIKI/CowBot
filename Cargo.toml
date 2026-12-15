@@ -48,6 +48,8 @@ clap = { version = "4.5", features = ["derive", "env"] }
 toml = "0.8"
 uuid = { version = "1.8", features = ["v4", "serde"] }
 chrono = { version = "0.4", features = ["serde"] }
+# IANA timezone data for scheduled automations (ADR-0090).
+chrono-tz = "0.10"
 parking_lot = "0.12"
 tempfile = "3.10"
 

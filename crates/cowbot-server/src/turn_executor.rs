@@ -106,10 +106,10 @@ impl LlmProvider for ReplyMeter {
 /// The service is workspace-scoped, so the executor keeps one per workspace
 /// behind a `Mutex`. The lock is held only long enough to look the entry up.
 pub struct TurnExecutor {
-    store: Store,
+    pub(crate) store: Store,
     bus: EventBus,
-    llm: Arc<dyn LlmProvider>,
-    model: String,
+    pub(crate) llm: Arc<dyn LlmProvider>,
+    pub(crate) model: String,
     /// Usable input window the capacity check enforces, when the deployment
     /// declared one. Without it a full branch surfaces as a turn failure
     /// instead of a skip, which is the same degradation a group has when the
@@ -118,8 +118,8 @@ pub struct TurnExecutor {
     /// Output limit the deployment declared, used only to bound a credit hold.
     max_output_tokens: Option<u32>,
     /// Host tools for self-hosted deployments only (ADR-0078).
-    tools: ToolRegistry,
-    session_decisions: Arc<SessionDecisions>,
+    pub(crate) tools: ToolRegistry,
+    pub(crate) session_decisions: Arc<SessionDecisions>,
     /// The directory the file tools and the sandbox are rooted at.
     ///
     /// Kept as well as used, because an inbound attachment has to land under the
@@ -129,7 +129,7 @@ pub struct TurnExecutor {
     /// How long an approval waits for a person before it lapses (ADR-0060).
     approval_timeout: std::time::Duration,
     /// Prices and charges the account that sent the message.
-    credits: CreditService,
+    pub(crate) credits: CreditService,
     services: Mutex<HashMap<WorkspaceId, Arc<ChannelAgentService>>>,
 }
 
@@ -273,7 +273,7 @@ impl TurnExecutor {
     /// than the number that will be used; the settle step charges the actual
     /// usage. A deployment without a declared window gets a modest fixed
     /// allowance so a hold still bounds the turn.
-    fn turn_bounds(&self) -> (u64, u64) {
+    pub(crate) fn turn_bounds(&self) -> (u64, u64) {
         (
             u64::from(self.usable_window.unwrap_or(32_000)),
             u64::from(self.max_output_tokens.unwrap_or(4_096)),
@@ -303,7 +303,7 @@ impl TurnExecutor {
     ///
     /// Shared so the open-turn registry and the branch locks are the same
     /// objects for every request.
-    fn service(&self, workspace_id: &WorkspaceId) -> Arc<ChannelAgentService> {
+    pub(crate) fn service(&self, workspace_id: &WorkspaceId) -> Arc<ChannelAgentService> {
         let mut services = self
             .services
             .lock()

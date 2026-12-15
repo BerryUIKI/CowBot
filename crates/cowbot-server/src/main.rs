@@ -145,6 +145,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     tracing::warn!(%error, "IM integrations did not start");
                 }
             }
+            // Scheduled automations tick in this process for the same reason
+            // the integrations start here: a clock the server owns, with the
+            // provider it was configured with (ADR-0090).
+            let automations = cowbot_server::automations::engine(
+                store.clone(),
+                state.bus.clone(),
+                executor.clone(),
+            );
+            let automation_ticks = cowbot_server::automations::spawn_ticker(automations);
+            tracing::info!(
+                interval_secs = cowbot_server::automations::TICK_INTERVAL.as_secs(),
+                "Scheduled automations will be checked on an interval"
+            );
+            let _ = &automation_ticks;
             state.with_turns(executor)
         }
         None => {

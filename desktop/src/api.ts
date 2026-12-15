@@ -10,6 +10,12 @@ import type {
   Approval,
   ApprovalLevel,
   Assignment,
+  Automation,
+  AutomationId,
+  AutomationRun,
+  AutomationUpdate,
+  NewAutomation,
+  PresetFields,
   AssignmentEvent,
   AuditEvent,
   BindingView,
@@ -358,6 +364,46 @@ export function previewMemoryRecall(
 
 export function listAgents(): Promise<AgentProfile[]> {
   return invoke<AgentProfile[]>("list_agents");
+}
+
+export function automationPresetFields(
+  expression: string,
+): Promise<PresetFields | null> {
+  return invoke<PresetFields | null>("automation_preset_fields", { expression });
+}
+
+export function listAutomations(): Promise<Automation[]> {
+  return invoke<Automation[]>("list_automations");
+}
+
+export function getAutomation(id: AutomationId): Promise<Automation | null> {
+  return invoke<Automation | null>("get_automation", { automationId: id });
+}
+
+export function createAutomation(automation: NewAutomation): Promise<Automation> {
+  return invoke<Automation>("create_automation", { automation });
+}
+
+export function updateAutomation(
+  id: AutomationId,
+  update: AutomationUpdate,
+): Promise<Automation> {
+  return invoke<Automation>("update_automation", { automationId: id, update });
+}
+
+export function deleteAutomation(id: AutomationId): Promise<void> {
+  return invoke<void>("delete_automation", { automationId: id });
+}
+
+export function listAutomationRuns(
+  id: AutomationId,
+  limit?: number,
+): Promise<AutomationRun[]> {
+  return invoke<AutomationRun[]>("list_automation_runs", { automationId: id, limit });
+}
+
+export function runAutomationNow(id: AutomationId): Promise<AutomationRun> {
+  return invoke<AutomationRun>("run_automation_now", { automationId: id });
 }
 
 export function listIntegrations(): Promise<IntegrationView[]> {

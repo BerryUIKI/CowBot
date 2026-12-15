@@ -13,6 +13,7 @@ use cowbot_store::Store;
 
 use crate::api;
 use crate::auth::{AuthService, AuthenticatedUser};
+use crate::automations_api;
 use crate::channels;
 use crate::config::ServerConfig;
 use crate::conversation_list;
@@ -252,6 +253,25 @@ pub fn app(state: AppState) -> Router {
         .route(
             "/api/v1/workspaces/{workspace_id}/tasks",
             get(tasks::list_tasks).post(tasks::create_task),
+        )
+        // Scheduled and connector-event automations (ADR-0090)
+        .route(
+            "/api/v1/workspaces/{workspace_id}/automations",
+            get(automations_api::list_automations).post(automations_api::create_automation),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/automations/{automation_id}",
+            get(automations_api::get_automation)
+                .patch(automations_api::update_automation)
+                .delete(automations_api::delete_automation),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/automations/{automation_id}/runs",
+            get(automations_api::list_runs),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/automations/{automation_id}/run",
+            post(automations_api::run_now),
         )
         .route("/api/v1/tasks/{task_id}", get(tasks::get_task))
         .route("/api/v1/tasks/{task_id}/cancel", post(tasks::cancel_task))

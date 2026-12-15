@@ -1,6 +1,6 @@
 # P4 — Orca-derived patterns
 
-- Status: Planned (not started)
+- Status: In progress (P4.1 implemented, ADR-0090)
 - Date: 2026-12-15
 - Related: [ADR-0031](../ADR/0031-task-worktrees-and-background-cards.md),
   [ADR-0056](../ADR/0056-im-integrations.md),

@@ -1,6 +1,7 @@
 pub(crate) mod agents;
 pub(crate) mod assignments;
 pub(crate) mod audit;
+pub(crate) mod automations;
 pub(crate) mod collaboration;
 pub(crate) mod conversations;
 pub(crate) mod credit;
