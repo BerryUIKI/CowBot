@@ -30,6 +30,9 @@ import {
   exportWorkspace,
   getAuditEvents,
   getCloseToTray,
+  getOpenProfilesInWindows,
+  listOpenProfileWindows,
+  openProfileWindow,
   getNotificationsEnabled,
   getSessionDecisions,
   getWorkspacePolicy,
@@ -38,6 +41,7 @@ import {
   listWorkspaces,
   setBypassCritical as saveBypassCritical,
   setCloseToTray as saveCloseToTray,
+  setOpenProfilesInWindows as saveOpenProfilesInWindows,
   setNotificationsEnabled as saveNotificationsEnabled,
   setPermissionRuleEnabled,
   switchWorkspace,
@@ -171,6 +175,13 @@ export default function SettingsView({
   const [notificationsEnabled, setNotificationsEnabled] = useState<boolean | null>(null);
   const [notificationsError, setNotificationsError] = useState<string | null>(null);
   const [workspaces, setWorkspaces] = useState<WorkspaceSummary[]>([]);
+  /** Whether another profile may open in its own window on this device. */
+  const [profilesInWindows, setProfilesInWindows] = useState<boolean | null>(null);
+  const [profilesInWindowsError, setProfilesInWindowsError] = useState<
+    string | null
+  >(null);
+  /** Databases a window currently has open. */
+  const [openProfiles, setOpenProfiles] = useState<string[]>([]);
   const [workspaceBusy, setWorkspaceBusy] = useState<string | null>(null);
   const [workspaceError, setWorkspaceError] = useState<string | null>(null);
   const [workspaceNotice, setWorkspaceNotice] = useState<string | null>(null);
@@ -211,6 +222,18 @@ export default function SettingsView({
       .catch((error) => {
         if (!cancelled) setWorkspaceError(errorMessage(error));
       });
+    getOpenProfilesInWindows()
+      .then((enabled) => {
+        if (!cancelled) setProfilesInWindows(enabled);
+      })
+      .catch((error) => {
+        if (!cancelled) setProfilesInWindowsError(errorMessage(error));
+      });
+    listOpenProfileWindows()
+      .then((next) => {
+        if (!cancelled) setOpenProfiles(next);
+      })
+      .catch(() => {});
 
     return () => {
       cancelled = true;
@@ -392,14 +415,29 @@ export default function SettingsView({
     }
   }
 
-  async function handleSwitchWorkspace(database: string) {    setWorkspaceBusy(`switch-${database}`);
+  async function handleSwitchWorkspace(database: string) {
+    setWorkspaceBusy(`switch-${database}`);
     setWorkspaceError(null);
     setWorkspaceNotice(null);
     try {
+      if (profilesInWindows) {
+        // The chosen profile gets its own window and this one keeps the open
+        // one (ADR-0089). `false` means its window already existed and this
+        // brought it forward, which the notice says without naming a new window.
+        const opened = await openProfileWindow(database);
+        setWorkspaceNotice(
+          opened
+            ? t("settings.workspace.openedInWindow")
+            : t("settings.workspace.focusedWindow"),
+        );
+        setOpenProfiles(await listOpenProfileWindows());
+        return;
+      }
       await switchWorkspace(database);
       // The backend restarts the app into the selected database.
     } catch (error) {
       setWorkspaceError(errorMessage(error));
+    } finally {
       setWorkspaceBusy(null);
     }
   }
@@ -1296,6 +1334,43 @@ export default function SettingsView({
                   </p>
                 </div>
 
+                <div className="settings-language">
+                  <div>
+                    <span className="settings-card-title">
+                      {t("settings.workspace.windowsTitle")}
+                    </span>
+                    <p className="settings-hint">
+                      {t("settings.workspace.windowsHint")}
+                    </p>
+                  </div>
+                  <label className="settings-checkbox">
+                    <input
+                      type="checkbox"
+                      checked={profilesInWindows ?? false}
+                      disabled={profilesInWindows === null}
+                      onChange={(event) => {
+                        const enabled = event.target.checked;
+                        setProfilesInWindowsError(null);
+                        setProfilesInWindows(enabled);
+                        saveOpenProfilesInWindows(enabled)
+                          .then(() => {
+                            if (!enabled) setOpenProfiles([]);
+                          })
+                          .catch((error) => {
+                            setProfilesInWindows(!enabled);
+                            setProfilesInWindowsError(errorMessage(error));
+                          });
+                      }}
+                    />
+                    {t("settings.workspace.windowsToggle")}
+                  </label>
+                </div>
+                {profilesInWindowsError ? (
+                  <p className="settings-status is-error" role="alert">
+                    {profilesInWindowsError}
+                  </p>
+                ) : null}
+
                 {workspaceError ? (
                   <p className="settings-status is-error" role="alert">
                     {workspaceError}
@@ -1350,6 +1425,11 @@ export default function SettingsView({
                               {t("settings.workspace.missing")}
                             </span>
                           ) : null}
+                          {openProfiles.includes(workspace.database) ? (
+                            <span className="settings-badge">
+                              {t("settings.workspace.openInWindowSettings")}
+                            </span>
+                          ) : null}
                         </div>
                         <p className="settings-card-body">{workspace.database}</p>
                         <div className="settings-card-foot">
@@ -1370,7 +1450,9 @@ export default function SettingsView({
                               >
                                 {workspaceBusy === `switch-${workspace.database}`
                                   ? t("settings.workspace.switching")
-                                  : t("settings.workspace.switch")}
+                                  : profilesInWindows
+                                    ? t("settings.workspace.openWindow")
+                                    : t("settings.workspace.switch")}
                               </button>
                             ) : null}
                           </div>

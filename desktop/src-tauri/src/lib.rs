@@ -4,6 +4,7 @@ mod migration;
 mod notify;
 mod official;
 mod pricing;
+mod sessions;
 mod shell;
 mod skins;
 mod startup;
@@ -19,7 +20,7 @@ use cowbot_tools::{
     CodeExecutionTool, ReadFileTool, SubprocessSandbox, ToolRegistry, WriteFileTool,
 };
 use parking_lot::{Mutex, RwLock};
-use tauri::{Emitter, Manager};
+use tauri::Manager;
 
 /// Model configuration currently in effect.
 pub struct ModelRuntime {
@@ -28,107 +29,47 @@ pub struct ModelRuntime {
     pub remote: bool,
 }
 
-/// Shared state for Tauri commands.
-pub struct AppState {
-    /// The active transport: local SQLite or a remote server.
-    pub client: Arc<dyn Client>,
-    /// The same client when it is local, for file, worktree, and crew
-    /// operations that only the in-process runtime can do.
-    pub local_client: Option<Arc<LocalClient>>,
-    /// The server client when this device opened a server workspace
-    /// (ADR-0053), so the settings view can read the account's workspaces and
-    /// report what changed.
-    pub server_client: Option<Arc<RemoteClient>>,
-    /// Where this device's data comes from.
-    pub backend: config::BackendMode,
-    pub tools: ToolRegistry,
-    /// Active model provider; replaced when the user switches providers.
-    pub model: RwLock<ModelRuntime>,
-    /// Path of the local `config.json` holding model providers.
-    pub config_path: PathBuf,
-    /// Path of the custom skin store beside `config.json`.
-    pub skins_path: PathBuf,
-    /// Directory holding workspace databases, `config.json`, and `cowbot.db`.
-    pub data_dir: PathBuf,
-    /// Folder chosen for workspace databases; the app data directory unless the
-    /// first-run guide picked another one.
-    pub database_dir: PathBuf,
-    /// Absolute path of the open workspace database.
-    pub database_path: PathBuf,
-    /// Workspace database name relative to `database_dir`.
-    pub active_database: String,
-    /// Task ids with a crew currently executing.
-    pub running: Arc<Mutex<HashSet<String>>>,
-    /// Message ids with a channel turn currently executing.
-    pub replies: Arc<Mutex<HashSet<String>>>,
+/// A registry whose file, code, and working directory tools are rooted at
+/// `root`, plus the client-backed workspace tools.
+///
+/// Worktree runs use this so agents edit the checkout instead of the app-data
+/// workspace; channel turns and non-worktree runs keep the shared registry.
+pub fn rooted_tools(
+    root: &std::path::Path,
+    config_path: PathBuf,
+    client: Arc<dyn Client>,
+) -> ToolRegistry {
+    let sandbox = Arc::new(SubprocessSandbox::new(Some(root.to_path_buf())));
+    let mut tools = workspace_tools(config_path, client);
+    tools.register(Arc::new(CodeExecutionTool::new(sandbox)));
+    tools.register(Arc::new(ReadFileTool::new(Some(root.to_path_buf()))));
+    tools.register(Arc::new(WriteFileTool::new(Some(root.to_path_buf()))));
+    tools
 }
 
-impl AppState {
-    /// Snapshot the provider handle and model name for one crew run.
-    pub fn runtime_model(&self) -> (Arc<dyn LlmProvider>, String) {
-        let runtime = self.model.read();
-        (runtime.llm.clone(), runtime.model.clone())
-    }
-
-    /// Whether the active model is a real remote provider.
-    pub fn uses_remote_model(&self) -> bool {
-        self.model.read().remote
-    }
-
-    /// Rebuild the LLM client after the provider configuration changed.
-    pub fn apply_config(&self, config: &config::AppConfig) {
-        let resolved = config::resolve_active(config);
-        let llm = config::build_provider(&resolved);
-        let remote = matches!(resolved.kind, config::ProviderKind::Remote(_));
-        let mut runtime = self.model.write();
-        runtime.model = resolved.model;
-        runtime.llm = llm;
-        runtime.remote = remote;
-    }
-
-    /// Build a registry whose file, code, and working directory tools are
-    /// rooted at `root`, plus the client-backed workspace tools.
-    ///
-    /// Worktree runs use this so agents edit the checkout instead of the
-    /// app-data workspace; channel turns and non-worktree runs keep the shared
-    /// registry.
-    pub fn rooted_tools(
-        root: &std::path::Path,
-        config_path: PathBuf,
-        client: Arc<dyn Client>,
-    ) -> ToolRegistry {
-        let sandbox = Arc::new(SubprocessSandbox::new(Some(root.to_path_buf())));
-        let mut tools = Self::workspace_tools(config_path, client);
-        tools.register(Arc::new(CodeExecutionTool::new(sandbox)));
-        tools.register(Arc::new(ReadFileTool::new(Some(root.to_path_buf()))));
-        tools.register(Arc::new(WriteFileTool::new(Some(root.to_path_buf()))));
-        tools
-    }
-
-    fn workspace_tools(config_path: PathBuf, client: Arc<dyn Client>) -> ToolRegistry {
-        let mut tools = ToolRegistry::new();
-        tools.register(Arc::new(workspace_tools::ListAgentsTool::new(
-            client.clone(),
-        )));
-        tools.register(Arc::new(workspace_tools::ListChannelsTool::new(
-            client.clone(),
-        )));
-        tools.register(Arc::new(workspace_tools::ListTemplatesTool::new(
-            client.clone(),
-        )));
-        tools.register(Arc::new(workspace_tools::CreateChannelTool::new(
-            client.clone(),
-        )));
-        tools.register(Arc::new(workspace_tools::CreateTaskTool::new(
-            client.clone(),
-            config_path,
-        )));
-        tools.register(Arc::new(workspace_tools::DeleteChannelTool::new(
-            client.clone(),
-        )));
-        tools.register(Arc::new(workspace_tools::InstantiateTeamTool::new(client)));
-        tools
-    }
+fn workspace_tools(config_path: PathBuf, client: Arc<dyn Client>) -> ToolRegistry {
+    let mut tools = ToolRegistry::new();
+    tools.register(Arc::new(workspace_tools::ListAgentsTool::new(
+        client.clone(),
+    )));
+    tools.register(Arc::new(workspace_tools::ListChannelsTool::new(
+        client.clone(),
+    )));
+    tools.register(Arc::new(workspace_tools::ListTemplatesTool::new(
+        client.clone(),
+    )));
+    tools.register(Arc::new(workspace_tools::CreateChannelTool::new(
+        client.clone(),
+    )));
+    tools.register(Arc::new(workspace_tools::CreateTaskTool::new(
+        client.clone(),
+        config_path,
+    )));
+    tools.register(Arc::new(workspace_tools::DeleteChannelTool::new(
+        client.clone(),
+    )));
+    tools.register(Arc::new(workspace_tools::InstantiateTeamTool::new(client)));
+    tools
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -165,14 +106,33 @@ pub fn run() {
             Ok(())
         })
         // Closing the main window hides CowBot instead of ending the process
-        // that agent turns and crew runs execute in. Other windows (none today)
-        // keep the default close behaviour.
+        // that agent turns and crew runs execute in. A profile window closes for
+        // real, because it is one profile among the ones the device can show
+        // (ADR-0089) — and it refuses to close while its own work is running.
         .on_window_event(|window, event| {
-            if window.label() != "main" {
-                return;
-            }
+            let label = window.label().to_string();
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if label != sessions::MAIN_LABEL {
+                    let busy = window
+                        .app_handle()
+                        .try_state::<sessions::Sessions>()
+                        .and_then(|sessions| sessions.get(&label))
+                        .map(|session| session.work_in_flight())
+                        .unwrap_or(false);
+                    if busy {
+                        api.prevent_close();
+                        return;
+                    }
+                    if let Some(sessions) = window.app_handle().try_state::<sessions::Sessions>() {
+                        sessions.close(&label);
+                        sessions::forget_secondary_window(sessions.paths(), &label);
+                    }
+                    return;
+                }
                 api.prevent_close();
+                if let Some(sessions) = window.app_handle().try_state::<sessions::Sessions>() {
+                    sessions::remember_window_bounds(sessions.paths(), window, &label);
+                }
                 match shell::close_action_for(window.app_handle()) {
                     shell::CloseAction::Hide => {
                         let _ = window.hide();
@@ -313,6 +273,11 @@ pub fn run() {
             commands::restart_app,
             commands::list_workspaces,
             commands::switch_workspace,
+            commands::get_open_profiles_in_windows,
+            commands::set_open_profiles_in_windows,
+            commands::list_open_profile_windows,
+            commands::open_profile_window,
+            commands::close_profile_window,
             commands::create_workspace,
             commands::get_server_settings,
             commands::probe_server,
@@ -381,6 +346,16 @@ fn initialize(app: &tauri::App) {
                 }
             };
             let open = upgrading || state.status().is_ready();
+            app.manage(sessions::Sessions::new(sessions::DevicePaths {
+                skins_path: skins::skins_path(&state.data_dir),
+                data_dir: state.data_dir.clone(),
+                database_dir: state.database_dir.clone(),
+                config_path: state.config_path.clone(),
+            }));
+            // The startup commands keep one managed state, because they run
+            // before any window has a runtime and answer for the main window.
+            // A profile window never shows them: its runtime exists before the
+            // window does, so it opens straight into the workspace.
             app.manage(state);
             if open {
                 if let Err(error) = tauri::async_runtime::block_on(finish(app.handle())) {
@@ -477,16 +452,11 @@ fn prepare(app: &tauri::App) -> Result<startup::StartupState, String> {
 /// in server mode there is no local database to inspect, so a failure to reach
 /// the server is reported on the startup screen rather than guessed at.
 pub(crate) async fn finish(app: &tauri::AppHandle) -> Result<(), String> {
-    let data_dir = config::resolve_data_dir(
-        &app.path()
-            .app_data_dir()
-            .map_err(|error| error.to_string())?,
-    );
-    let skins_path = skins::skins_path(&data_dir);
-
-    if app.try_state::<AppState>().is_some() {
+    let sessions = app.state::<sessions::Sessions>();
+    if sessions.get(sessions::MAIN_LABEL).is_some() {
         return Ok(());
     }
+    let skins_path = sessions.paths().skins_path.clone();
 
     let (data_dir, database_dir, database, db_path, config_path) = {
         let state = app.state::<startup::StartupState>();
@@ -539,14 +509,12 @@ pub(crate) async fn finish(app: &tauri::AppHandle) -> Result<(), String> {
             config::save(&config_path, &config).map_err(|error| error.to_string())?;
         }
 
-        let tools = AppState::rooted_tools(
+        let tools = rooted_tools(
             &data_dir,
             config_path.clone(),
             client.clone() as Arc<dyn Client>,
         );
-        install_events(app, client.clone() as Arc<dyn Client>);
-        notify::install(app, client.clone() as Arc<dyn Client>);
-        app.manage(AppState {
+        let session = Arc::new(sessions::WindowSession {
             client: client.clone() as Arc<dyn Client>,
             local_client: None,
             server_client: Some(client),
@@ -559,13 +527,14 @@ pub(crate) async fn finish(app: &tauri::AppHandle) -> Result<(), String> {
             }),
             config_path,
             skins_path,
-            data_dir,
             database_dir,
             database_path: db_path,
             active_database: database,
             running: Arc::new(Mutex::new(HashSet::new())),
             replies: Arc::new(Mutex::new(HashSet::new())),
         });
+        let session = sessions.install(sessions::MAIN_LABEL, session);
+        sessions::install_window_tasks(app, sessions::MAIN_LABEL, session);
         return Ok(());
     }
 
@@ -612,11 +581,9 @@ pub(crate) async fn finish(app: &tauri::AppHandle) -> Result<(), String> {
         config::save(&config_path, &config).map_err(|error| error.to_string())?;
     }
 
-    let tools = AppState::rooted_tools(&data_dir, config_path.clone(), client.clone());
+    let tools = rooted_tools(&data_dir, config_path.clone(), client.clone());
 
-    install_events(app, client.clone() as Arc<dyn Client>);
-    notify::install(app, client.clone() as Arc<dyn Client>);
-    app.manage(AppState {
+    let session = Arc::new(sessions::WindowSession {
         client: client.clone() as Arc<dyn Client>,
         local_client: Some(client.clone()),
         server_client: None,
@@ -629,26 +596,66 @@ pub(crate) async fn finish(app: &tauri::AppHandle) -> Result<(), String> {
         }),
         config_path,
         skins_path,
-        data_dir,
         database_dir,
         database_path: db_path,
         active_database: database,
         running: Arc::new(Mutex::new(HashSet::new())),
         replies: Arc::new(Mutex::new(HashSet::new())),
     });
+    let session = sessions.install(sessions::MAIN_LABEL, session);
+    sessions::install_window_tasks(app, sessions::MAIN_LABEL, session);
+
+    // The profile windows the user left open come back with the main one, so
+    // the device looks the way it did when it last ran (ADR-0089). A failure to
+    // open one is logged rather than shown as a startup question: the main
+    // workspace is open, and this launch is usable without that window.
+    if config.open_profiles_in_windows {
+        open_known_profile_windows(app, &config);
+    }
     Ok(())
 }
 
-/// Forward a client's live events to the window.
+/// Reopen the profile windows the previous launch recorded.
 ///
-/// Both transports spawn their own forwarding task in `subscribe`, so this
-/// runs inside the runtime context and lasts as long as the client does.
-fn install_events(app: &tauri::AppHandle, client: Arc<dyn Client>) {
-    let mut events = client.subscribe();
+/// Each profile is opened on a background task and its window is then created on
+/// the main thread, so a slow database never stalls the main window's first
+/// paint. `finish` runs before the event loop, and a queued main-thread call is
+/// picked up as soon as the loop starts, which is also the earliest a window can
+/// safely be created.
+///
+/// A profile that cannot be opened is dropped from the remembered list: keeping
+/// it would fail the same way on every launch.
+fn open_known_profile_windows(app: &tauri::AppHandle, config: &config::AppConfig) {
+    let sessions = app.state::<sessions::Sessions>();
+    let remembered = sessions::restorable_secondaries(config, sessions.paths());
+    if remembered.is_empty() {
+        return;
+    }
     let handle = app.clone();
     tauri::async_runtime::spawn(async move {
-        while let Some(event) = events.recv().await {
-            let _ = handle.emit("cowbot-event", &event);
+        for entry in remembered {
+            let paths = {
+                let sessions = handle.state::<sessions::Sessions>();
+                commands::device_paths(&sessions)
+            };
+            match sessions::build_local_session(&paths, &entry.database).await {
+                Ok(session) => {
+                    let title = commands::session_title(&session, &entry.database).await;
+                    let session = handle
+                        .state::<sessions::Sessions>()
+                        .install(&entry.label, session);
+                    sessions::install_window_tasks(&handle, &entry.label, session);
+                    commands::show_profile_window(&handle, &entry, &title);
+                }
+                Err(error) => {
+                    eprintln!(
+                        "warning: profile window '{}' was not reopened: {error}",
+                        entry.label
+                    );
+                    let sessions = handle.state::<sessions::Sessions>();
+                    sessions::forget_secondary_window(sessions.paths(), &entry.label);
+                }
+            }
         }
     });
 }

@@ -790,6 +790,40 @@ export function onTrayQuitBlocked(handler: () => void): Promise<UnlistenFn> {
   return listen("cowbot-tray-quit-blocked", () => handler());
 }
 
+/**
+ * Whether opening another profile opens it in its own window (ADR-0089).
+ *
+ * Device-wide and off by default: off keeps the restart-based switch every
+ * existing installation has.
+ */
+export function getOpenProfilesInWindows(): Promise<boolean> {
+  return invoke<boolean>("get_open_profiles_in_windows");
+}
+
+export function setOpenProfilesInWindows(enabled: boolean): Promise<void> {
+  return invoke<void>("set_open_profiles_in_windows", { enabled });
+}
+
+/** The profile databases windows currently have open. */
+export function listOpenProfileWindows(): Promise<string[]> {
+  return invoke<string[]>("list_open_profile_windows");
+}
+
+/**
+ * Open a profile in its own window, or focus the window already showing it.
+ *
+ * Resolves `true` when a window was created and `false` when an existing one
+ * was focused.
+ */
+export function openProfileWindow(database: string): Promise<boolean> {
+  return invoke<boolean>("open_profile_window", { database });
+}
+
+/** Close the window showing a profile; refused while its work is running. */
+export function closeProfileWindow(label: string): Promise<void> {
+  return invoke<void>("close_profile_window", { label });
+}
+
 export function setDatabaseDirectory(path: string): Promise<void> {
   return invoke<void>("set_database_directory", { path });
 }

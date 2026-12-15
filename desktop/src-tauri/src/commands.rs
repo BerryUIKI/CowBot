@@ -44,7 +44,8 @@ use std::sync::Arc;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
 
-use crate::{config, official, pricing, skins, startup, AppState};
+use crate::sessions::{DevicePaths, Session, WindowSession};
+use crate::{config, official, pricing, rooted_tools, sessions, skins, startup};
 
 /// Payload emitted on `cowbot-run-finished` when a crew run settles.
 #[derive(Debug, Clone, Serialize)]
@@ -77,16 +78,14 @@ pub struct ChannelReplyFinished {
 /// The client as a local runtime, for operations that need files, a worktree,
 /// or an in-process crew. Server mode answers with a clear error instead of
 /// pretending the operation worked.
-fn local(state: &AppState) -> Result<&cowbot_client::LocalClient, String> {
+fn local(state: &WindowSession) -> Result<&cowbot_client::LocalClient, String> {
     state.local_client.as_deref().ok_or_else(|| {
         "this action needs the local runtime and is not available in server mode".to_string()
     })
 }
 
 #[tauri::command]
-pub async fn get_session(
-    state: State<'_, AppState>,
-) -> Result<cowbot_client::ClientSession, String> {
+pub async fn get_session(state: Session) -> Result<cowbot_client::ClientSession, String> {
     state
         .client
         .session()
@@ -101,9 +100,7 @@ pub async fn get_session(
 /// answers with the registered local databases, server mode with the account's
 /// workspaces. `kind` says which, so the caller knows how to switch.
 #[tauri::command]
-pub async fn list_workspace_choices(
-    state: State<'_, AppState>,
-) -> Result<Vec<WorkspaceChoiceView>, String> {
+pub async fn list_workspace_choices(state: Session) -> Result<Vec<WorkspaceChoiceView>, String> {
     match state.backend {
         config::BackendMode::Server => {
             let Some(client) = state.server_client.clone() else {
@@ -122,15 +119,30 @@ pub async fn list_workspace_choices(
                     name: workspace.name,
                     role: Some(workspace.role),
                     kind: "server".to_string(),
+                    open: false,
                 })
                 .collect())
         }
         config::BackendMode::Local => {
             let config = load_config(&state)?;
-            let active = config
-                .active_workspace_database
-                .clone()
-                .unwrap_or_else(|| config::DEFAULT_DATABASE.to_string());
+            // The profile this window shows is its own current one; the stored
+            // choice is only what the next launch starts with (ADR-0089).
+            let active = if config.open_profiles_in_windows {
+                state.active_database.clone()
+            } else {
+                config
+                    .active_workspace_database
+                    .clone()
+                    .unwrap_or_else(|| config::DEFAULT_DATABASE.to_string())
+            };
+            // With profile windows on, a profile the device already shows is
+            // marked as open so the list can call focusing it what it is
+            // (ADR-0089). Off, there is one window and nothing to mark.
+            let open = if config.open_profiles_in_windows {
+                state.sessions().open_databases()
+            } else {
+                Vec::new()
+            };
             Ok(config
                 .workspaces
                 .iter()
@@ -145,6 +157,7 @@ pub async fn list_workspace_choices(
                     role: None,
                     active: entry.database == active,
                     kind: "local".to_string(),
+                    open: open.contains(&entry.database),
                 })
                 .collect())
         }
@@ -161,6 +174,9 @@ pub struct WorkspaceChoiceView {
     pub active: bool,
     /// `local` or `server`, so the picker calls the matching switch command.
     pub kind: String,
+    /// Whether a window on this device already has this local profile open
+    /// (ADR-0089). Never set for a server workspace.
+    pub open: bool,
 }
 
 /// Change the account's own name, email, and avatar.
@@ -168,7 +184,7 @@ pub struct WorkspaceChoiceView {
 /// `avatar` is omitted to keep the current picture; an empty string removes it.
 #[tauri::command]
 pub async fn update_user_profile(
-    state: State<'_, AppState>,
+    state: Session,
     name: String,
     email: String,
     avatar: Option<String>,
@@ -181,7 +197,7 @@ pub async fn update_user_profile(
 }
 
 #[tauri::command]
-pub async fn list_channels(state: State<'_, AppState>) -> Result<Vec<Channel>, String> {
+pub async fn list_channels(state: Session) -> Result<Vec<Channel>, String> {
     state
         .client
         .list_channels()
@@ -199,7 +215,7 @@ pub async fn list_channels(state: State<'_, AppState>) -> Result<Vec<Channel>, S
 #[tauri::command]
 pub async fn register_server(
     app: AppHandle,
-    state: State<'_, AppState>,
+    state: Session,
     base_url: String,
     name: String,
     email: String,
@@ -235,7 +251,7 @@ pub async fn register_server(
 /// Local mode answers a free wallet, which the credits screen hides.
 #[tauri::command]
 pub async fn get_credit(
-    state: State<'_, AppState>,
+    state: Session,
     limit: Option<u32>,
     offset: Option<u32>,
 ) -> Result<cowbot_client::CreditStatement, String> {
@@ -249,7 +265,7 @@ pub async fn get_credit(
 /// Apply a prepaid code to the signed-in account's wallet.
 #[tauri::command]
 pub async fn redeem_credit(
-    state: State<'_, AppState>,
+    state: Session,
     code: String,
 ) -> Result<cowbot_client::CreditView, String> {
     state
@@ -264,7 +280,7 @@ pub async fn redeem_credit(
 /// Provisioning is a local-runtime write; a server workspace already has its
 /// conversations, so it simply lists what exists.
 #[tauri::command]
-pub async fn ensure_agent_channels(state: State<'_, AppState>) -> Result<Vec<Channel>, String> {
+pub async fn ensure_agent_channels(state: Session) -> Result<Vec<Channel>, String> {
     match state.local_client.as_deref() {
         Some(client) => client
             .ensure_agent_channels()
@@ -280,7 +296,7 @@ pub async fn ensure_agent_channels(state: State<'_, AppState>) -> Result<Vec<Cha
 
 #[tauri::command]
 pub async fn create_channel(
-    state: State<'_, AppState>,
+    state: Session,
     name: String,
     topic: String,
 ) -> Result<Channel, String> {
@@ -293,7 +309,7 @@ pub async fn create_channel(
 
 #[tauri::command]
 pub async fn rename_channel(
-    state: State<'_, AppState>,
+    state: Session,
     channel_id: String,
     name: String,
     topic: String,
@@ -306,10 +322,7 @@ pub async fn rename_channel(
 }
 
 #[tauri::command]
-pub async fn delete_channel(
-    state: State<'_, AppState>,
-    channel_id: String,
-) -> Result<Channel, String> {
+pub async fn delete_channel(state: Session, channel_id: String) -> Result<Channel, String> {
     state
         .client
         .delete_channel(&ChannelId::new(channel_id))
@@ -319,7 +332,7 @@ pub async fn delete_channel(
 
 #[tauri::command]
 pub async fn set_channel_pinned(
-    state: State<'_, AppState>,
+    state: Session,
     channel_id: String,
     pinned: bool,
 ) -> Result<Channel, String> {
@@ -331,10 +344,7 @@ pub async fn set_channel_pinned(
 }
 
 #[tauri::command]
-pub async fn clear_channel_messages(
-    state: State<'_, AppState>,
-    channel_id: String,
-) -> Result<u64, String> {
+pub async fn clear_channel_messages(state: Session, channel_id: String) -> Result<u64, String> {
     state
         .client
         .clear_channel_messages(&ChannelId::new(channel_id))
@@ -344,7 +354,7 @@ pub async fn clear_channel_messages(
 
 #[tauri::command]
 pub async fn list_messages(
-    state: State<'_, AppState>,
+    state: Session,
     channel_id: String,
     limit: u32,
 ) -> Result<Vec<ChannelMessage>, String> {
@@ -357,8 +367,7 @@ pub async fn list_messages(
 
 #[tauri::command]
 pub async fn post_message(
-    state: State<'_, AppState>,
-    app: AppHandle,
+    state: Session,
     channel_id: String,
     content: String,
     approval_level: Option<ApprovalLevel>,
@@ -436,6 +445,7 @@ pub async fn post_message(
     let posted = message.clone();
     let reply_id = message.id.clone();
     let running = state.replies.clone();
+    let window = state.window().clone();
     let use_model_permissions = state.uses_remote_model();
     let platform_context = project_platform_context(&state);
     if !running.lock().insert(reply_id.clone()) {
@@ -491,7 +501,10 @@ pub async fn post_message(
             }),
         };
         if let Some(payload) = payload {
-            let _ = app.emit("cowbot-channel-reply", payload);
+            // Only the window that posted hears about the answer it started; a
+            // reply in one profile must not refresh another profile's timeline
+            // (ADR-0089).
+            let _ = window.emit("cowbot-channel-reply", payload);
         }
     });
 
@@ -499,7 +512,7 @@ pub async fn post_message(
 }
 
 #[tauri::command]
-pub async fn list_integrations(state: State<'_, AppState>) -> Result<Vec<IntegrationView>, String> {
+pub async fn list_integrations(state: Session) -> Result<Vec<IntegrationView>, String> {
     state
         .client
         .list_integrations()
@@ -509,7 +522,7 @@ pub async fn list_integrations(state: State<'_, AppState>) -> Result<Vec<Integra
 
 #[tauri::command]
 pub async fn create_integration(
-    state: State<'_, AppState>,
+    state: Session,
     kind: String,
     label: String,
     config: serde_json::Value,
@@ -529,10 +542,7 @@ pub async fn create_integration(
 }
 
 #[tauri::command]
-pub async fn revoke_integration(
-    state: State<'_, AppState>,
-    integration_id: String,
-) -> Result<(), String> {
+pub async fn revoke_integration(state: Session, integration_id: String) -> Result<(), String> {
     state
         .client
         .revoke_integration(&IntegrationId::new(integration_id))
@@ -542,7 +552,7 @@ pub async fn revoke_integration(
 
 #[tauri::command]
 pub async fn list_integration_bindings(
-    state: State<'_, AppState>,
+    state: Session,
     integration_id: String,
 ) -> Result<Vec<BindingView>, String> {
     state
@@ -554,7 +564,7 @@ pub async fn list_integration_bindings(
 
 #[tauri::command]
 pub async fn bind_integration_channel(
-    state: State<'_, AppState>,
+    state: Session,
     integration_id: String,
     external_id: String,
     channel_id: String,
@@ -576,7 +586,7 @@ pub async fn bind_integration_channel(
 
 #[tauri::command]
 pub async fn unbind_integration_channel(
-    state: State<'_, AppState>,
+    state: Session,
     integration_id: String,
     external_id: String,
 ) -> Result<(), String> {
@@ -588,7 +598,7 @@ pub async fn unbind_integration_channel(
 }
 
 #[tauri::command]
-pub async fn list_agents(state: State<'_, AppState>) -> Result<Vec<AgentProfile>, String> {
+pub async fn list_agents(state: Session) -> Result<Vec<AgentProfile>, String> {
     state
         .client
         .list_agents()
@@ -598,7 +608,7 @@ pub async fn list_agents(state: State<'_, AppState>) -> Result<Vec<AgentProfile>
 
 /// Everyone in the current workspace, with their role.
 #[tauri::command]
-pub async fn get_members(state: State<'_, AppState>) -> Result<Vec<MemberView>, String> {
+pub async fn get_members(state: Session) -> Result<Vec<MemberView>, String> {
     state
         .client
         .list_members()
@@ -609,7 +619,7 @@ pub async fn get_members(state: State<'_, AppState>) -> Result<Vec<MemberView>, 
 /// Change a member's role. The server decides whether this caller may.
 #[tauri::command]
 pub async fn set_member_role(
-    state: State<'_, AppState>,
+    state: Session,
     user_id: String,
     role: Role,
 ) -> Result<MemberView, String> {
@@ -622,7 +632,7 @@ pub async fn set_member_role(
 
 /// Remove a member from the workspace. Their account and history stay.
 #[tauri::command]
-pub async fn remove_member(state: State<'_, AppState>, user_id: String) -> Result<(), String> {
+pub async fn remove_member(state: Session, user_id: String) -> Result<(), String> {
     state
         .client
         .remove_member(&UserId::new(user_id))
@@ -632,7 +642,7 @@ pub async fn remove_member(state: State<'_, AppState>, user_id: String) -> Resul
 
 /// Invitations that are still redeemable, without their tokens.
 #[tauri::command]
-pub async fn list_invites(state: State<'_, AppState>) -> Result<Vec<InviteView>, String> {
+pub async fn list_invites(state: Session) -> Result<Vec<InviteView>, String> {
     state
         .client
         .list_invites()
@@ -642,7 +652,7 @@ pub async fn list_invites(state: State<'_, AppState>) -> Result<Vec<InviteView>,
 
 /// Mint an invitation and return its token. This is the only copy of it.
 #[tauri::command]
-pub async fn create_invite(state: State<'_, AppState>, role: Role) -> Result<InviteGrant, String> {
+pub async fn create_invite(state: Session, role: Role) -> Result<InviteGrant, String> {
     state
         .client
         .create_invite(role)
@@ -652,7 +662,7 @@ pub async fn create_invite(state: State<'_, AppState>, role: Role) -> Result<Inv
 
 /// Cancel an invitation nobody has redeemed yet.
 #[tauri::command]
-pub async fn revoke_invite(state: State<'_, AppState>, invite_id: String) -> Result<(), String> {
+pub async fn revoke_invite(state: Session, invite_id: String) -> Result<(), String> {
     state
         .client
         .revoke_invite(&invite_id)
@@ -664,10 +674,7 @@ pub async fn revoke_invite(state: State<'_, AppState>, invite_id: String) -> Res
 /// one. The screen offers the new workspace in its picker afterwards; switching
 /// to it is the existing restart-into-it path.
 #[tauri::command]
-pub async fn accept_invite(
-    state: State<'_, AppState>,
-    token: String,
-) -> Result<ServerWorkspaceView, String> {
+pub async fn accept_invite(state: Session, token: String) -> Result<ServerWorkspaceView, String> {
     let joined = state
         .client
         .accept_invite(&token)
@@ -682,7 +689,7 @@ pub async fn accept_invite(
 
 #[tauri::command]
 pub async fn update_agent(
-    state: State<'_, AppState>,
+    state: Session,
     agent_id: String,
     name: String,
     role: String,
@@ -704,12 +711,12 @@ pub async fn update_agent(
 }
 
 #[tauri::command]
-pub fn list_available_tools(state: State<'_, AppState>) -> Vec<ToolDefinition> {
+pub fn list_available_tools(state: Session) -> Vec<ToolDefinition> {
     state.tools.definitions()
 }
 
 #[tauri::command]
-pub async fn list_templates(state: State<'_, AppState>) -> Result<Vec<TemplateDocument>, String> {
+pub async fn list_templates(state: Session) -> Result<Vec<TemplateDocument>, String> {
     state
         .client
         .list_templates()
@@ -719,7 +726,7 @@ pub async fn list_templates(state: State<'_, AppState>) -> Result<Vec<TemplateDo
 
 #[tauri::command]
 pub async fn instantiate_agents(
-    state: State<'_, AppState>,
+    state: Session,
     template_id: String,
 ) -> Result<Vec<AgentProfile>, String> {
     state
@@ -739,7 +746,7 @@ pub struct WorktreeSelection {
 
 #[tauri::command]
 pub async fn create_task(
-    state: State<'_, AppState>,
+    state: Session,
     description: String,
     expected_output: String,
     assignee: String,
@@ -802,8 +809,7 @@ pub async fn create_task(
 
 #[tauri::command]
 pub async fn run_task(
-    app: tauri::AppHandle,
-    state: State<'_, AppState>,
+    state: Session,
     task_id: String,
     approval_level: ApprovalLevel,
 ) -> Result<(), String> {
@@ -860,7 +866,7 @@ pub async fn run_task(
 
     let (llm, model) = state.runtime_model();
     let tools = match &worktree {
-        Some(record) => AppState::rooted_tools(
+        Some(record) => rooted_tools(
             Path::new(&record.worktree_path),
             state.config_path.clone(),
             state.client.clone(),
@@ -868,6 +874,7 @@ pub async fn run_task(
         None => state.tools.clone(),
     };
     let run_id = task_id.clone();
+    let window = state.window().clone();
     let use_model_permissions = state.uses_remote_model();
 
     tauri::async_runtime::spawn(async move {
@@ -923,7 +930,9 @@ pub async fn run_task(
                 error: Some(error),
             },
         };
-        let _ = app.emit("cowbot-run-finished", payload);
+        // The run settled in this window's profile, so only this window's
+        // background cards change (ADR-0089).
+        let _ = window.emit("cowbot-run-finished", payload);
     });
 
     Ok(())
@@ -1004,7 +1013,7 @@ fn build_standard_crew(
 }
 
 #[tauri::command]
-pub async fn list_tasks(state: State<'_, AppState>) -> Result<Vec<Task>, String> {
+pub async fn list_tasks(state: Session) -> Result<Vec<Task>, String> {
     state
         .client
         .list_tasks()
@@ -1013,10 +1022,7 @@ pub async fn list_tasks(state: State<'_, AppState>) -> Result<Vec<Task>, String>
 }
 
 #[tauri::command]
-pub async fn list_run_tasks(
-    state: State<'_, AppState>,
-    task_id: String,
-) -> Result<Vec<Task>, String> {
+pub async fn list_run_tasks(state: Session, task_id: String) -> Result<Vec<Task>, String> {
     state
         .client
         .list_run_tasks(&TaskId::new(task_id))
@@ -1026,7 +1032,7 @@ pub async fn list_run_tasks(
 
 #[tauri::command]
 pub async fn get_task_worktree(
-    state: State<'_, AppState>,
+    state: Session,
     task_id: String,
 ) -> Result<Option<TaskWorktree>, String> {
     // A server workspace has no worktree on this machine. Reading one is a
@@ -1043,7 +1049,7 @@ pub async fn get_task_worktree(
 
 #[tauri::command]
 pub async fn task_worktree_diff(
-    state: State<'_, AppState>,
+    state: Session,
     task_id: String,
 ) -> Result<TaskWorktreeDiff, String> {
     local(&state)?
@@ -1054,7 +1060,7 @@ pub async fn task_worktree_diff(
 
 #[tauri::command]
 pub async fn discard_task_worktree(
-    state: State<'_, AppState>,
+    state: Session,
     task_id: String,
 ) -> Result<TaskWorktree, String> {
     local(&state)?
@@ -1166,7 +1172,10 @@ fn overview_detail(assignment: &Assignment) -> Option<String> {
 /// The local runtime answers from one query that follows `run_group`; a server
 /// workspace combines its assignments route with the tasks it lists, so the
 /// background panel shows the same groups in both modes.
-async fn run_assignments(state: &AppState, run_id: &TaskId) -> Result<Vec<Assignment>, String> {
+async fn run_assignments(
+    state: &WindowSession,
+    run_id: &TaskId,
+) -> Result<Vec<Assignment>, String> {
     if let Some(client) = state.local_client.as_deref() {
         return client
             .list_run_assignments(run_id)
@@ -1200,7 +1209,7 @@ async fn run_assignments(state: &AppState, run_id: &TaskId) -> Result<Vec<Assign
 
 /// The newest tool call in a run, from any task in its group.
 async fn latest_run_tool_call(
-    state: &AppState,
+    state: &WindowSession,
     run_id: &TaskId,
 ) -> Result<Option<ToolCallRecord>, String> {
     if let Some(client) = state.local_client.as_deref() {
@@ -1252,9 +1261,7 @@ async fn latest_run_tool_call(
 /// A server workspace has no worktrees on this machine, so the cards it shows
 /// carry assignments only. The rest is computed the same way in both modes.
 #[tauri::command]
-pub async fn list_task_overview(
-    state: State<'_, AppState>,
-) -> Result<Vec<TaskOverviewEntry>, String> {
+pub async fn list_task_overview(state: Session) -> Result<Vec<TaskOverviewEntry>, String> {
     let tasks = state
         .client
         .list_tasks()
@@ -1381,11 +1388,7 @@ pub async fn list_task_overview(
 }
 
 #[tauri::command]
-pub async fn cancel_task(
-    state: State<'_, AppState>,
-    task_id: String,
-    reason: String,
-) -> Result<(), String> {
+pub async fn cancel_task(state: Session, task_id: String, reason: String) -> Result<(), String> {
     state
         .client
         .cancel_task(&TaskId::new(task_id), &reason)
@@ -1398,7 +1401,7 @@ pub async fn cancel_task(
 /// Returns whether a live turn was stopped. The turn keeps the text it
 /// produced, stored with a stopped marker, and reloads show that state.
 #[tauri::command]
-pub async fn cancel_turn(state: State<'_, AppState>, turn_id: String) -> Result<bool, String> {
+pub async fn cancel_turn(state: Session, turn_id: String) -> Result<bool, String> {
     state
         .client
         .cancel_turn(&TurnId::new(turn_id))
@@ -1407,7 +1410,7 @@ pub async fn cancel_turn(state: State<'_, AppState>, turn_id: String) -> Result<
 }
 
 #[tauri::command]
-pub async fn archive_task(state: State<'_, AppState>, task_id: String) -> Result<Task, String> {
+pub async fn archive_task(state: Session, task_id: String) -> Result<Task, String> {
     state
         .client
         .archive_task(&TaskId::new(task_id))
@@ -1416,7 +1419,7 @@ pub async fn archive_task(state: State<'_, AppState>, task_id: String) -> Result
 }
 
 #[tauri::command]
-pub async fn unarchive_task(state: State<'_, AppState>, task_id: String) -> Result<Task, String> {
+pub async fn unarchive_task(state: Session, task_id: String) -> Result<Task, String> {
     state
         .client
         .unarchive_task(&TaskId::new(task_id))
@@ -1425,10 +1428,7 @@ pub async fn unarchive_task(state: State<'_, AppState>, task_id: String) -> Resu
 }
 
 #[tauri::command]
-pub async fn approve_task_plan(
-    state: State<'_, AppState>,
-    task_id: String,
-) -> Result<Task, String> {
+pub async fn approve_task_plan(state: Session, task_id: String) -> Result<Task, String> {
     state
         .client
         .approve_task_plan(&TaskId::new(task_id))
@@ -1438,7 +1438,7 @@ pub async fn approve_task_plan(
 
 #[tauri::command]
 pub async fn answer_question(
-    state: State<'_, AppState>,
+    state: Session,
     assignment_id: String,
     answer: String,
 ) -> Result<Assignment, String> {
@@ -1450,10 +1450,7 @@ pub async fn answer_question(
 }
 
 #[tauri::command]
-pub async fn list_assignments(
-    state: State<'_, AppState>,
-    task_id: String,
-) -> Result<Vec<Assignment>, String> {
+pub async fn list_assignments(state: Session, task_id: String) -> Result<Vec<Assignment>, String> {
     state
         .client
         .list_assignments(&TaskId::new(task_id))
@@ -1463,7 +1460,7 @@ pub async fn list_assignments(
 
 #[tauri::command]
 pub async fn list_assignment_events(
-    state: State<'_, AppState>,
+    state: Session,
     assignment_id: String,
 ) -> Result<Vec<AssignmentEvent>, String> {
     state
@@ -1474,7 +1471,7 @@ pub async fn list_assignment_events(
 }
 
 #[tauri::command]
-pub async fn list_runs(state: State<'_, AppState>, task_id: String) -> Result<Vec<Run>, String> {
+pub async fn list_runs(state: Session, task_id: String) -> Result<Vec<Run>, String> {
     state
         .client
         .list_runs(&TaskId::new(task_id))
@@ -1484,7 +1481,7 @@ pub async fn list_runs(state: State<'_, AppState>, task_id: String) -> Result<Ve
 
 #[tauri::command]
 pub async fn list_tool_calls(
-    state: State<'_, AppState>,
+    state: Session,
     run_id: String,
 ) -> Result<Vec<ToolCallRecord>, String> {
     state
@@ -1495,7 +1492,7 @@ pub async fn list_tool_calls(
 }
 
 #[tauri::command]
-pub async fn pending_approvals(state: State<'_, AppState>) -> Result<Vec<Approval>, String> {
+pub async fn pending_approvals(state: Session) -> Result<Vec<Approval>, String> {
     state
         .client
         .pending_approvals()
@@ -1505,7 +1502,7 @@ pub async fn pending_approvals(state: State<'_, AppState>) -> Result<Vec<Approva
 
 #[tauri::command]
 pub async fn decide_approval(
-    state: State<'_, AppState>,
+    state: Session,
     approval_id: String,
     approved: bool,
     for_session: Option<bool>,
@@ -1524,7 +1521,7 @@ pub async fn decide_approval(
 
 #[tauri::command]
 pub async fn session_decisions(
-    state: State<'_, AppState>,
+    state: Session,
 ) -> Result<Vec<cowbot_client::SessionDecisionView>, String> {
     state
         .client
@@ -1534,7 +1531,7 @@ pub async fn session_decisions(
 }
 
 #[tauri::command]
-pub async fn clear_session_decisions(state: State<'_, AppState>) -> Result<(), String> {
+pub async fn clear_session_decisions(state: Session) -> Result<(), String> {
     state
         .client
         .clear_session_decisions()
@@ -1543,9 +1540,7 @@ pub async fn clear_session_decisions(state: State<'_, AppState>) -> Result<(), S
 }
 
 #[tauri::command]
-pub async fn list_permission_rules(
-    state: State<'_, AppState>,
-) -> Result<Vec<PermissionRule>, String> {
+pub async fn list_permission_rules(state: Session) -> Result<Vec<PermissionRule>, String> {
     state
         .client
         .list_permission_rules()
@@ -1555,7 +1550,7 @@ pub async fn list_permission_rules(
 
 #[tauri::command]
 pub async fn create_permission_rule(
-    state: State<'_, AppState>,
+    state: Session,
     tool: String,
     command: Option<String>,
     decision: RuleDecision,
@@ -1569,7 +1564,7 @@ pub async fn create_permission_rule(
 
 #[tauri::command]
 pub async fn set_permission_rule_enabled(
-    state: State<'_, AppState>,
+    state: Session,
     rule_id: String,
     enabled: bool,
 ) -> Result<PermissionRule, String> {
@@ -1581,10 +1576,7 @@ pub async fn set_permission_rule_enabled(
 }
 
 #[tauri::command]
-pub async fn delete_permission_rule(
-    state: State<'_, AppState>,
-    rule_id: String,
-) -> Result<(), String> {
+pub async fn delete_permission_rule(state: Session, rule_id: String) -> Result<(), String> {
     state
         .client
         .delete_permission_rule(&rule_id)
@@ -1593,7 +1585,7 @@ pub async fn delete_permission_rule(
 }
 
 #[tauri::command]
-pub async fn get_workspace_policy(state: State<'_, AppState>) -> Result<WorkspacePolicy, String> {
+pub async fn get_workspace_policy(state: Session) -> Result<WorkspacePolicy, String> {
     state
         .client
         .workspace_policy()
@@ -1603,7 +1595,7 @@ pub async fn get_workspace_policy(state: State<'_, AppState>) -> Result<Workspac
 
 #[tauri::command]
 pub async fn set_bypass_critical(
-    state: State<'_, AppState>,
+    state: Session,
     bypass_critical: BypassCritical,
 ) -> Result<WorkspacePolicy, String> {
     state
@@ -1615,7 +1607,7 @@ pub async fn set_bypass_critical(
 
 #[tauri::command]
 pub async fn list_audit_events(
-    state: State<'_, AppState>,
+    state: Session,
     limit: Option<u32>,
     source: Option<String>,
 ) -> Result<Vec<AuditEvent>, String> {
@@ -1641,7 +1633,7 @@ pub struct UsageView {
 /// charges lives on the connection, above, and not in this report (ADR-0077).
 #[tauri::command]
 pub async fn get_usage_report(
-    state: State<'_, AppState>,
+    state: Session,
     range: UsageRange,
     group_by: UsageGroupBy,
 ) -> Result<UsageView, String> {
@@ -1711,13 +1703,13 @@ pub struct ModelSettings {
     pub config_path: String,
 }
 
-fn load_config(state: &AppState) -> Result<config::AppConfig, String> {
+fn load_config(state: &WindowSession) -> Result<config::AppConfig, String> {
     config::load(&state.config_path)
         .map_err(|error| format!("failed to read {}: {error}", state.config_path.display()))
 }
 
 /// Registered projects and their current branches for the assistant context.
-fn project_platform_context(state: &AppState) -> Option<String> {
+fn project_platform_context(state: &WindowSession) -> Option<String> {
     let config = load_config(state).ok()?;
     if config.projects.is_empty() {
         return None;
@@ -1737,17 +1729,19 @@ fn project_platform_context(state: &AppState) -> Option<String> {
     Some(lines.join("\n"))
 }
 
-fn persist_config(
-    state: &AppState,
-    config: config::AppConfig,
-) -> Result<config::AppConfig, String> {
+/// Write a changed configuration and hand it to every open window.
+///
+/// The file is device-wide, but each window holds its own provider handle, so a
+/// provider saved in one window would otherwise leave the others calling the
+/// one the user just replaced (ADR-0089).
+fn persist_config(state: &Session, config: config::AppConfig) -> Result<config::AppConfig, String> {
     config::save(&state.config_path, &config)
         .map_err(|error| format!("failed to write {}: {error}", state.config_path.display()))?;
-    state.apply_config(&config);
+    state.sessions().apply_config(&config);
     Ok(config)
 }
 
-fn model_settings(state: &AppState, config: &config::AppConfig) -> ModelSettings {
+fn model_settings(state: &WindowSession, config: &config::AppConfig) -> ModelSettings {
     let active_id = config.active_provider().map(|provider| provider.id.clone());
     let providers = config
         .providers
@@ -1778,7 +1772,7 @@ fn model_settings(state: &AppState, config: &config::AppConfig) -> ModelSettings
 }
 
 #[tauri::command]
-pub fn get_model_settings(state: State<'_, AppState>) -> Result<ModelSettings, String> {
+pub fn get_model_settings(state: Session) -> Result<ModelSettings, String> {
     let config = load_config(&state)?;
     Ok(model_settings(&state, &config))
 }
@@ -1857,7 +1851,7 @@ pub struct ConversationContextView {
 /// provider is gone it falls back to the active default instead of sending a
 /// model name the new endpoint may not serve (ADR-0049).
 fn effective_conversation_model(
-    state: &AppState,
+    state: &WindowSession,
     settings: &cowbot_core::conversation::ConversationSettings,
 ) -> (Option<String>, String) {
     if !settings.model_follows_default {
@@ -1881,7 +1875,7 @@ fn effective_conversation_model(
 /// Provider/model of a conversation, falling back to the active runtime when
 /// the conversation follows the default or its provider was removed.
 fn conversation_runtime(
-    state: &AppState,
+    state: &WindowSession,
     settings: &cowbot_core::conversation::ConversationSettings,
 ) -> (Arc<dyn LlmProvider>, String) {
     let (provider_id, model) = effective_conversation_model(state, settings);
@@ -1905,7 +1899,7 @@ fn conversation_runtime(
 
 /// Context window and output limit metadata recorded for the conversation model.
 fn conversation_window(
-    state: &AppState,
+    state: &WindowSession,
     settings: &cowbot_core::conversation::ConversationSettings,
 ) -> (Option<u32>, Option<u32>) {
     let Ok(config) = load_config(state) else {
@@ -1926,7 +1920,7 @@ fn conversation_window(
 ///
 /// A task run records its model with its LLM calls but not the provider that
 /// served it, so the active provider is preferred and the rest are searched.
-fn model_window(state: &AppState, model: &str) -> (Option<u32>, Option<u32>) {
+fn model_window(state: &WindowSession, model: &str) -> (Option<u32>, Option<u32>) {
     let Ok(config) = load_config(state) else {
         return (None, None);
     };
@@ -1944,7 +1938,7 @@ fn model_window(state: &AppState, model: &str) -> (Option<u32>, Option<u32>) {
 }
 
 async fn conversation_context_view(
-    state: &AppState,
+    state: &WindowSession,
     channel_id: &ChannelId,
 ) -> Result<ConversationContextView, String> {
     let context: ConversationContext = state
@@ -1988,7 +1982,7 @@ async fn conversation_context_view(
 /// Counted with the conversation model's tokenizer, so the meter's tool
 /// segment matches the history and system counts beside it (ADR-0035).
 fn participant_tool_tokens(
-    state: &AppState,
+    state: &WindowSession,
     context: &ConversationContext,
     agents: &[AgentProfile],
 ) -> HashMap<AgentId, u32> {
@@ -2195,7 +2189,7 @@ impl ContextPreviewView {
 /// Rebuild one conversation participant's next request without writing.
 #[tauri::command]
 pub async fn get_conversation_context_preview(
-    state: State<'_, AppState>,
+    state: Session,
     channel_id: String,
     agent_id: String,
     draft: Option<String>,
@@ -2256,7 +2250,7 @@ pub async fn get_conversation_context_preview(
 /// Rebuild the first request one task run sent without writing.
 #[tauri::command]
 pub async fn get_task_run_context_preview(
-    state: State<'_, AppState>,
+    state: Session,
     run_id: String,
 ) -> Result<ContextPreviewView, String> {
     let run_id = RunId::new(run_id);
@@ -2309,7 +2303,7 @@ pub async fn get_task_run_context_preview(
 /// The redacted prompt snapshots recorded for a run, oldest first.
 #[tauri::command]
 pub async fn list_run_prompt_snapshots(
-    state: State<'_, AppState>,
+    state: Session,
     run_id: String,
 ) -> Result<Vec<PromptSnapshotSummary>, String> {
     state
@@ -2322,7 +2316,7 @@ pub async fn list_run_prompt_snapshots(
 /// The newest prompt snapshots in the workspace, for the audit view.
 #[tauri::command]
 pub async fn list_recent_prompt_snapshots(
-    state: State<'_, AppState>,
+    state: Session,
     limit: Option<u32>,
 ) -> Result<Vec<PromptSnapshotSummary>, String> {
     state
@@ -2335,7 +2329,7 @@ pub async fn list_recent_prompt_snapshots(
 /// One recorded prompt snapshot, with the call links it belongs to.
 #[tauri::command]
 pub async fn get_llm_prompt_snapshot(
-    state: State<'_, AppState>,
+    state: Session,
     call_id: String,
 ) -> Result<Option<PromptSnapshotDetail>, String> {
     state
@@ -2348,7 +2342,7 @@ pub async fn get_llm_prompt_snapshot(
 /// The workspace prompt-snapshot settings.
 #[tauri::command]
 pub async fn get_prompt_snapshot_settings(
-    state: State<'_, AppState>,
+    state: Session,
 ) -> Result<PromptSnapshotSettings, String> {
     state
         .client
@@ -2360,7 +2354,7 @@ pub async fn get_prompt_snapshot_settings(
 /// Change whether snapshots are stored and how long they are kept.
 #[tauri::command]
 pub async fn update_prompt_snapshot_settings(
-    state: State<'_, AppState>,
+    state: Session,
     enabled: Option<bool>,
     retention_days: Option<u32>,
 ) -> Result<PromptSnapshotSettings, String> {
@@ -2373,7 +2367,7 @@ pub async fn update_prompt_snapshot_settings(
 
 /// Delete expired snapshots now and report how many went.
 #[tauri::command]
-pub async fn purge_prompt_snapshots(state: State<'_, AppState>) -> Result<u64, String> {
+pub async fn purge_prompt_snapshots(state: Session) -> Result<u64, String> {
     state
         .client
         .purge_prompt_snapshots()
@@ -2383,7 +2377,7 @@ pub async fn purge_prompt_snapshots(state: State<'_, AppState>) -> Result<u64, S
 
 #[tauri::command]
 pub async fn create_conversation(
-    state: State<'_, AppState>,
+    state: Session,
     title: Option<String>,
     agent_id: Option<String>,
     agent_ids: Option<Vec<String>>,
@@ -2419,7 +2413,7 @@ pub async fn create_conversation(
 
 #[tauri::command]
 pub async fn list_conversation_summaries(
-    state: State<'_, AppState>,
+    state: Session,
 ) -> Result<Vec<ConversationSummary>, String> {
     state
         .client
@@ -2430,7 +2424,7 @@ pub async fn list_conversation_summaries(
 
 #[tauri::command]
 pub async fn list_conversation_participants(
-    state: State<'_, AppState>,
+    state: Session,
     channel_id: String,
 ) -> Result<Vec<ChannelParticipant>, String> {
     state
@@ -2442,7 +2436,7 @@ pub async fn list_conversation_participants(
 
 #[tauri::command]
 pub async fn list_conversation_turns(
-    state: State<'_, AppState>,
+    state: Session,
     channel_id: String,
     limit: Option<u32>,
 ) -> Result<Vec<ConversationTurn>, String> {
@@ -2455,7 +2449,7 @@ pub async fn list_conversation_turns(
 
 #[tauri::command]
 pub async fn get_conversation_context(
-    state: State<'_, AppState>,
+    state: Session,
     channel_id: String,
 ) -> Result<ConversationContextView, String> {
     conversation_context_view(&state, &ChannelId::new(channel_id)).await
@@ -2464,7 +2458,7 @@ pub async fn get_conversation_context(
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn update_conversation_settings(
-    state: State<'_, AppState>,
+    state: Session,
     channel_id: String,
     auto_compact: Option<bool>,
     compact_threshold: Option<u32>,
@@ -2520,7 +2514,7 @@ pub async fn update_conversation_settings(
 
 #[tauri::command]
 pub async fn compact_conversation(
-    state: State<'_, AppState>,
+    state: Session,
     channel_id: String,
     agent_id: Option<String>,
 ) -> Result<CompactionOutcome, String> {
@@ -2545,7 +2539,7 @@ pub async fn compact_conversation(
 
 #[tauri::command]
 pub async fn clear_conversation_context(
-    state: State<'_, AppState>,
+    state: Session,
     channel_id: String,
     agent_id: Option<String>,
 ) -> Result<u64, String> {
@@ -2566,7 +2560,7 @@ pub async fn clear_conversation_context(
 
 #[tauri::command]
 pub async fn get_memory_notes(
-    state: State<'_, AppState>,
+    state: Session,
     channel_id: Option<String>,
 ) -> Result<MemoryNotes, String> {
     let channel = channel_id.map(ChannelId::new);
@@ -2579,7 +2573,7 @@ pub async fn get_memory_notes(
 
 #[tauri::command]
 pub async fn save_memory_note(
-    state: State<'_, AppState>,
+    state: Session,
     channel_id: Option<String>,
     content: String,
 ) -> Result<NoteSave, String> {
@@ -2596,10 +2590,7 @@ pub async fn save_memory_note(
 }
 
 #[tauri::command]
-pub async fn delete_memory_note(
-    state: State<'_, AppState>,
-    channel_id: String,
-) -> Result<u64, String> {
+pub async fn delete_memory_note(state: Session, channel_id: String) -> Result<u64, String> {
     state
         .client
         .delete_conversation_note(&ChannelId::new(channel_id))
@@ -2608,7 +2599,7 @@ pub async fn delete_memory_note(
 }
 
 #[tauri::command]
-pub async fn get_memory_settings(state: State<'_, AppState>) -> Result<MemorySettings, String> {
+pub async fn get_memory_settings(state: Session) -> Result<MemorySettings, String> {
     state
         .client
         .memory_settings()
@@ -2618,7 +2609,7 @@ pub async fn get_memory_settings(state: State<'_, AppState>) -> Result<MemorySet
 
 #[tauri::command]
 pub async fn update_memory_settings(
-    state: State<'_, AppState>,
+    state: Session,
     extraction_enabled: Option<bool>,
     recall_enabled: Option<bool>,
     notes_budget_tokens: Option<u32>,
@@ -2638,7 +2629,7 @@ pub async fn update_memory_settings(
 
 #[tauri::command]
 pub async fn list_memory_entries(
-    state: State<'_, AppState>,
+    state: Session,
     status: Option<MemoryStatus>,
     agent_id: Option<String>,
     channel_id: Option<String>,
@@ -2656,7 +2647,7 @@ pub async fn list_memory_entries(
 
 #[tauri::command]
 pub async fn add_memory_entry(
-    state: State<'_, AppState>,
+    state: Session,
     content: String,
     kind: MemoryKind,
     agent_id: Option<String>,
@@ -2676,7 +2667,7 @@ pub async fn add_memory_entry(
 
 #[tauri::command]
 pub async fn update_memory_entry(
-    state: State<'_, AppState>,
+    state: Session,
     entry_id: String,
     content: Option<String>,
     kind: Option<MemoryKind>,
@@ -2697,10 +2688,7 @@ pub async fn update_memory_entry(
 }
 
 #[tauri::command]
-pub async fn approve_memory_entry(
-    state: State<'_, AppState>,
-    entry_id: String,
-) -> Result<MemoryEntry, String> {
+pub async fn approve_memory_entry(state: Session, entry_id: String) -> Result<MemoryEntry, String> {
     state
         .client
         .approve_memory_entry(&entry_id)
@@ -2709,10 +2697,7 @@ pub async fn approve_memory_entry(
 }
 
 #[tauri::command]
-pub async fn dismiss_memory_entry(
-    state: State<'_, AppState>,
-    entry_id: String,
-) -> Result<MemoryEntry, String> {
+pub async fn dismiss_memory_entry(state: Session, entry_id: String) -> Result<MemoryEntry, String> {
     state
         .client
         .dismiss_memory_entry(&entry_id)
@@ -2721,10 +2706,7 @@ pub async fn dismiss_memory_entry(
 }
 
 #[tauri::command]
-pub async fn archive_memory_entry(
-    state: State<'_, AppState>,
-    entry_id: String,
-) -> Result<MemoryEntry, String> {
+pub async fn archive_memory_entry(state: Session, entry_id: String) -> Result<MemoryEntry, String> {
     state
         .client
         .archive_memory_entry(&entry_id)
@@ -2733,10 +2715,7 @@ pub async fn archive_memory_entry(
 }
 
 #[tauri::command]
-pub async fn delete_memory_entry(
-    state: State<'_, AppState>,
-    entry_id: String,
-) -> Result<u64, String> {
+pub async fn delete_memory_entry(state: Session, entry_id: String) -> Result<u64, String> {
     state
         .client
         .delete_memory_entry(&entry_id)
@@ -2746,7 +2725,7 @@ pub async fn delete_memory_entry(
 
 #[tauri::command]
 pub async fn preview_memory_recall(
-    state: State<'_, AppState>,
+    state: Session,
     channel_id: Option<String>,
     agent_id: String,
     query: String,
@@ -2785,7 +2764,7 @@ pub struct ProviderDraft {
 /// a following conversation is rewritten in the same command that changes the
 /// default (ADR-0049).
 async fn sync_following_conversations(
-    state: &AppState,
+    state: &WindowSession,
     provider_id: Option<String>,
     model: &str,
 ) -> Result<(), String> {
@@ -2879,7 +2858,7 @@ fn upsert_provider(
 /// Create a provider when `provider_id` is absent, otherwise update it.
 #[tauri::command]
 pub async fn save_model_provider(
-    state: State<'_, AppState>,
+    state: Session,
     draft: ProviderDraft,
 ) -> Result<ModelSettings, String> {
     let mut config = load_config(&state)?;
@@ -2904,7 +2883,7 @@ pub async fn save_model_provider(
 /// answers "which model do my agents run" (ADR-0048).
 #[tauri::command]
 pub async fn set_active_model(
-    state: State<'_, AppState>,
+    state: Session,
     provider_id: String,
     model: String,
 ) -> Result<ModelSettings, String> {
@@ -2931,7 +2910,7 @@ pub async fn set_active_model(
 
 #[tauri::command]
 pub async fn delete_model_provider(
-    state: State<'_, AppState>,
+    state: Session,
     provider_id: String,
 ) -> Result<ModelSettings, String> {
     let config = load_config(&state)?;
@@ -2953,10 +2932,7 @@ pub async fn delete_model_provider(
 /// drift: a conversation pinned to a removed provider would otherwise keep a
 /// stale model name, and one that follows the default must take the new
 /// snapshot too (ADR-0049).
-async fn detach_provider(
-    state: &State<'_, AppState>,
-    provider_id: &str,
-) -> Result<ModelSettings, String> {
+async fn detach_provider(state: &Session, provider_id: &str) -> Result<ModelSettings, String> {
     let mut config = load_config(state)?;
     let before = config.providers.len();
     config
@@ -3019,7 +2995,7 @@ pub struct OfficialStatus {
 }
 
 #[tauri::command]
-pub fn official_status(state: State<'_, AppState>) -> Result<OfficialStatus, String> {
+pub fn official_status(state: Session) -> Result<OfficialStatus, String> {
     let config = load_config(&state)?;
     Ok(official_status_of(&config))
 }
@@ -3072,7 +3048,7 @@ pub struct OfficialLedgerEntry {
 /// Needs a signed-in account: a key the user made on `cowbot.top` carries no
 /// session, so the panel is not offered in that state.
 #[tauri::command]
-pub async fn official_credit(state: State<'_, AppState>) -> Result<OfficialCredit, String> {
+pub async fn official_credit(state: Session) -> Result<OfficialCredit, String> {
     let config = load_config(&state)?;
     let account = config
         .official
@@ -3092,10 +3068,7 @@ pub async fn official_credit(state: State<'_, AppState>) -> Result<OfficialCredi
 /// refusal of unknown, used, and expired codes arrives as distinct errors the
 /// panel words for itself.
 #[tauri::command]
-pub async fn official_redeem(
-    state: State<'_, AppState>,
-    code: String,
-) -> Result<OfficialCredit, String> {
+pub async fn official_redeem(state: Session, code: String) -> Result<OfficialCredit, String> {
     let code = code.trim().to_string();
     if code.is_empty() {
         return Err("Enter the redeem code.".to_string());
@@ -3149,7 +3122,7 @@ fn official_credit_of(billing: official::Billing) -> OfficialCredit {
 /// once per device and never shown (ADR-0079).
 #[tauri::command]
 pub async fn official_sign_in(
-    state: State<'_, AppState>,
+    state: Session,
     username: String,
     password: String,
 ) -> Result<ModelSettings, String> {
@@ -3209,7 +3182,7 @@ pub async fn official_sign_in(
 /// The key stays on the account so signing back in on this device is instant and
 /// its history stays continuous; removing it is [`official_remove_key`].
 #[tauri::command]
-pub async fn official_sign_out(state: State<'_, AppState>) -> Result<ModelSettings, String> {
+pub async fn official_sign_out(state: Session) -> Result<ModelSettings, String> {
     ensure_no_running_tasks(&state)?;
     let config = load_config(&state)?;
     let provider_id = official_slot(&config);
@@ -3233,7 +3206,7 @@ pub async fn official_sign_out(state: State<'_, AppState>) -> Result<ModelSettin
 /// Separate from sign-out because it is the only irreversible half: the account
 /// loses a credential, and every other use of that key stops working.
 #[tauri::command]
-pub async fn official_remove_key(state: State<'_, AppState>) -> Result<ModelSettings, String> {
+pub async fn official_remove_key(state: Session) -> Result<ModelSettings, String> {
     ensure_no_running_tasks(&state)?;
     let config = load_config(&state)?;
     let Some(account) = config.official.clone() else {
@@ -3276,10 +3249,7 @@ fn official_slot(config: &config::AppConfig) -> Option<String> {
 /// but the key, and arranges the provider around it the same way. The address,
 /// protocol, and model list stay CowBot's, so nothing here is editable.
 #[tauri::command]
-pub async fn official_use_key(
-    state: State<'_, AppState>,
-    api_key: String,
-) -> Result<ModelSettings, String> {
+pub async fn official_use_key(state: Session, api_key: String) -> Result<ModelSettings, String> {
     ensure_no_running_tasks(&state)?;
     let api_key = config::normalize_api_key(Some(&api_key))
         .ok_or_else(|| "Enter the API key you created on cowbot.top.".to_string())?;
@@ -3412,7 +3382,7 @@ fn upsert_official_provider(config: &mut config::AppConfig, provider: config::Pr
 /// Select the provider used for crew runs; `None` selects the offline mock.
 #[tauri::command]
 pub async fn activate_model_provider(
-    state: State<'_, AppState>,
+    state: Session,
     provider_id: Option<String>,
 ) -> Result<ModelSettings, String> {
     let mut config = load_config(&state)?;
@@ -3421,6 +3391,9 @@ pub async fn activate_model_provider(
             if config.providers.iter().all(|provider| provider.id != id) {
                 return Err(format!("provider '{id}' was not found"));
             }
+            // A provider list is one device file, so a choice made in one window
+            // is the device's choice and `persist_config` hands the rebuilt
+            // provider to every open window (ADR-0089).
             config.active_provider_id = Some(id.to_string());
         }
         None => config.active_provider_id = None,
@@ -3449,7 +3422,7 @@ pub struct OnboardingState {
     pub database_dir: String,
 }
 
-fn onboarding_state(config: &config::AppConfig, state: &AppState) -> OnboardingState {
+fn onboarding_state(config: &config::AppConfig, state: &WindowSession) -> OnboardingState {
     OnboardingState {
         completed: config.onboarding_completed,
         database: state.database_path.display().to_string(),
@@ -3486,7 +3459,11 @@ pub async fn resolve_startup(
     state: State<'_, startup::StartupState>,
     action: StartupAction,
 ) -> Result<startup::StartupStatus, String> {
-    if app.try_state::<AppState>().is_some() {
+    if app
+        .try_state::<sessions::Sessions>()
+        .map(|sessions| sessions.get(sessions::MAIN_LABEL).is_some())
+        .unwrap_or(false)
+    {
         return Ok(startup::StartupStatus::Ready);
     }
 
@@ -3576,25 +3553,25 @@ pub fn set_tray_labels(app: AppHandle, open: String, quit: String) -> Result<(),
 
 /// Whether closing the window hides CowBot instead of quitting.
 #[tauri::command]
-pub fn get_close_to_tray(state: State<'_, AppState>) -> Result<bool, String> {
+pub fn get_close_to_tray(state: Session) -> Result<bool, String> {
     Ok(load_config(&state)?.close_to_tray)
 }
 
 /// Persist whether closing the window hides CowBot instead of quitting.
 #[tauri::command]
-pub fn set_close_to_tray(state: State<'_, AppState>, enabled: bool) -> Result<(), String> {
-    crate::shell::set_close_to_tray(&state, enabled)
+pub fn set_close_to_tray(state: Session, enabled: bool) -> Result<(), String> {
+    crate::shell::set_close_to_tray(&state.config_path, enabled)
 }
 
 /// Whether a settled run or a waiting approval raises a system notification.
 #[tauri::command]
-pub fn get_notifications_enabled(state: State<'_, AppState>) -> Result<bool, String> {
+pub fn get_notifications_enabled(state: Session) -> Result<bool, String> {
     Ok(load_config(&state)?.notifications_enabled)
 }
 
 /// Persist whether CowBot raises system notifications while it is hidden.
 #[tauri::command]
-pub fn set_notifications_enabled(state: State<'_, AppState>, enabled: bool) -> Result<(), String> {
+pub fn set_notifications_enabled(state: Session, enabled: bool) -> Result<(), String> {
     let mut config = load_config(&state)?;
     config.notifications_enabled = enabled;
     config::save(&state.config_path, &config)
@@ -3633,14 +3610,14 @@ pub fn set_database_directory(
 }
 
 #[tauri::command]
-pub fn get_onboarding_state(state: State<'_, AppState>) -> Result<OnboardingState, String> {
+pub fn get_onboarding_state(state: Session) -> Result<OnboardingState, String> {
     let config = load_config(&state)?;
     Ok(onboarding_state(&config, &state))
 }
 
 /// Mark the guided first-run setup as completed or skipped.
 #[tauri::command]
-pub fn complete_onboarding(state: State<'_, AppState>) -> Result<OnboardingState, String> {
+pub fn complete_onboarding(state: Session) -> Result<OnboardingState, String> {
     let mut config = load_config(&state)?;
     config.onboarding_completed = true;
     let config = persist_config(&state, config)?;
@@ -3661,7 +3638,7 @@ pub struct AppInfo {
 }
 
 #[tauri::command]
-pub fn get_app_info(app: AppHandle, state: State<'_, AppState>) -> Result<AppInfo, String> {
+pub fn get_app_info(app: AppHandle, state: Session) -> Result<AppInfo, String> {
     let auto_check_updates = load_config(&state)?.auto_check_updates;
     Ok(AppInfo {
         version: app.package_info().version.to_string(),
@@ -3673,7 +3650,7 @@ pub fn get_app_info(app: AppHandle, state: State<'_, AppState>) -> Result<AppInf
 
 /// Persist whether CowBot checks for updates when it starts.
 #[tauri::command]
-pub fn set_auto_check_updates(state: State<'_, AppState>, enabled: bool) -> Result<(), String> {
+pub fn set_auto_check_updates(state: Session, enabled: bool) -> Result<(), String> {
     let mut config = load_config(&state)?;
     config.auto_check_updates = enabled;
     config::save(&state.config_path, &config)
@@ -3682,7 +3659,7 @@ pub fn set_auto_check_updates(state: State<'_, AppState>, enabled: bool) -> Resu
 
 /// The stored interface locale preference, or `None` to follow the system.
 #[tauri::command]
-pub fn get_ui_locale(state: State<'_, AppState>) -> Result<Option<String>, String> {
+pub fn get_ui_locale(state: Session) -> Result<Option<String>, String> {
     Ok(load_config(&state)?.ui_locale)
 }
 
@@ -3691,7 +3668,7 @@ pub fn get_ui_locale(state: State<'_, AppState>) -> Result<Option<String>, Strin
 /// The backend stores the value without interpreting it; the frontend owns the
 /// locale registry and falls back to the system language for unknown values.
 #[tauri::command]
-pub fn set_ui_locale(state: State<'_, AppState>, locale: String) -> Result<(), String> {
+pub fn set_ui_locale(state: Session, locale: String) -> Result<(), String> {
     let locale = locale.trim();
     if locale.is_empty() || locale.len() > 35 {
         return Err("Unsupported interface locale.".to_string());
@@ -3704,13 +3681,13 @@ pub fn set_ui_locale(state: State<'_, AppState>, locale: String) -> Result<(), S
 
 /// Whether agent names show a `bot` tag in the interface.
 #[tauri::command]
-pub fn get_show_agent_bot_tags(state: State<'_, AppState>) -> Result<bool, String> {
+pub fn get_show_agent_bot_tags(state: Session) -> Result<bool, String> {
     Ok(load_config(&state)?.show_agent_bot_tags)
 }
 
 /// Persist whether agent names show a `bot` tag in the interface.
 #[tauri::command]
-pub fn set_show_agent_bot_tags(state: State<'_, AppState>, enabled: bool) -> Result<(), String> {
+pub fn set_show_agent_bot_tags(state: Session, enabled: bool) -> Result<(), String> {
     let mut config = load_config(&state)?;
     config.show_agent_bot_tags = enabled;
     config::save(&state.config_path, &config)
@@ -3730,7 +3707,7 @@ pub struct AppearanceView {
 }
 
 #[tauri::command]
-pub fn get_appearance(state: State<'_, AppState>) -> Result<AppearanceView, String> {
+pub fn get_appearance(state: Session) -> Result<AppearanceView, String> {
     let config = load_config(&state)?;
     let mode = config
         .appearance_mode
@@ -3752,7 +3729,7 @@ pub fn get_appearance(state: State<'_, AppState>) -> Result<AppearanceView, Stri
 
 /// Persist the light / dark / system mode.
 #[tauri::command]
-pub fn set_appearance_mode(state: State<'_, AppState>, mode: String) -> Result<(), String> {
+pub fn set_appearance_mode(state: Session, mode: String) -> Result<(), String> {
     let mode = mode.trim();
     if !matches!(mode, "light" | "dark" | "system") {
         return Err("Unsupported appearance mode.".to_string());
@@ -3765,7 +3742,7 @@ pub fn set_appearance_mode(state: State<'_, AppState>, mode: String) -> Result<(
 
 /// Persist the active skin id.
 #[tauri::command]
-pub fn set_active_skin(state: State<'_, AppState>, id: String) -> Result<(), String> {
+pub fn set_active_skin(state: Session, id: String) -> Result<(), String> {
     let id = id.trim();
     if !skins::exists(&state.skins_path, id) {
         return Err("Unsupported skin.".to_string());
@@ -3778,10 +3755,7 @@ pub fn set_active_skin(state: State<'_, AppState>, id: String) -> Result<(), Str
 
 /// Add or replace a custom skin.
 #[tauri::command]
-pub fn upsert_custom_skin(
-    state: State<'_, AppState>,
-    skin: skins::CustomSkin,
-) -> Result<(), String> {
+pub fn upsert_custom_skin(state: Session, skin: skins::CustomSkin) -> Result<(), String> {
     skins::upsert(&state.skins_path, skin)
 }
 
@@ -3790,7 +3764,7 @@ pub fn upsert_custom_skin(
 /// If it was the active skin the selection moves back to CowBot, so the window
 /// never points at a skin that is no longer there.
 #[tauri::command]
-pub fn delete_custom_skin(state: State<'_, AppState>, id: String) -> Result<(), String> {
+pub fn delete_custom_skin(state: Session, id: String) -> Result<(), String> {
     skins::remove(&state.skins_path, &id)?;
     let mut config = load_config(&state)?;
     if config.active_skin.as_deref() == Some(id.as_str()) {
@@ -3812,10 +3786,7 @@ pub fn parse_skin_text(text: String) -> Result<skins::CustomSkin, String> {
 
 /// Read a `.cowskin` file and store the skin in it.
 #[tauri::command]
-pub fn import_skin_file(
-    state: State<'_, AppState>,
-    path: String,
-) -> Result<skins::CustomSkin, String> {
+pub fn import_skin_file(state: Session, path: String) -> Result<skins::CustomSkin, String> {
     let skin = skins::read_file(Path::new(&path))?;
     skins::upsert(&state.skins_path, skin.clone())?;
     Ok(skin)
@@ -3823,11 +3794,7 @@ pub fn import_skin_file(
 
 /// Write a stored skin to `path` as a `.cowskin` document.
 #[tauri::command]
-pub fn export_skin_file(
-    state: State<'_, AppState>,
-    id: String,
-    path: String,
-) -> Result<(), String> {
+pub fn export_skin_file(state: Session, id: String, path: String) -> Result<(), String> {
     let skin = skins::load(&state.skins_path)
         .into_iter()
         .find(|skin| skin.id == id)
@@ -3850,7 +3817,7 @@ pub struct WorkspaceView {
     pub available: bool,
 }
 
-fn ensure_no_running_tasks(state: &AppState) -> Result<(), String> {
+fn ensure_no_running_tasks(state: &WindowSession) -> Result<(), String> {
     let running = state.running.lock();
     if !running.is_empty() {
         return Err("Wait for running tasks to finish before changing workspaces.".to_string());
@@ -3917,7 +3884,7 @@ fn backend_name(backend: config::BackendMode) -> &'static str {
 }
 
 #[tauri::command]
-pub async fn get_server_settings(state: State<'_, AppState>) -> Result<ServerView, String> {
+pub async fn get_server_settings(state: Session) -> Result<ServerView, String> {
     let mut view = server_view(&load_config(&state)?);
     // A wallet belongs to the live connection, not to the saved file: a
     // deployment that charges nothing reports `can_call: true` and the screen
@@ -3984,7 +3951,7 @@ pub async fn probe_server(
 #[tauri::command]
 pub async fn connect_server(
     app: AppHandle,
-    state: State<'_, AppState>,
+    state: Session,
     base_url: String,
     email: String,
     password: String,
@@ -4034,7 +4001,7 @@ pub async fn connect_server(
 #[tauri::command]
 pub async fn redeem_invite(
     app: AppHandle,
-    state: State<'_, AppState>,
+    state: Session,
     base_url: String,
     invite_token: String,
     name: String,
@@ -4080,9 +4047,7 @@ pub async fn redeem_invite(
 /// One of the account's server workspaces, for switching without signing in
 /// again.
 #[tauri::command]
-pub async fn list_server_workspaces(
-    state: State<'_, AppState>,
-) -> Result<Vec<ServerWorkspaceView>, String> {
+pub async fn list_server_workspaces(state: Session) -> Result<Vec<ServerWorkspaceView>, String> {
     let Some(client) = state.server_client.clone() else {
         return Err("This device is not connected to a server.".to_string());
     };
@@ -4104,7 +4069,7 @@ pub async fn list_server_workspaces(
 #[tauri::command]
 pub async fn switch_server_workspace(
     app: AppHandle,
-    state: State<'_, AppState>,
+    state: Session,
     workspace_id: String,
 ) -> Result<(), String> {
     ensure_no_running_tasks(&state)?;
@@ -4132,7 +4097,7 @@ pub async fn switch_server_workspace(
 /// The saved connection is kept, so switching back does not ask for the
 /// password again; only `disconnect_server` forgets it.
 #[tauri::command]
-pub fn use_local_backend(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+pub fn use_local_backend(app: AppHandle, state: Session) -> Result<(), String> {
     ensure_no_running_tasks(&state)?;
     let mut config = load_config(&state)?;
     config.backend = config::BackendMode::Local;
@@ -4142,7 +4107,7 @@ pub fn use_local_backend(app: AppHandle, state: State<'_, AppState>) -> Result<(
 
 /// Forget the saved session and restart into the local workspace.
 #[tauri::command]
-pub fn disconnect_server(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+pub fn disconnect_server(app: AppHandle, state: Session) -> Result<(), String> {
     ensure_no_running_tasks(&state)?;
     let mut config = load_config(&state)?;
     config.backend = config::BackendMode::Local;
@@ -4152,12 +4117,19 @@ pub fn disconnect_server(app: AppHandle, state: State<'_, AppState>) -> Result<(
 }
 
 #[tauri::command]
-pub fn list_workspaces(state: State<'_, AppState>) -> Result<Vec<WorkspaceView>, String> {
+pub fn list_workspaces(state: Session) -> Result<Vec<WorkspaceView>, String> {
     let config = load_config(&state)?;
-    let active = config
-        .active_workspace_database
-        .clone()
-        .unwrap_or_else(|| config::DEFAULT_DATABASE.to_string());
+    // "Active" is this window's profile, not the one the next launch opens: with
+    // several windows open the stored choice belongs to the main window, and a
+    // profile is current for the window that shows it (ADR-0089).
+    let active = if config.open_profiles_in_windows {
+        state.active_database.clone()
+    } else {
+        config
+            .active_workspace_database
+            .clone()
+            .unwrap_or_else(|| config::DEFAULT_DATABASE.to_string())
+    };
 
     Ok(config
         .workspaces
@@ -4175,23 +4147,271 @@ pub fn list_workspaces(state: State<'_, AppState>) -> Result<Vec<WorkspaceView>,
 
 /// Switch to another local workspace database and restart the app.
 #[tauri::command]
-pub fn switch_workspace(
-    state: State<'_, AppState>,
+pub async fn switch_workspace(
+    state: Session,
     app: AppHandle,
     database: String,
 ) -> Result<(), String> {
-    ensure_no_running_tasks(&state)?;
     let path = config::resolve_database_path(&state.database_dir, &database)?;
     if !path.exists() {
         return Err("Workspace database was not found.".to_string());
     }
 
+    // With profile windows on, a switch is another window and only this
+    // window's own runs matter for it — which they do not, because nothing here
+    // restarts. Restarting would end the work this device is showing in the
+    // profile it is in, which is the one thing the switch exists to avoid
+    // (ADR-0089).
+    if load_config(&state)?.open_profiles_in_windows {
+        open_profile_window(state, database).await?;
+        return Ok(());
+    }
+
+    ensure_no_running_tasks(&state)?;
     let mut config = load_config(&state)?;
     config.active_workspace_database = Some(database);
     config::save(&state.config_path, &config)
         .map_err(|error| format!("failed to write {}: {error}", state.config_path.display()))?;
 
     app.restart();
+}
+
+/// Whether opening another local profile opens it in its own window.
+///
+/// Device-wide and off by default (ADR-0089): with it off, choosing a profile
+/// restarts CowBot into it, which is the behaviour every existing installation
+/// has. Read by the profile picker, which picks between the two switch commands.
+#[tauri::command]
+pub fn get_open_profiles_in_windows(state: Session) -> Result<bool, String> {
+    Ok(load_config(&state)?.open_profiles_in_windows)
+}
+
+/// Persist whether profiles open in their own windows.
+#[tauri::command]
+pub fn set_open_profiles_in_windows(state: Session, enabled: bool) -> Result<(), String> {
+    let mut config = load_config(&state)?;
+    config.open_profiles_in_windows = enabled;
+    if !enabled {
+        // Turning the switch off is a promise that the next profile switch keeps
+        // one window, so the profile windows still open are closed with it. The
+        // stored entries go in the same write, or the next launch would restore
+        // the windows this setting just ruled out.
+        config.secondary_windows.clear();
+    }
+    config::save(&state.config_path, &config)
+        .map_err(|error| format!("failed to write {}: {error}", state.config_path.display()))?;
+    if !enabled {
+        close_profile_windows(&state.app());
+    }
+    Ok(())
+}
+
+/// Every profile database a window has open.
+#[tauri::command]
+pub fn list_open_profile_windows(state: Session) -> Result<Vec<String>, String> {
+    Ok(state.sessions().open_databases())
+}
+
+/// Open a local profile in its own window, or focus the window already showing
+/// it.
+///
+/// Returns `true` when a window was created and `false` when an existing one
+/// was focused, which is the answer the picker needs to say what happened. The
+/// profile is opened before its window exists, so a window never appears only
+/// to show a failure.
+#[tauri::command]
+pub async fn open_profile_window(state: Session, database: String) -> Result<bool, String> {
+    let sessions = state.sessions();
+    let paths = DevicePaths {
+        data_dir: sessions.paths().data_dir.clone(),
+        database_dir: sessions.paths().database_dir.clone(),
+        config_path: sessions.paths().config_path.clone(),
+        skins_path: sessions.paths().skins_path.clone(),
+    };
+    let path = config::resolve_database_path(&paths.database_dir, &database)?;
+    if !path.exists() {
+        return Err("Workspace database was not found.".to_string());
+    }
+
+    // A profile that is already open stays a single window: a second window over
+    // one SQLite file would show one conversation list twice and make each
+    // window's background work write over the other's idea of it.
+    if let Some(label) = sessions.window_for_database(&database) {
+        crate::shell::reveal_window(&state.app(), &label);
+        return Ok(false);
+    }
+
+    // The runtime is installed before the window exists. A webview that loads
+    // and asks for its session in the few milliseconds a window takes to appear
+    // must find one; otherwise its first command is a refusal it would show on
+    // screen.
+    let label = sessions.next_profile_label();
+    let session = sessions::build_local_session(&paths, &database).await?;
+    let title = session_title(&session, &database).await;
+    let session = sessions.install(&label, session);
+    sessions::install_window_tasks(&state.app(), &label, session);
+
+    let window = match build_profile_window(&state.app(), &label, None) {
+        Ok(window) => window,
+        Err(error) => {
+            // A label no window ever used must not stay in the registry, or a
+            // later window could inherit a client with no window behind it.
+            sessions.close(&label);
+            return Err(error);
+        }
+    };
+    let _ = window.set_title(&title);
+    sessions::remember_secondary_window(
+        &paths,
+        &label,
+        &database,
+        sessions::WindowBounds::of(&window),
+    );
+    sessions::remember_workspace(&paths, &database, &title);
+    if let Err(error) = window.show() {
+        sessions.close(&label);
+        let _ = window.close();
+        return Err(error.to_string());
+    }
+    let _ = window.set_focus();
+    Ok(true)
+}
+
+/// The name a profile window's title bar shows: the profile's own name.
+///
+/// A window is told apart from the others by the profile it shows, which is the
+/// name the user gave it when creating or importing it (ADR-0084).
+pub(crate) async fn session_title(session: &WindowSession, database: &str) -> String {
+    match session.client.session().await {
+        Ok(current) => current.workspace.name,
+        Err(_) => database.to_string(),
+    }
+}
+
+/// Create one profile window, hidden until its runtime is installed.
+///
+/// It shares the main window's chrome so it looks like the same application, and
+/// it is named `profile-<n>`, the pattern the capability lists.
+fn build_profile_window(
+    app: &AppHandle,
+    label: &str,
+    remembered: Option<&config::SecondaryWindow>,
+) -> Result<tauri::WebviewWindow, String> {
+    let mut config = app
+        .config()
+        .app
+        .windows
+        .first()
+        .cloned()
+        .ok_or_else(|| "the application has no window configuration to copy".to_string())?;
+    config.label = label.to_string();
+    config.title = "CowBot".to_string();
+    config.visible = false;
+    config.center = true;
+    config.x = None;
+    config.y = None;
+    if let Some(entry) = remembered {
+        if let (Some(width), Some(height)) = (entry.width, entry.height) {
+            config.width = width;
+            config.height = height;
+        }
+        config.x = entry.x;
+        config.y = entry.y;
+    }
+
+    tauri::WebviewWindowBuilder::from_config(app, &config)
+        .map_err(|error| error.to_string())?
+        .build()
+        .map_err(|error| error.to_string())
+}
+
+/// The device-wide paths, copied out of the registry for one operation.
+pub(crate) fn device_paths(sessions: &sessions::Sessions) -> DevicePaths {
+    DevicePaths {
+        data_dir: sessions.paths().data_dir.clone(),
+        database_dir: sessions.paths().database_dir.clone(),
+        config_path: sessions.paths().config_path.clone(),
+        skins_path: sessions.paths().skins_path.clone(),
+    }
+}
+
+/// Create a remembered profile window and show it.
+///
+/// Called from a background task, so the window itself is built on the main
+/// thread; this function only queues it and logs a window that cannot be shown.
+pub(crate) fn show_profile_window(app: &AppHandle, entry: &config::SecondaryWindow, title: &str) {
+    let handle = app.clone();
+    let entry = entry.clone();
+    let title = title.to_string();
+    let queued = app.run_on_main_thread(move || {
+        let handle = handle.clone();
+        let entry = entry.clone();
+        let title = title.clone();
+        match build_profile_window(&handle, &entry.label, Some(&entry)) {
+            Ok(window) => {
+                let _ = window.set_title(&title);
+                if let Err(error) = window.show() {
+                    eprintln!("warning: a profile window could not be shown: {error}");
+                }
+            }
+            Err(error) => {
+                eprintln!(
+                    "warning: profile window '{}' could not be created: {error}",
+                    entry.label
+                );
+                let sessions = handle.state::<sessions::Sessions>();
+                sessions::forget_secondary_window(sessions.paths(), &entry.label);
+            }
+        }
+    });
+    if let Err(error) = queued {
+        eprintln!("warning: a profile window could not be queued: {error}");
+    }
+}
+
+/// Close a profile window.
+///
+/// Refused while that window is executing a task or answering a message: the
+/// work runs in this process and would be lost with the window. The main window
+/// and a window that is not a profile are refused too.
+#[tauri::command]
+pub fn close_profile_window(state: Session, label: String) -> Result<(), String> {
+    if label == sessions::MAIN_LABEL {
+        return Err("The main window cannot be closed from here.".to_string());
+    }
+    let sessions = state.sessions();
+    let Some(session) = sessions.get(&label) else {
+        return Err("This window has no profile open.".to_string());
+    };
+    if session.work_in_flight() {
+        return Err(
+            "This profile is still running a task or answering a message. Stop it before closing \
+             the window."
+                .to_string(),
+        );
+    }
+    if let Some(window) = state.app().get_webview_window(&label) {
+        window.close().map_err(|error| error.to_string())?;
+    }
+    Ok(())
+}
+
+/// Close every profile window, for switching the feature off.
+fn close_profile_windows(app: &AppHandle) {
+    let Some(sessions) = app.try_state::<sessions::Sessions>() else {
+        return;
+    };
+    let labels: Vec<String> = sessions
+        .open_windows()
+        .into_iter()
+        .map(|(label, _)| label)
+        .filter(|label| label != sessions::MAIN_LABEL)
+        .collect();
+    for label in labels {
+        if let Some(window) = app.get_webview_window(&label) {
+            let _ = window.close();
+        }
+    }
 }
 
 /// Append the package extension when the save dialog returns a bare name.
@@ -4221,7 +4441,7 @@ fn remove_database_files(path: &Path) {
 
 /// Export the current workspace as a `.cowpkg` package.
 #[tauri::command]
-pub async fn export_workspace(state: State<'_, AppState>, path: String) -> Result<String, String> {
+pub async fn export_workspace(state: Session, path: String) -> Result<String, String> {
     let path = package_output_path(&path)?;
     let bytes = local(&state)?
         .export_workspace()
@@ -4245,11 +4465,7 @@ pub async fn export_workspace(state: State<'_, AppState>, path: String) -> Resul
 
 /// Import a `.cowpkg` package as a new workspace database and restart.
 #[tauri::command]
-pub async fn import_workspace(
-    state: State<'_, AppState>,
-    app: AppHandle,
-    path: String,
-) -> Result<(), String> {
+pub async fn import_workspace(state: Session, app: AppHandle, path: String) -> Result<(), String> {
     ensure_no_running_tasks(&state)?;
 
     let source = PathBuf::from(path.trim());
@@ -4289,7 +4505,10 @@ pub async fn import_workspace(
         database: database.clone(),
         name: summary.workspace_name,
     });
-    config.active_workspace_database = Some(database);
+    let in_windows = config.open_profiles_in_windows;
+    if !in_windows {
+        config.active_workspace_database = Some(database.clone());
+    }
     if let Err(error) = config::save(&state.config_path, &config) {
         remove_database_files(&database_path);
         return Err(format!(
@@ -4298,16 +4517,19 @@ pub async fn import_workspace(
         ));
     }
 
+    if in_windows {
+        // The imported profile gets a window of its own and this one stays as
+        // it is, which is what creating a profile means with the switch on.
+        open_profile_window(state, database).await?;
+        return Ok(());
+    }
+
     app.restart();
 }
 
 /// Create a new empty workspace database and restart into it.
 #[tauri::command]
-pub async fn create_workspace(
-    state: State<'_, AppState>,
-    app: AppHandle,
-    name: String,
-) -> Result<(), String> {
+pub async fn create_workspace(state: Session, app: AppHandle, name: String) -> Result<(), String> {
     ensure_no_running_tasks(&state)?;
 
     let name = name.trim();
@@ -4333,7 +4555,10 @@ pub async fn create_workspace(
         database: database.clone(),
         name: name.to_string(),
     });
-    config.active_workspace_database = Some(database);
+    let in_windows = config.open_profiles_in_windows;
+    if !in_windows {
+        config.active_workspace_database = Some(database.clone());
+    }
     if let Err(error) = config::save(&state.config_path, &config) {
         remove_database_files(&database_path);
         return Err(format!(
@@ -4342,22 +4567,26 @@ pub async fn create_workspace(
         ));
     }
 
+    if in_windows {
+        // The new profile opens in its own window, leaving the profile this
+        // window shows untouched (ADR-0089).
+        open_profile_window(state, database).await?;
+        return Ok(());
+    }
+
     app.restart();
 }
 
 /// Registered local git repositories available to worktree tasks.
 #[tauri::command]
-pub fn list_projects(state: State<'_, AppState>) -> Result<Vec<config::ProjectView>, String> {
+pub fn list_projects(state: Session) -> Result<Vec<config::ProjectView>, String> {
     let config = load_config(&state)?;
     Ok(config.projects.iter().map(config::project_view).collect())
 }
 
 /// Register a local git repository after resolving its work-tree root.
 #[tauri::command]
-pub fn add_project(
-    state: State<'_, AppState>,
-    path: String,
-) -> Result<Vec<config::ProjectView>, String> {
+pub fn add_project(state: Session, path: String) -> Result<Vec<config::ProjectView>, String> {
     let mut config = load_config(&state)?;
     let project = config::add_project(&mut config, &path)?;
     config::prune_project_worktrees(&project);
@@ -4368,7 +4597,7 @@ pub fn add_project(
 /// Remove a project from the registry without touching its files.
 #[tauri::command]
 pub fn remove_project(
-    state: State<'_, AppState>,
+    state: Session,
     project_id: String,
 ) -> Result<Vec<config::ProjectView>, String> {
     let mut config = load_config(&state)?;
@@ -4380,7 +4609,7 @@ pub fn remove_project(
 /// Local branches of a registered project and its current branch.
 #[tauri::command]
 pub fn list_project_branches(
-    state: State<'_, AppState>,
+    state: Session,
     project_id: String,
 ) -> Result<config::ProjectBranches, String> {
     let config = load_config(&state)?;
@@ -4395,7 +4624,7 @@ pub fn list_project_branches(
 /// provider can be tested without retyping its secret.
 #[tauri::command]
 pub async fn test_model_provider(
-    state: State<'_, AppState>,
+    state: Session,
     provider_id: Option<String>,
     protocol: config::ProviderProtocol,
     base_url: String,
@@ -4460,7 +4689,7 @@ pub struct FetchedModel {
 
 #[tauri::command]
 pub async fn fetch_provider_models(
-    state: State<'_, AppState>,
+    state: Session,
     provider_id: Option<String>,
     protocol: config::ProviderProtocol,
     base_url: String,
@@ -4604,7 +4833,7 @@ pub struct SideAnswerView {
 /// `model` for an agent chat and a group channel (ADR-0041).
 #[tauri::command]
 pub async fn ask_side_question(
-    state: State<'_, AppState>,
+    state: Session,
     channel_id: String,
     agent_id: Option<String>,
     question: String,

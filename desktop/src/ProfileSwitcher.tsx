@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 
 import {
+  closeProfileWindow,
+  getOpenProfilesInWindows,
   listWorkspaceChoices,
+  openProfileWindow,
   switchServerWorkspace,
   switchWorkspace,
 } from "./api";
@@ -15,20 +19,21 @@ import type { WorkspaceChoice } from "./types";
  *
  * A **profile** is the independently switchable local environment: its own
  * name, picture, conversations, agents, tasks, and memory. On this device one
- * profile is one local database, so switching is a restart rather than an
- * in-place reload. A workspace hosted by a CowBot server is the same kind of
- * thing and keeps its own vocabulary: the picker names whichever the device is
- * actually in and never calls a server workspace a profile.
+ * profile is one local database. A workspace hosted by a CowBot server is the
+ * same kind of thing and keeps its own vocabulary: the picker names whichever
+ * the device is actually in and never calls a server workspace a profile.
  *
- * With a single profile the list would say nothing the account menu does not,
- * so the picker stays reachable anyway and becomes the way to create or manage
- * another one.
+ * How a local profile opens depends on the device switch (ADR-0089): by default
+ * choosing one restarts CowBot into it, while **Open profiles in windows** makes
+ * it a second window that leaves this one running. A profile that already has a
+ * window is focused instead of opened twice, because one database shown twice
+ * would put two windows' background work over the same conversations.
  */
 
 interface ProfileSwitcherProps {
   /** Whether the device is in server mode, which changes every label. */
   serverMode: boolean;
-  /** A turn or run is in flight, so switching is refused. */
+  /** A turn or run is in flight here, so a restart-based switch is refused. */
   disabled: boolean;
   onClose: () => void;
   /** Opens Settings, where profiles are created and managed. */
@@ -43,8 +48,11 @@ export default function ProfileSwitcher({
 }: ProfileSwitcherProps) {
   const { t } = useI18n();
   const [choices, setChoices] = useState<WorkspaceChoice[] | null>(null);
+  const [inWindows, setInWindows] = useState(false);
+  const [ownLabel, setOwnLabel] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -58,6 +66,17 @@ export default function ProfileSwitcher({
           setError(errorMessage(err));
         }
       });
+    // The device switch decides what choosing a profile does. A device that
+    // cannot read it keeps the restart-based behaviour every installation had.
+    getOpenProfilesInWindows()
+      .then((enabled) => {
+        if (!cancelled) setInWindows(enabled);
+      })
+      .catch(() => {});
+    // A button's click does not count as user activation here, so closing a
+    // window is a shell call rather than `Window.close`. The label is still
+    // read synchronously, because this effect may run after a fast navigation.
+    setOwnLabel(getCurrentWindow().label);
     return () => {
       cancelled = true;
     };
@@ -65,27 +84,55 @@ export default function ProfileSwitcher({
 
   const choose = useCallback(
     async (choice: WorkspaceChoice) => {
-      if (choice.active || busy !== null || disabled) return;
+      if (choice.active || busy !== null) return;
+      // A window switch leaves this one running, so it is allowed while work is
+      // in flight; a restart would end that work, so it is not.
+      if (choice.kind === "server" && disabled) return;
       setBusy(choice.id);
       setError(null);
+      setNotice(null);
       try {
-        // The backend restarts the app into the chosen profile, so nothing
-        // after this resolves matters except reporting a refusal.
         if (choice.kind === "server") {
+          // The backend restarts the app into the chosen workspace, so nothing
+          // after this resolves matters except reporting a refusal.
           await switchServerWorkspace(choice.id);
-        } else {
-          await switchWorkspace(choice.id);
+          return;
         }
+        if (inWindows) {
+          const opened = await openProfileWindow(choice.id);
+          // `false` means the profile already had a window, which this call
+          // brought to the front. Either way this window keeps running, so the
+          // list is refreshed and the notice says where the profile is.
+          setNotice(
+            opened
+              ? t("switcher.opened", { name: choice.name })
+              : t("switcher.focused", { name: choice.name }),
+          );
+          setChoices(await listWorkspaceChoices());
+          return;
+        }
+        // Without the switch the backend restarts the app into the profile.
+        await switchWorkspace(choice.id);
       } catch (err) {
         setError(errorMessage(err));
       } finally {
-        // A successful switch never returns — the process restarts — so
-        // reaching here at all means the backend declined.
+        // A successful restart never returns — the process restarts — so
+        // reaching here with a restart means the backend declined.
         setBusy(null);
       }
     },
-    [busy, disabled],
+    [busy, disabled, inWindows, t],
   );
+
+  const closeOwnWindow = useCallback(async () => {
+    if (ownLabel === null || ownLabel === "main") return;
+    setError(null);
+    try {
+      await closeProfileWindow(ownLabel);
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }, [ownLabel]);
 
   const title = serverMode
     ? t("settings.server.switchWorkspace")
@@ -97,6 +144,16 @@ export default function ProfileSwitcher({
       onClose={onClose}
       footer={
         <>
+          {serverMode || ownLabel === null || ownLabel === "main" ? null : (
+            <button
+              type="button"
+              className="ghost-button"
+              disabled={disabled}
+              onClick={() => void closeOwnWindow()}
+            >
+              {t("switcher.closeWindow")}
+            </button>
+          )}
           {serverMode ? null : (
             <button type="button" className="ghost-button" onClick={onManage}>
               {t("switcher.manage")}
@@ -120,6 +177,12 @@ export default function ProfileSwitcher({
         </p>
       ) : null}
 
+      {notice ? (
+        <p className="settings-status is-ok" role="status">
+          {notice}
+        </p>
+      ) : null}
+
       {choices === null ? null : (
         <ul className="settings-list">
           {choices.map((choice) => (
@@ -129,6 +192,11 @@ export default function ProfileSwitcher({
                 {choice.active ? (
                   <span className="settings-badge settings-badge-active">
                     {t("switcher.current")}
+                  </span>
+                ) : null}
+                {choice.open && !choice.active ? (
+                  <span className="settings-badge">
+                    {t("switcher.openInWindow")}
                   </span>
                 ) : null}
                 {choice.role ? (
@@ -141,12 +209,16 @@ export default function ProfileSwitcher({
                     <button
                       type="button"
                       className="ghost-button"
-                      disabled={disabled || busy !== null}
+                      disabled={
+                        busy !== null || (choice.kind === "server" && disabled)
+                      }
                       onClick={() => void choose(choice)}
                     >
                       {busy === choice.id
                         ? t("switcher.restarting")
-                        : t("settings.workspace.switch")}
+                        : choice.kind === "server"
+                          ? t("settings.workspace.switch")
+                          : t("switcher.openProfile")}
                     </button>
                   </div>
                 </div>

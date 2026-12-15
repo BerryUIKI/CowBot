@@ -1,8 +1,8 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Default capability for the CowBot main window",
-  "windows": ["main"],
+  "description": "Default capability for the CowBot main window and the profile windows it opens (ADR-0089)",
+  "windows": ["main", "profile-*"],
   "permissions": [
     "core:default",
     "core:window:allow-minimize",

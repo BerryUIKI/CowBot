@@ -74,14 +74,20 @@ tracked.
 - **Switching backends restarts CowBot.** The transport is chosen at startup, so
   connecting, switching a server workspace, or returning to local mode reloads
   the window. The saved session survives the restart; only Disconnect forgets it.
-- **A profile is a whole environment, so switching one restarts CowBot.**
+- **A profile is a whole environment, and by default switching one restarts CowBot.**
   Locally each profile is its own database — its own name, picture,
-  conversations, agents, tasks, and memory — and switching opens a different
-  file, which the process cannot do in place
-  ([ADR-0084](ADR/0084-profiles-in-the-account-menu.md)). There is no
-  concurrent-window mode: two profiles open at once is not supported (#327).
-  A switch is refused while a turn or run is in flight rather than interrupting
-  it.
+  conversations, agents, tasks, and memory — and a restart-based switch opens a
+  different file, which the process cannot do in place
+  ([ADR-0084](ADR/0084-profiles-in-the-account-menu.md)). A switch is refused
+  while a turn or run is in flight rather than interrupting it.
+- **Profiles in windows only cover local profiles.** With **Open profiles in
+  windows** on, each profile opens in its own window with its own runtime
+  ([ADR-0089](ADR-0089-one-runtime-per-window.md)). The switch and the restored
+  window list describe the local mode only: a device in server mode has one
+  saved session and no second server window, and the window switch itself is
+  one device-wide preference. There is still one window per profile — opening
+  one that is already open focuses it — and the device still runs one process,
+  so a crash in one window ends them all.
 - **Hosted turns cannot run commands or read or write host files through agent tools.**
   These tools are self-hosted only. Their absence does not establish full tenant
   isolation ([ADR-0078](ADR/0078-hosted-turns-without-host-tools.md)).
@@ -391,9 +397,12 @@ expect.
   a copy, at launch and without asking ([ADR-0082](ADR/0082-upgrades-run-at-launch.md)),
   but the upgraded file cannot be opened by an older build. Recovery restores a backup or starts an empty
   workspace; it never deletes the database it replaces.
-- **Only one CowBot window runs at a time.** Launching the app again focuses the
-  open window instead of starting a second copy. A development build is exempt:
-  it keeps its own data under `dev/`, so it can run beside the installed app.
+- **Only one CowBot process runs at a time.** Launching the app again focuses an
+  open window instead of starting a second copy. With profiles in windows, the
+  extra windows belong to that one process and are not separate instances
+  ([ADR-0089](ADR-0089-one-runtime-per-window.md)). A development build is
+  exempt: it keeps its own data under `dev/`, so it can run beside the installed
+  app.
 - **Builds are unsigned.** macOS may ask you to allow CowBot again after an
   update, and Windows may show a SmartScreen prompt. See
   [ADR-0014](ADR/0014-desktop-release-builds.md).
