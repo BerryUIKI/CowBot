@@ -74,6 +74,12 @@ pub enum TaskSource {
     /// This is real work the user asked for, one step removed, so it is shown
     /// with the user's own work rather than hidden with the turns.
     Delegated,
+    /// Work an automation started on a schedule or a connector event
+    /// (ADR-0090).
+    ///
+    /// Visible as work, not a turn: a scheduled run is a task the user can
+    /// open, inspect, and cancel.
+    Automation,
 }
 
 impl TaskSource {
@@ -84,6 +90,7 @@ impl TaskSource {
             Self::ConversationTurn => "conversation_turn",
             Self::SideQuestion => "side_question",
             Self::Delegated => "delegated",
+            Self::Automation => "automation",
         }
     }
 
@@ -356,6 +363,7 @@ mod tests {
         assert_eq!(TaskSource::ConversationTurn.as_str(), "conversation_turn");
         assert_eq!(TaskSource::SideQuestion.as_str(), "side_question");
         assert_eq!(TaskSource::Delegated.as_str(), "delegated");
+        assert_eq!(TaskSource::Automation.as_str(), "automation");
     }
 
     #[test]
@@ -364,6 +372,8 @@ mod tests {
         // Delegated work is the user's, one step removed, so it stays visible
         // with their own work (ADR-0086).
         assert!(!TaskSource::Delegated.is_turn());
+        // Automation runs are work the user can open and cancel (ADR-0090).
+        assert!(!TaskSource::Automation.is_turn());
         for source in [
             TaskSource::ChannelTurn,
             TaskSource::ConversationTurn,

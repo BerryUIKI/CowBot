@@ -14,13 +14,16 @@ use cowbot_core::assignment::{
     AssignmentStatus,
 };
 use cowbot_core::audit::AuditEvent;
+use cowbot_core::automation::{
+    Automation, AutomationId, AutomationRun, AutomationUpdate, NewAutomation,
+};
 use cowbot_core::channel::{Channel, ChannelId, ChannelMessage, Sender};
 use cowbot_core::conversation::{
     ChannelParticipant, CompactionOutcome, ConversationContext, ConversationSettings,
     ConversationSettingsUpdate, ConversationTurn, TurnId,
 };
 use cowbot_core::error::{CowError, CowResult};
-use cowbot_core::identity::{Role, UserId};
+use cowbot_core::identity::{Role, UserId, WorkspaceId};
 use cowbot_core::integration::{IntegrationBinding, IntegrationId, NewIntegration};
 use cowbot_core::memory::{MemoryEntry, MemorySettings};
 use cowbot_core::permission::{PermissionRule, RuleDecision};
@@ -36,11 +39,12 @@ use cowbot_core::worktree::{TaskWorktree, TaskWorktreeDiff};
 use cowbot_llm::LlmProvider;
 use cowbot_service::{
     bootstrap_local, bootstrap_local_named, AgentService, ApprovalService, AssignmentScheduler,
-    AssignmentService, ChannelAgentService, ChannelService, ChannelTurnOptions, ChannelTurnReport,
-    CompactionLocks, ConversationPreview, ConversationService, CrewRunOptions, CrewRunner,
-    LocalContext, MemoryService, PermissionService, PreviewService, PromptSnapshotService,
-    ScopedApprovalGate, SessionDecisions, SideAnswer, TaskRunPreview, TaskService, TemplateService,
-    WorktreeService,
+    AssignmentService, AutomationEngine, AutomationHost, AutomationRunState, AutomationService,
+    ChannelAgentService, ChannelService, ChannelTurnOptions, ChannelTurnReport, CompactionLocks,
+    ConversationPreview, ConversationService, CrewRunOptions, CrewRunner, LocalContext,
+    MemoryService, PermissionService, PreviewService, PromptSnapshotService, ScopedApprovalGate,
+    SessionDecisions, SideAnswer, TaskRunPreview, TaskService, TemplateService, WorktreeService,
+    AUTOMATION_ORIGIN,
 };
 use cowbot_store::Store;
 use cowbot_tools::ToolRegistry;
@@ -92,6 +96,32 @@ use crate::{
     RemoteWorkspace, SessionDecisionView, WorkspaceImport,
 };
 
+/// The model provider and tool registry a local automation run uses.
+///
+/// Supplied by the runtime that owns them (the desktop's window session, or a
+/// test), so an automation runs with the same model and tools as an interactive
+/// task (ADR-0090). The default is the offline mock model and an empty tool
+/// registry, which is what the CLI and tests get.
+pub struct LocalAutomationRuntime {
+    pub llm: Arc<dyn LlmProvider>,
+    pub tools: ToolRegistry,
+    pub model: String,
+    pub use_model_permissions: bool,
+    pub precheck_dir: Option<std::path::PathBuf>,
+}
+
+impl Default for LocalAutomationRuntime {
+    fn default() -> Self {
+        Self {
+            llm: Arc::new(cowbot_llm::MockLlmProvider::echo()),
+            tools: ToolRegistry::new(),
+            model: "mock".to_string(),
+            use_model_permissions: false,
+            precheck_dir: None,
+        }
+    }
+}
+
 /// In-process client backed by `cowbot-store` and `cowbot-service`.
 pub struct LocalClient {
     store: Store,
@@ -111,6 +141,10 @@ pub struct LocalClient {
     prompt_snapshots: PromptSnapshotService,
     session_decisions: Arc<SessionDecisions>,
     worktrees: WorktreeService,
+    automations: AutomationService,
+    /// Replaced by the desktop runtime with its active provider (ADR-0090).
+    automation_runtime: Arc<std::sync::RwLock<LocalAutomationRuntime>>,
+    automation_state: AutomationRunState,
 }
 
 impl LocalClient {
@@ -166,6 +200,7 @@ impl LocalClient {
         }
         let worktrees = WorktreeService::new(store.clone(), bus.clone());
         worktrees.reconcile().await?;
+        let automations = AutomationService::new(store.clone(), bus.clone());
         // A local workspace has one person, and bootstrap writes that person as
         // its Owner, so the role is read rather than assumed. A database that
         // predates the membership row still behaves like an owner: there is
@@ -205,11 +240,131 @@ impl LocalClient {
             prompt_snapshots,
             session_decisions,
             worktrees,
+            automations,
+            automation_runtime: Arc::new(std::sync::RwLock::new(LocalAutomationRuntime::default())),
+            automation_state: AutomationRunState::default(),
+        })
+    }
+
+    /// Set the model provider and tools local automation runs use.
+    pub fn set_automation_runtime(&self, runtime: LocalAutomationRuntime) {
+        *self
+            .automation_runtime
+            .write()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = runtime;
+    }
+
+    fn automation_runtime(&self) -> LocalAutomationRuntime {
+        let guard = self
+            .automation_runtime
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        LocalAutomationRuntime {
+            llm: guard.llm.clone(),
+            tools: guard.tools.clone(),
+            model: guard.model.clone(),
+            use_model_permissions: guard.use_model_permissions,
+            precheck_dir: guard.precheck_dir.clone(),
+        }
+    }
+
+    /// The engine that runs automations in this local process.
+    pub fn automation_engine(&self) -> AutomationEngine {
+        AutomationEngine::with_state(
+            self.store.clone(),
+            self.bus.clone(),
+            Arc::new(LocalAutomationHost {
+                client: self.clone_for_host(),
+            }),
+            self.automation_state.clone(),
+        )
+    }
+
+    /// A cheap clone that shares every service and the runtime holder.
+    fn clone_for_host(&self) -> LocalClient {
+        LocalClient {
+            store: self.store.clone(),
+            bus: self.bus.clone(),
+            session: self.session.clone(),
+            channels: self.channels.clone(),
+            channel_agents: self.channel_agents.clone(),
+            conversations: self.conversations.clone(),
+            templates: self.templates.clone(),
+            tasks: self.tasks.clone(),
+            assignments: self.assignments.clone(),
+            approvals: self.approvals.clone(),
+            agents: self.agents.clone(),
+            permissions: self.permissions.clone(),
+            memory: self.memory.clone(),
+            preview: self.preview.clone(),
+            prompt_snapshots: self.prompt_snapshots.clone(),
+            session_decisions: self.session_decisions.clone(),
+            worktrees: self.worktrees.clone(),
+            automations: self.automations.clone(),
+            automation_runtime: self.automation_runtime.clone(),
+            automation_state: self.automation_state.clone(),
+        }
+    }
+
+    /// Tick local automations once at `now`, waiting for the runs to finish.
+    ///
+    /// The desktop's local ticker calls this; tests use it directly.
+    pub async fn tick_automations(&self, now: chrono::DateTime<chrono::Utc>) -> CowResult<usize> {
+        self.automation_engine().tick(now).await
+    }
+
+    /// Tick local automations once at `now` without waiting for the runs.
+    ///
+    /// The desktop's per-window local ticker uses this so one slow run never
+    /// holds up the next tick.
+    pub async fn tick_automations_detached(
+        &self,
+        now: chrono::DateTime<chrono::Utc>,
+    ) -> CowResult<usize> {
+        self.automation_engine().tick_detached(now).await
+    }
+
+    /// Start local automation ticks in the background until the returned task
+    /// is aborted. Only the desktop runs this: the CLI is not a daemon.
+    pub fn spawn_automation_ticker(
+        &self,
+        interval: std::time::Duration,
+    ) -> tokio::task::JoinHandle<()> {
+        let engine = self.automation_engine();
+        tokio::spawn(async move {
+            let mut ticker = tokio::time::interval(interval);
+            ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            loop {
+                ticker.tick().await;
+                if let Err(error) = engine.tick_detached(chrono::Utc::now()).await {
+                    warn!(%error, "local automation tick failed");
+                }
+            }
+        })
+    }
+
+    /// This client as the automation host.
+    pub fn automation_host(self: &Arc<Self>) -> Arc<dyn AutomationHost> {
+        Arc::new(LocalAutomationHost {
+            client: self.clone_for_host(),
         })
     }
 
     fn user_sender(&self) -> Sender {
         Sender::User(self.session.user.id.0.clone())
+    }
+
+    /// Refuse an automation that belongs to another workspace, the same 404
+    /// shape every other local read uses for a missing id.
+    async fn require_automation(&self, id: &AutomationId) -> CowResult<Automation> {
+        match self.automations.get(id).await? {
+            Some(automation) if automation.workspace_id == self.session.workspace.id => {
+                Ok(automation)
+            }
+            _ => Err(CowError::NotFound(format!(
+                "automation '{id}' was not found"
+            ))),
+        }
     }
 
     /// Whether this session may answer an assignment's question.
@@ -369,6 +524,29 @@ impl LocalClient {
             }
         }
 
+        self.execute_existing_task(
+            &stored,
+            agent,
+            options,
+            AssignmentRequester::User(self.session.user.id.0.clone()),
+            AssignmentOrigin::User,
+        )
+        .await
+    }
+
+    /// Execute a stored task through a one-agent scheduler.
+    ///
+    /// Shared by [`Self::run_existing_task`] and the local automation host:
+    /// the requester and origin are the only difference between work a person
+    /// asked for and work an automation enqueued (ADR-0090).
+    pub(crate) async fn execute_existing_task(
+        &self,
+        stored: &Task,
+        agent: AgentInstance,
+        options: CrewRunOptions,
+        requester: AssignmentRequester,
+        origin: AssignmentOrigin,
+    ) -> CowResult<String> {
         let mut scheduler = AssignmentScheduler::new(
             self.store.clone(),
             self.bus.clone(),
@@ -382,12 +560,7 @@ impl LocalClient {
         .with_turns(self.channel_agents.turns());
         scheduler.register_instance(&agent);
         scheduler
-            .enqueue(
-                &stored,
-                AssignmentRequester::User(self.session.user.id.0.clone()),
-                AssignmentOrigin::User,
-                &options,
-            )
+            .enqueue(stored, requester, origin, &options)
             .await?;
         let completed = scheduler.run_until_idle().await?;
         completed
@@ -561,6 +734,62 @@ impl LocalClient {
         task_id: &TaskId,
     ) -> CowResult<Option<ToolCallRecord>> {
         self.store.latest_tool_call_for_task(task_id).await
+    }
+}
+
+/// Executes automation runs in the local process (ADR-0090).
+struct LocalAutomationHost {
+    client: LocalClient,
+}
+
+#[async_trait]
+impl AutomationHost for LocalAutomationHost {
+    async fn execute_task(
+        &self,
+        workspace_id: &WorkspaceId,
+        task: &Task,
+        approval_level: ApprovalLevel,
+        requester: AssignmentRequester,
+    ) -> CowResult<String> {
+        if workspace_id != &self.client.session.workspace.id {
+            return Err(CowError::NotFound(format!(
+                "workspace '{}' is not open in this runtime",
+                workspace_id
+            )));
+        }
+        let stored = self
+            .client
+            .store
+            .get_task(&task.id)
+            .await?
+            .ok_or_else(|| CowError::Task(format!("task '{}' was not found", task.id)))?;
+        let assignee = stored
+            .assigned_agent
+            .clone()
+            .ok_or_else(|| CowError::Task(format!("task '{}' has no assignee", stored.id)))?;
+        let profile = self
+            .client
+            .store
+            .get_agent(&assignee)
+            .await?
+            .ok_or_else(|| CowError::Task(format!("agent '{}' was not found", assignee.0)))?;
+        let runtime = self.client.automation_runtime();
+        let agent = AgentInstance::new(profile, runtime.llm, runtime.tools, &runtime.model);
+        let options = CrewRunOptions {
+            approval_level,
+            channel_id: stored.channel_id.clone(),
+            max_concurrency: 1,
+            use_model_permissions: runtime.use_model_permissions,
+            capture_plan_task: None,
+            approval_timeout: None,
+        };
+        self.client
+            .execute_existing_task(&stored, agent, options, requester, AUTOMATION_ORIGIN)
+            .await
+    }
+
+    fn precheck_dir(&self, _workspace_id: &WorkspaceId) -> Option<std::path::PathBuf> {
+        self.client.automation_runtime().precheck_dir
     }
 }
 
@@ -1432,6 +1661,57 @@ impl Client for LocalClient {
             return Err(CowError::NotFound("the binding was not found".into()));
         }
         Ok(())
+    }
+
+    async fn list_automations(&self) -> CowResult<Vec<Automation>> {
+        self.automations.list(&self.session.workspace.id).await
+    }
+
+    async fn get_automation(&self, id: &AutomationId) -> CowResult<Option<Automation>> {
+        match self.automations.get(id).await? {
+            Some(automation) if automation.workspace_id == self.session.workspace.id => {
+                Ok(Some(automation))
+            }
+            _ => Ok(None),
+        }
+    }
+
+    async fn create_automation(&self, new: &NewAutomation) -> CowResult<Automation> {
+        self.automations
+            .create(
+                &self.session.workspace.id,
+                new.clone(),
+                self.session.user.id.0.clone(),
+            )
+            .await
+    }
+
+    async fn update_automation(
+        &self,
+        id: &AutomationId,
+        update: &AutomationUpdate,
+    ) -> CowResult<Automation> {
+        self.require_automation(id).await?;
+        self.automations.update(id, update).await
+    }
+
+    async fn delete_automation(&self, id: &AutomationId) -> CowResult<()> {
+        self.require_automation(id).await?;
+        self.automations.delete(id).await
+    }
+
+    async fn list_automation_runs(
+        &self,
+        id: &AutomationId,
+        limit: u32,
+    ) -> CowResult<Vec<AutomationRun>> {
+        self.require_automation(id).await?;
+        self.automations.runs(id, limit).await
+    }
+
+    async fn run_automation_now(&self, id: &AutomationId) -> CowResult<AutomationRun> {
+        self.require_automation(id).await?;
+        self.automation_engine().run_now(id).await
     }
 
     /// A local workspace charges nobody, so its wallet is always free.

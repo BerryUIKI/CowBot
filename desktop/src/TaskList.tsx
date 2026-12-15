@@ -107,9 +107,11 @@ export default function TaskList({
                       {task.archived ? t("taskList.archivedSuffix") : ""}
                       {task.source === "delegated"
                         ? t("taskList.delegatedSuffix")
-                        : isTurnSource(task.source)
-                          ? t("taskList.turnSuffix")
-                          : ""}
+                        : task.source === "automation"
+                          ? t("taskList.automationSuffix")
+                          : isTurnSource(task.source)
+                            ? t("taskList.turnSuffix")
+                            : ""}
                     </span>
                   </span>
                 </button>

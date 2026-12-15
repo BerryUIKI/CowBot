@@ -169,6 +169,7 @@ impl Sessions {
     pub fn apply_config(&self, config: &config::AppConfig) {
         for session in self.open.lock().values() {
             session.apply_config(config);
+            crate::commands::sync_automation_runtime(session);
         }
     }
 
@@ -301,6 +302,34 @@ pub async fn build_local_session(
 pub fn install_window_tasks(app: &AppHandle, label: &str, session: Arc<WindowSession>) {
     forward_events(app, label, session.client.clone());
     notify::install_for_window(app, label, session.client.clone());
+    crate::commands::sync_automation_runtime(&session);
+    start_automation_ticker(app, label, session);
+}
+
+/// Tick this window's local automations while its window exists.
+///
+/// Each local window ticker runs against that window's own database and model
+/// provider (ADR-0090); a server window does nothing here because the server
+/// owns its ticker. The loop stops once the window is gone.
+fn start_automation_ticker(app: &AppHandle, label: &str, session: Arc<WindowSession>) {
+    let Some(client) = session.local_client.clone() else {
+        return;
+    };
+    let handle = app.clone();
+    let window_label = label.to_string();
+    tauri::async_runtime::spawn(async move {
+        let mut ticker = tokio::time::interval(std::time::Duration::from_secs(30));
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            ticker.tick().await;
+            if handle.get_webview_window(&window_label).is_none() {
+                break;
+            }
+            if let Err(error) = client.tick_automations_detached(chrono::Utc::now()).await {
+                eprintln!("warning: local automation tick failed: {error}");
+            }
+        }
+    });
 }
 
 /// Forward a client's live events to one window.

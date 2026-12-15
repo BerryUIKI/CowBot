@@ -237,10 +237,12 @@ tracked.
   bound channel is provisioned a `Member` row on first sight, with no password so
   it cannot sign in. In a large tenant the user list grows with the IM directory,
   and no retention action removes an account that stopped writing.
-- **There are no scheduled automations.** Nothing runs a prompt on a clock or on
-  a connector event; `cowbot-service` schedules work that already exists, and
-  there is no cron, RRULE, precheck, or run-history model. Planned as P4.1 in the
-  [P4 plan](plans/P4-orca-patterns.md).
+- **Automations run only where a runtime is open.** A local profile's automations
+  tick while the desktop app is open (a slept-through slot runs once or is
+  recorded as `skipped_missed` within the grace); a deployment without
+  `COWBOT_SERVER_LLM_*` stores automations but runs none. Automations are not
+  yet part of `.cowpkg`, have no per-automation quota, and connector-event
+  triggers have no per-connector asker list yet (P4.2).
 - **Connectors have no per-integration asker list and no attribution line.** A
   bound IM account can ask the bot whatever the binding's channel allows;
   approvals are limited to the requesting account or a workspace admin

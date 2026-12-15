@@ -2,6 +2,7 @@ pub mod agent;
 pub mod approval;
 pub mod assignment;
 pub mod audit;
+pub mod automation;
 pub mod avatar;
 pub mod cancel;
 pub mod channel;
@@ -36,6 +37,12 @@ pub use assignment::{
     AssignmentStatus, ReplyMode, MAX_ASSIGNMENT_DEPTH,
 };
 pub use audit::{AuditEvent, AuditSource};
+pub use automation::{
+    Automation, AutomationEventKind, AutomationEventTrigger, AutomationId, AutomationPrecheck,
+    AutomationRun, AutomationRunId, AutomationRunOutcome, AutomationRunTrigger, AutomationSchedule,
+    AutomationSchedulePreset, AutomationUpdate, NewAutomation, DEFAULT_MISSED_RUN_GRACE_MINUTES,
+    DEFAULT_PRECHECK_TIMEOUT_SECONDS,
+};
 pub use avatar::{
     normalize_avatar, normalize_display_name, normalize_email, MAX_AVATAR_BYTES, MAX_DISPLAY_NAME,
 };

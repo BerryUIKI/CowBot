@@ -2,9 +2,13 @@ mod config;
 
 use clap::{Parser, Subcommand, ValueEnum};
 use cowbot_agent::{AgentInstance, Crew, StandardRoles};
-use cowbot_client::{Client, LocalClient, MemoryFilter, NewMemory};
+use cowbot_client::{Client, LocalAutomationRuntime, LocalClient, MemoryFilter, NewMemory};
 use cowbot_core::agent::AgentId;
 use cowbot_core::approval::ApprovalLevel;
+use cowbot_core::automation::{
+    describe_schedule, AutomationEventKind, AutomationEventTrigger, AutomationId,
+    AutomationPrecheck, AutomationSchedule, AutomationUpdate, NewAutomation,
+};
 use cowbot_core::channel::{ChannelId, ChannelMessage, Sender};
 use cowbot_core::event::EventPayload;
 use cowbot_core::memory::{MemoryKind, MemoryStatus};
@@ -131,6 +135,12 @@ enum Commands {
         #[command(subcommand)]
         command: MemoryCommands,
     },
+
+    /// Manage scheduled and event-triggered automations (ADR-0090)
+    Automation {
+        #[command(subcommand)]
+        command: AutomationCommands,
+    },
 }
 
 #[derive(Subcommand)]
@@ -219,6 +229,94 @@ enum MemoryCommands {
         /// Entry id
         id: String,
     },
+}
+
+#[derive(Subcommand)]
+enum AutomationCommands {
+    /// List automations in the local workspace
+    List,
+    /// Create an automation (schedule expression and/or connector event)
+    Create {
+        /// Automation name
+        #[arg(long)]
+        name: String,
+        /// Prompt the assignee runs
+        #[arg(long)]
+        prompt: String,
+        /// Assignee agent id
+        #[arg(long)]
+        assignee: String,
+        /// Cron expression or bounded RRULE, in the timezone below
+        #[arg(long)]
+        schedule: Option<String>,
+        /// IANA timezone the schedule is read in
+        #[arg(long, default_value = "UTC")]
+        timezone: String,
+        /// Start on a connector event: message or mention
+        #[arg(long, value_enum)]
+        event: Option<AutomationEventArg>,
+        /// Restrict the connector event to one platform kind
+        #[arg(long)]
+        event_platform: Option<String>,
+        /// Shell command that must exit 0 before a scheduled attempt
+        #[arg(long)]
+        precheck: Option<String>,
+        /// Precheck timeout in seconds
+        #[arg(long)]
+        precheck_timeout: Option<u32>,
+        /// Post the result to this channel
+        #[arg(long)]
+        channel: Option<String>,
+        /// Permission mode for runs
+        #[arg(long, value_enum)]
+        approval: Option<ApprovalLevelArg>,
+        /// Create the automation paused
+        #[arg(long)]
+        disabled: bool,
+        /// Minutes a scheduled occurrence may be late before it is skipped
+        #[arg(long)]
+        grace_minutes: Option<u32>,
+    },
+    /// Show one automation
+    Show {
+        /// Automation id
+        id: String,
+    },
+    /// Enable or disable an automation
+    Toggle {
+        /// Automation id
+        id: String,
+        /// Pause the automation
+        #[arg(long)]
+        disable: bool,
+    },
+    /// Delete an automation and its run history
+    Remove {
+        /// Automation id
+        id: String,
+    },
+    /// List recent runs of an automation
+    Runs {
+        /// Automation id
+        id: String,
+        /// Maximum number of runs
+        #[arg(long, default_value_t = 20)]
+        limit: u32,
+    },
+    /// Run an automation now with the mock provider (bypasses the precheck)
+    RunNow {
+        /// Automation id
+        id: String,
+        /// Run against the offline mock model instead of a configured provider
+        #[arg(long, default_value_t = true)]
+        dry_run: bool,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum AutomationEventArg {
+    Message,
+    Mention,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum, Deserialize)]
@@ -378,6 +476,10 @@ async fn main() -> anyhow::Result<()> {
         Commands::Memory { command } => {
             let settings = config::resolve(Overrides::default(), file);
             handle_memory(command, &settings).await?;
+        }
+        Commands::Automation { command } => {
+            let settings = config::resolve(Overrides::default(), file);
+            handle_automation(command, &settings).await?;
         }
     }
 
@@ -548,6 +650,210 @@ async fn handle_memory(command: MemoryCommands, settings: &Settings) -> anyhow::
         MemoryCommands::Archive { id } => {
             let entry = client.archive_memory_entry(&id).await?;
             println!("Archived memory entry {}.", entry.id);
+        }
+    }
+    Ok(())
+}
+
+async fn handle_automation(command: AutomationCommands, settings: &Settings) -> anyhow::Result<()> {
+    let client = Arc::new(LocalClient::open(&settings.db).await?);
+    match command {
+        AutomationCommands::List => {
+            let automations = client.list_automations().await?;
+            if automations.is_empty() {
+                println!("No automations yet. Create one with `cowbot automation create`.");
+                return Ok(());
+            }
+            println!("Automations:");
+            for automation in automations {
+                println!(
+                    "  {}  {}  [{}]  assignee {}  approval {}{}",
+                    automation.id,
+                    automation.name,
+                    if automation.enabled {
+                        "enabled"
+                    } else {
+                        "paused"
+                    },
+                    automation.assignee,
+                    format!("{:?}", automation.approval_level).to_lowercase(),
+                    automation
+                        .next_run_at
+                        .map(|next| format!("  next {next}"))
+                        .unwrap_or_default()
+                );
+                if let Some(schedule) = &automation.schedule {
+                    println!(
+                        "      schedule: {} ({})",
+                        describe_schedule(&schedule.expression),
+                        schedule.timezone
+                    );
+                }
+                if let Some(event) = &automation.event {
+                    let platform = event
+                        .platform
+                        .map(|kind| format!(" on {}", kind.as_str()))
+                        .unwrap_or_default();
+                    println!("      event: {}{}", event.kind.as_str(), platform);
+                }
+                if let Some(precheck) = &automation.precheck {
+                    println!("      precheck: {}", precheck.command);
+                }
+            }
+        }
+        AutomationCommands::Create {
+            name,
+            prompt,
+            assignee,
+            schedule,
+            timezone,
+            event,
+            event_platform,
+            precheck,
+            precheck_timeout,
+            channel,
+            approval,
+            disabled,
+            grace_minutes,
+        } => {
+            let mut new = NewAutomation::new(name, prompt, AgentId::new(assignee));
+            if let Some(expression) = schedule {
+                new.schedule = Some(AutomationSchedule {
+                    expression,
+                    timezone,
+                });
+            } else if event.is_none() {
+                anyhow::bail!("an automation needs --schedule or --event");
+            }
+            if let Some(event) = event {
+                let kind = match event {
+                    AutomationEventArg::Message => AutomationEventKind::Message,
+                    AutomationEventArg::Mention => AutomationEventKind::Mention,
+                };
+                let mut trigger = AutomationEventTrigger::new(kind);
+                if let Some(platform) = event_platform {
+                    let kind = platform.parse().map_err(|()| {
+                        anyhow::anyhow!(
+                            "unknown platform '{platform}' (expected mattermost, telegram, slack, or feishu)"
+                        )
+                    })?;
+                    trigger = trigger.on_platform(kind);
+                }
+                new.event = Some(trigger);
+            }
+            if let Some(command) = precheck {
+                let mut check = AutomationPrecheck::new(command);
+                if let Some(timeout) = precheck_timeout {
+                    check = check.with_timeout(timeout);
+                }
+                new.precheck = Some(check);
+            }
+            new.channel_id = channel.map(ChannelId::new);
+            if let Some(approval) = approval {
+                new.approval_level = approval.into();
+            }
+            new.enabled = !disabled;
+            if let Some(grace) = grace_minutes {
+                new.missed_run_grace_minutes = grace;
+            }
+            let automation = client.create_automation(&new).await?;
+            println!("Created automation {}.", automation.id);
+            if let Some(next) = automation.next_run_at {
+                println!("  next run: {next}");
+            }
+        }
+        AutomationCommands::Show { id } => {
+            let id = AutomationId::new(id);
+            let automation = client
+                .get_automation(&id)
+                .await?
+                .ok_or_else(|| anyhow::anyhow!("automation '{id}' was not found"))?;
+            println!("{automation:#?}");
+        }
+        AutomationCommands::Toggle { id, disable } => {
+            let id = AutomationId::new(id);
+            let automation = client
+                .update_automation(
+                    &id,
+                    &AutomationUpdate {
+                        enabled: Some(!disable),
+                        ..AutomationUpdate::default()
+                    },
+                )
+                .await?;
+            println!(
+                "Automation {} is now {}.",
+                automation.id,
+                if automation.enabled {
+                    "enabled"
+                } else {
+                    "paused"
+                }
+            );
+        }
+        AutomationCommands::Remove { id } => {
+            let id = AutomationId::new(id);
+            client.delete_automation(&id).await?;
+            println!("Deleted automation {id}.");
+        }
+        AutomationCommands::Runs { id, limit } => {
+            let id = AutomationId::new(id);
+            let runs = client.list_automation_runs(&id, limit).await?;
+            if runs.is_empty() {
+                println!("No runs yet.");
+                return Ok(());
+            }
+            println!("Runs of {id}:");
+            for run in runs {
+                println!(
+                    "  {}  {}  {}  for {}{}{}",
+                    run.id,
+                    run.trigger.as_str(),
+                    run.outcome.as_str(),
+                    run.scheduled_for,
+                    run.task_id
+                        .as_ref()
+                        .map(|task| format!("  task {task}"))
+                        .unwrap_or_default(),
+                    run.detail
+                        .as_ref()
+                        .map(|detail| format!("  — {detail}"))
+                        .unwrap_or_default()
+                );
+            }
+        }
+        AutomationCommands::RunNow { id, dry_run } => {
+            let id = AutomationId::new(id);
+            let sandbox = Arc::new(SubprocessSandbox::default());
+            let mut tools = ToolRegistry::new();
+            tools.register(Arc::new(CodeExecutionTool::new(sandbox)));
+            tools.register(Arc::new(ReadFileTool::new(None)));
+            tools.register(Arc::new(WriteFileTool::new(None)));
+            let llm: Arc<dyn LlmProvider> = if dry_run || settings.base_url.is_none() {
+                println!("Note: running the automation with the offline MockLlmProvider.");
+                Arc::new(MockLlmProvider::echo())
+            } else {
+                let url = settings
+                    .base_url
+                    .clone()
+                    .unwrap_or_else(|| "https://api.openai.com/v1".to_string());
+                Arc::new(OpenAiCompatibleProvider::new(url, None))
+            };
+            client.set_automation_runtime(LocalAutomationRuntime {
+                llm,
+                tools,
+                model: settings.model.clone(),
+                use_model_permissions: false,
+                precheck_dir: settings.db.parent().map(|dir| dir.to_path_buf()),
+            });
+            let run = client.run_automation_now(&id).await?;
+            println!("Run {}: {}", run.id, run.outcome.as_str());
+            if let Some(detail) = run.detail {
+                println!("  {detail}");
+            }
+            if let Some(task) = run.task_id {
+                println!("  task: {task}");
+            }
         }
     }
     Ok(())

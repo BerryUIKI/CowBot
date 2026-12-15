@@ -92,6 +92,7 @@ These records accompany the [architecture](../ARCHITECTURE.md). A decision descr
 | [0086](0086-delegation-runs-on-the-assignment-tree.md) | Delegation runs on the assignment tree |
 | [0087](0087-native-macos-window-chrome.md) | Native window chrome on macOS, and its icon |
 | [0089](0089-one-runtime-per-window.md) | One runtime per window, and profiles that stay open |
+| [0090](0090-scheduled-automations.md) | Scheduled automations run on the assignment tree |
 
 For a new decision, copy [the template](TEMPLATE.md), assign the next unused four-digit number, and use a descriptive English filename. Discuss it in a linked issue/PR. Record context, alternatives, consequences, and status; do not silently rewrite an accepted decision when direction changes. Add a superseding record and link both records instead.
 

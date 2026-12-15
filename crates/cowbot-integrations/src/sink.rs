@@ -34,6 +34,9 @@ pub struct ChannelSink {
     /// both the pipeline and the root, and the adapter is the only thing that
     /// knows how to download from its platform.
     adapter: Option<std::sync::Arc<dyn crate::adapter::Integration>>,
+    /// Notified after a message is stored, so event-triggered automations can
+    /// start (ADR-0090).
+    events: Option<std::sync::Arc<dyn cowbot_service::ConnectorEvents>>,
 }
 
 /// Starts a turn for a message the sink stored.
@@ -50,6 +53,7 @@ impl ChannelSink {
             turns: None,
             attachments: None,
             adapter: None,
+            events: None,
         }
     }
 
@@ -76,6 +80,15 @@ impl ChannelSink {
     /// Have the sink start turns through `turns`.
     pub fn with_turns(mut self, turns: Box<dyn TurnStart>) -> Self {
         self.turns = Some(turns);
+        self
+    }
+
+    /// Notify `events` after a connector message is stored (ADR-0090).
+    pub fn with_events(
+        mut self,
+        events: std::sync::Arc<dyn cowbot_service::ConnectorEvents>,
+    ) -> Self {
+        self.events = Some(events);
         self
     }
 }
@@ -128,6 +141,20 @@ impl MessageSink for ChannelSink {
         ) = (&outcome, &self.turns)
         {
             turns.start(channel_id.clone(), message_id.clone());
+        }
+        if let (Ingested::Posted { channel_id, .. }, Some(events)) = (&outcome, &self.events) {
+            events.message_stored(
+                self.integration.workspace_id.clone(),
+                cowbot_service::ConnectorEvent {
+                    platform: self.integration.kind,
+                    channel_id: channel_id.clone(),
+                    event_id: message.event_id.clone(),
+                    author_name: message.author.display_name.clone(),
+                    text: message.text.clone(),
+                    addresses_bot: message.addresses_bot,
+                    occurred_at: message.created_at,
+                },
+            );
         }
         Ok(outcome)
     }

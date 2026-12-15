@@ -17,7 +17,7 @@ use cowbot_core::channel::ChannelId;
 use cowbot_core::error::CowResult;
 use cowbot_integrations::sink::{ChannelSink, TurnStart};
 use cowbot_integrations::{Registry, Started};
-use cowbot_service::ChannelService;
+use cowbot_service::{ChannelService, ConnectorEvents, EngineEventHook};
 use cowbot_store::Store;
 use tracing::{info, warn};
 
@@ -64,6 +64,10 @@ pub async fn start_all(
 ) -> CowResult<Started> {
     let mut started = Started::default();
     let registry = crate::adapters::registry();
+    // Event-triggered automations start after a connector message is stored
+    // (ADR-0090). One hook serves every integration in this process.
+    let engine = crate::automations::engine(store.clone(), bus.clone(), executor.clone());
+    let events: Arc<dyn ConnectorEvents> = Arc::new(EngineEventHook::new(store.clone(), engine));
 
     for workspace in store.list_workspaces().await? {
         let records = store.list_active_integrations(&workspace.id).await?;
@@ -112,7 +116,8 @@ pub async fn start_all(
                 ChannelSink::new(store.clone(), channels.clone(), record.clone())
                     .with_turns(turns_for(store, executor.clone()))
                     .with_attachments(executor.workspace_root().to_path_buf())
-                    .with_adapter(adapter.clone()),
+                    .with_adapter(adapter.clone())
+                    .with_events(events.clone()),
             );
             started.running.push(cowbot_integrations::start(
                 store.clone(),

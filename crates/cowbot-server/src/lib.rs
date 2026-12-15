@@ -12,6 +12,8 @@
 pub mod adapters;
 pub mod api;
 pub mod auth;
+pub mod automations;
+pub mod automations_api;
 pub mod channels;
 pub mod config;
 pub mod conversation_list;

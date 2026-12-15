@@ -10,6 +10,9 @@ use cowbot_core::agent::{AgentId, AgentProfile};
 use cowbot_core::approval::{Approval, ApprovalId, ApprovalLevel, BypassCritical, WorkspacePolicy};
 use cowbot_core::assignment::{Assignment, AssignmentEvent, AssignmentId};
 use cowbot_core::audit::AuditEvent;
+use cowbot_core::automation::{
+    Automation, AutomationId, AutomationRun, AutomationUpdate, NewAutomation,
+};
 use cowbot_core::channel::{Channel, ChannelId, ChannelMessage};
 use cowbot_core::conversation::{
     ChannelParticipant, ConversationContext, ConversationSettings, ConversationSettingsUpdate,
@@ -41,7 +44,10 @@ pub use cowbot_service::{
     AgentUpdate, ConversationPreview, MemoryFilter, MemorySave, MemorySettingsUpdate, MemoryUpdate,
     NewMemory, NoteSave, RecalledMemory, TaskRunPreview,
 };
-pub use local::{database_schema, latest_database_schema_version, DatabaseSchema, LocalClient};
+pub use local::{
+    database_schema, latest_database_schema_version, DatabaseSchema, LocalAutomationRuntime,
+    LocalClient,
+};
 pub use remote::RemoteClient;
 
 /// User identity as seen by the client.
@@ -696,6 +702,32 @@ pub trait Client: Send + Sync {
         id: &IntegrationId,
         external_id: &str,
     ) -> CowResult<()>;
+
+    /// The workspace's automations (ADR-0090).
+    async fn list_automations(&self) -> CowResult<Vec<Automation>>;
+    /// One automation by id.
+    async fn get_automation(&self, id: &AutomationId) -> CowResult<Option<Automation>>;
+    /// Validate and create an automation.
+    async fn create_automation(&self, new: &NewAutomation) -> CowResult<Automation>;
+    /// Apply a partial update.
+    async fn update_automation(
+        &self,
+        id: &AutomationId,
+        update: &AutomationUpdate,
+    ) -> CowResult<Automation>;
+    /// Delete an automation and its run history.
+    async fn delete_automation(&self, id: &AutomationId) -> CowResult<()>;
+    /// Newest runs of one automation first.
+    async fn list_automation_runs(
+        &self,
+        id: &AutomationId,
+        limit: u32,
+    ) -> CowResult<Vec<AutomationRun>>;
+    /// Run an automation once now, bypassing the precheck.
+    ///
+    /// Local mode runs it in this process; the server runs it itself, so both
+    /// transports answer with the recorded run.
+    async fn run_automation_now(&self, id: &AutomationId) -> CowResult<AutomationRun>;
 
     /// The account's wallet and the newest ledger rows.
     ///
