@@ -27,8 +27,9 @@ This roadmap sequences the work from the current foundation to a self-hosted, ch
 | **Phase 1** | Local/Offline MVP | Installable desktop app with channels, agents, tasks, approvals, sandbox, and SQLite |
 | **Phase 2** | Self-Hosted Team Mode | Multi-user server, shared workspaces, remote desktop client, Docker deployment |
 | **Phase 3** | Extensibility and Ecosystem | Docker sandbox, knowledge bases, integrations, plugins/MCP, marketplace, enterprise features |
+| **Phase 4** | Orca-derived Patterns | Scheduled automations, connector authorization, worktree environment preparation, session status UI, external bot import, source ratchets |
 
-No calendar dates are committed; a phase ships when its exit criteria are met. Phase 0 and Phase 1 are complete. Phase 2 is in progress: milestones 2.1–2.5 are implemented, and the open items are tracked in the section below.
+No calendar dates are committed; a phase ships when its exit criteria are met. Phase 0 and Phase 1 are complete. Phase 2 is in progress: milestones 2.1–2.5 are implemented, and the open items are tracked in the section below. Phase 4 (section 6.3) is planned and not started.
 
 ---
 
@@ -322,6 +323,28 @@ Locked decisions:
 
 **Branded editions (deferred, not started).** Future distribution may build separate installers from the same codebase — for example CowBot Finance or CowBot Medical — each with its own application identity, data directory, update channel, compliance defaults, and support terms. This is deferred until a paying vertical customer requires a distinct procurement identity, update channel, or compliance package. Switching editions inside one installation is not planned; domain adaptation stays at runtime through project-level presets, capability packs, and security policies.
 
+### 6.3 Orca-derived Patterns (Planned, Not Started)
+
+The patterns accepted from reviewing [stablyai/orca](https://github.com/stablyai/orca) are sequenced in the [P4 plan](plans/P4-orca-patterns.md). They land on existing boundaries.
+
+| ID | Workstream | Key Deliverables | Depends On |
+| --- | --- | --- | --- |
+| 4.1 | Scheduled automations | A named automation with scheduled presets / cron / RRULE and timezone, precheck command with `skipped_precheck`, run history, connector-event triggers, missed-run grace; every run enqueues one root assignment so budgets, approvals, and audit are reused | 1.4, 2.5 |
+| 4.2 | Connector authorization and attribution | Per-integration **who can ask** list; `asked by <name> via <connector>` attribution on actions; enforced-vs-instructed security notes and prompt-injection rules | 4.1, ADR-0056, ADR-0060 |
+| 4.3 | Worktree environment preparation | Shared dependency directories, `.worktreeinclude` copies, setup/archive scripts from repo config, worktree status comment; user or agent enables a worktree for one session manually or automatically | ADR-0031 |
+| 4.4 | Session lifecycle and status UI | Derived session status (working, needs you, done, idle, blocked), status glyphs on sidebar and inspector, small board, unread bell and per-workspace mute, notifications beyond two events | ADR-0041, ADR-0065 |
+| 4.5 | External bot import | Read-only reader for another bot's folder, grouped review plan (Comes over / Changes / Stays behind), imported automations paused, update mode, key and session files skipped | 4.1, 4.2 |
+| 4.6 | Source ratchets and split refactor | CI check for per-file line caps and a pinned count of type suppressions; split `commands.rs`, `App.tsx`, and the largest service and client files under the cap | Rides with the first 4.1 PR |
+
+Order: 4.1 first; then 4.2 → 4.3 → 4.4 → 4.5. 4.6 is small, lands with the first 4.1 change, and its split refactor runs in this stream before later streams enlarge those files.
+
+Two definitions the plan fixes:
+
+- **Worktree** is a protection and parallel-multitasking mechanism: it gives a session its own checkout and branch.
+- **Permission** is access control and the question of when confirmation is asked; the user chooses a permission mode per session, bounded by the static risk floor.
+
+They are orthogonal. A worktree never presets a permission mode, a permission mode never forbids a worktree, and a user or agent may enable a worktree for one session manually or automatically while the session's permission choice stays unchanged. Orca's habit of pre-applying full-autonomy launch flags is not copied.
+
 ---
 
 ## 7. Cross-Cutting Workstreams
@@ -362,6 +385,10 @@ Phase 2: 2.1 Server/API --> 2.2 Multi-user --> 2.3 Remote client
    |
    v
 Phase 3 workstreams (parallel, prioritized with users)
+
+Phase 4 (Orca-derived patterns, [P4 plan](plans/P4-orca-patterns.md)):
+4.1 Automations (first) --> 4.2 Connector authorization --> 4.3 Worktree prep --> 4.4 Session status --> 4.5 External bot import
+4.6 Source ratchets + split refactor (with the first 4.1 PR)
 ```
 
 Critical path: `cowbot-store` → identity/workspace → orchestration → approvals → desktop UI → packaging. Delaying persistence or approvals blocks most later work.

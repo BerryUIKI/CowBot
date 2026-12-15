@@ -237,6 +237,33 @@ tracked.
   bound channel is provisioned a `Member` row on first sight, with no password so
   it cannot sign in. In a large tenant the user list grows with the IM directory,
   and no retention action removes an account that stopped writing.
+- **There are no scheduled automations.** Nothing runs a prompt on a clock or on
+  a connector event; `cowbot-service` schedules work that already exists, and
+  there is no cron, RRULE, precheck, or run-history model. Planned as P4.1 in the
+  [P4 plan](plans/P4-orca-patterns.md).
+- **Connectors have no per-integration asker list and no attribution line.** A
+  bound IM account can ask the bot whatever the binding's channel allows;
+  approvals are limited to the requesting account or a workspace admin
+  (ADR-0060), and an action requested by another person records only the bridge
+  user id, not `asked by <name> via <connector>`. Planned as P4.2.
+- **A worktree starts as a bare checkout.** It has none of the setup Orca gives
+  a new worktree: no shared `node_modules`/`.cache` directories, no
+  `.worktreeinclude` copies of ignored files such as `.env`, no setup or archive
+  script, and no status comment on the record. A worktree can also only be
+  requested per task, not turned on for a session by a user or an agent.
+  Planned as P4.3. A worktree is isolation and parallel work; it is orthogonal to
+  permission modes and never presets one.
+- **There is no derived session status or unread aggregation.** Turn, assignment,
+  and approval events exist, but the sidebar does not show one working / needs
+  you / done / idle status per session, there is no board or unread bell, and
+  notifications cover only a settled task run and a waiting approval in English
+  (ADR-0065). Planned as P4.4.
+- **There is no import from another bot application.** `.cowpkg` moves a CowBot
+  workspace and templates are JSON; nothing reads another bot's persona, memory,
+  and schedules into a reviewable plan. Planned as P4.5.
+- **No source-size ratchets.** There is no CI check for per-file line caps or
+  for type suppressions, so `commands.rs` (≈5.7k lines) and `App.tsx` (≈5.2k)
+  grew unchecked. Planned as P4.6 with a split refactor.
 
 ### Isolation and security
 

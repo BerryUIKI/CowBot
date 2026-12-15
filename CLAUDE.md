@@ -4,7 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Repository Overview
 
-CowBot is an open-source, local-first multi-agent collaboration platform in Rust: role-based agent crews, channel/conversation collaboration, an approval-gated tool sandbox, an event-driven bus, a `cowbot` CLI, a Tauri v2 desktop app, and a self-hosted team server. One codebase runs in two forms — **local** (one person, SQLite in the app-data folder) and **self-hosted server** (a small team sharing a workspace over HTTPS).
+CowBot is an open-source, local-first multi-agent collaboration platform in Rust: role-based agent crews, channel/conversation collaboration, user-chosen permission modes governing an approval-gated tool sandbox, an event-driven bus, a `cowbot` CLI, a Tauri v2 desktop app, and a self-hosted team server. One codebase runs in two forms — **local** (one person, SQLite in the app-data folder) and **self-hosted server** (a small team sharing a workspace over HTTPS).
+
+Permission modes (Auto / Manual / Accept edits / Plan / Bypass permissions) are access control and the question of when confirmation is asked; the user chooses the mode per conversation or task. Worktrees are a protection and parallel-multitasking mechanism — an isolated checkout and branch — and are orthogonal to permission modes: a worktree never presets a mode, and a mode never forbids a worktree.
 
 ## Git Workflow (Trunk-Based Development)
 

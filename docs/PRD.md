@@ -56,7 +56,8 @@ CowBot fills exactly this gap: **a self-hosted, channel-native multi-agent team 
 
 ### 2.4 Value Proposition
 
-- **Collaborate like colleagues, not like tools**: channels, threads, tasks, and approvals are first-class.
+- **Collaborate like colleagues, not like tools**: channels, threads, and tasks are first-class.
+- **Permission choice**: how much autonomy an agent has is the user's choice per conversation or task — Auto, Manual, Accept edits, Plan, or Bypass permissions — and workspace rules plus the static risk floor decide when a call asks for confirmation. Permission modes are access control and the question of when to ask; they say nothing about where a task runs.
 - **Self-hosted, data-sovereign**: deploy on a workstation or private network; data stays on your infrastructure.
 - **Model-neutral**: works with OpenAI Chat Completions, Anthropic Messages, and OpenAI Responses endpoints, including cloud APIs and local models, chosen per task.
 - **Verifiable execution**: agent code runs for real in a sandbox, and results are inspectable.
@@ -69,8 +70,10 @@ CowBot's core differentiation is not "a stronger single agent", but **putting mu
 - Channels and threads are the primary interface; humans and agents are both channel members. Every agent also has a direct conversation where messages reach it without a mention; group channels keep mention-based addressing (ADR-0024). Users can also create single-agent conversation sessions with an independent, visible model context and manual or automatic compaction (ADR-0030).
 - Agents are addressed via @mention in a group channel and answer in that channel; in an agent's direct conversation every message is addressed to that agent. Proactive task claiming by role is not implemented in 0.1.x.
 - Tasks, reasoning, tool calls, approvals, and deliverables all live in the channel timeline, traceable and auditable.
-- Humans can step in at any time to correct, approve, or take over.
+- Humans can step in at any time to correct, approve, or take over, under a permission mode the user chose for that conversation or task.
 - Collaboration context is shared within the channel instead of being scattered across separate sessions.
+
+**Permission choice, not approval as an identity.** CowBot's defining stance is that the user picks the permission mode — how far an agent may go without asking — and the workspace policy, risk floor, and rules carry out that choice. The approval card is how the chosen mode asks, not what the product is. Separately, a worktree is a protection and parallel-multitasking mechanism (its own checkout and branch); a worktree and a permission mode are orthogonal and neither presets the other.
 
 ### 2.6 Non-Goals (Explicitly Out of Scope for v1)
 
