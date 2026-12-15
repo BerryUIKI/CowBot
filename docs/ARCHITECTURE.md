@@ -13,7 +13,7 @@
 3. **API-first**: the desktop app, CLI, and future integrations all access capabilities through `cowbot-client` or HTTP + WebSocket.
 4. **Event-driven**: messages, task state, tool calls, and approvals are broadcast over the event bus for real-time UI and auditing.
 5. **Configuration over hard-coding**: roles, tools, templates, and approval policies are configurable; software engineering is not baked in.
-6. **Secure by default**: risky operations require approval; the sandbox restricts working directories, timeouts, and output size.
+6. **Permission choice**: the user selects a permission mode per conversation or task; the mode decides when a call asks for confirmation. The static risk floor, workspace rules, and the sandbox restrict working directories, timeouts, and output size. A permission mode and a worktree are orthogonal — see §4.2.
 7. **Incremental delivery**: every phase can be released, tested, and rolled back independently.
 
 ---
@@ -161,7 +161,9 @@ CLI (cowbot) -- cowbot-client -- local mode or remote server
 5. Tools execute in the sandbox; results are written back to the task context.
 6. The task completes; the channel turn posts the output back to the channel as a message from the agent, and deliverables, assignment events, and audit records are persisted.
 
-### 4.2 Approval Policy (Multiple Modes)
+### 4.2 Permission Policy (Multiple Modes)
+
+Permission modes are access control and the question of when confirmation is asked. The user chooses one per conversation or task; the mode never decides where work runs. Worktrees (ADR-0031) are a protection and parallel-multitasking mechanism — an isolated checkout and branch — and are orthogonal to permission modes: a worktree presets no mode and implies no `Trusted`, a mode never creates or forbids a worktree, and a user or an agent may enable a worktree for one session manually or automatically while the session's mode stays unchanged.
 
 Inspired by Claude Code's permission modes:
 

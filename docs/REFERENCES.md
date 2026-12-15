@@ -164,6 +164,15 @@ What it gets right, and where CowBot differs:
 - **A worker's question does not block a turn.** `ask` records the question and returns; the answer arrives later as mail. CowBot's `needs_input` status exists for the same purpose and has no writer or exit today (ADR-0086).
 - **Notifications carry a scope.** A change notice names the kinds of change and the agents they concern, so each reader re-reads only its own state. CowBot's desktop reloads whole screens per event (`App.tsx`), which costs nothing locally and will cost a lot over the server's event socket.
 
+Accepted for a planned Phase 4 (sequenced in [P4](plans/P4-orca-patterns.md)):
+
+- **Scheduled automations with prechecks** — a trigger (presets, cron, RRULE), a prompt, a precheck command, run history, missed-run grace; adopted on CowBot's assignment tree (P4.1).
+- **Connector authorization and attribution** — a per-connector **who can ask** list, `asked by <name> via <connector>`, and the enforced-versus-told distinction (P4.2).
+- **Worktree environment preparation** — shared dependency directories, `.worktreeinclude` copies, setup/archive scripts, and a status comment (P4.3). The launch default that pre-applies full-autonomy flags is **not** copied: a worktree isolates and parallelizes work, while the permission mode is the user's separate choice for the session.
+- **Session lifecycle as a UI first-class** — one derived status per session (working, needs you, done, idle, blocked), status glyphs, a board, and an unread bell (P4.4).
+- **Import from another bot application** — a read-only reader, a grouped review plan confirmed by the user, imported automations paused, key and session files skipped (P4.5).
+- **Source ratchets** — per-file line caps and a pinned count of type suppressions, with a split refactor of the largest files (P4.6). Only the source-budget and suppression ratchets are copied, not Orca's full set of custom lint rules.
+
 What not to copy:
 
 - **The mailbox.** `send` / `ask` / `worker_done` and delivery ids are a transport answer to a process boundary — an Orca worker is an external process reachable only through its terminal. A CowBot assignment is a row in the same database, and its `requester` / `reply` / wake transition already carry the same information, so a mailbox would add a second wake path, which ADR-0006 rules out.
@@ -171,6 +180,7 @@ What not to copy:
 - **A hosted relay for connectors.** CowBot's IM adapters dial out directly and the self-hosted server holds the state (ADR-0056).
 - **Per-account quota failover.** It matters to a product where the subscription belongs to the user's CLI; CowBot has its own provider table, wallet and credits.
 - **Decision gates on top of a question status.** A gate is the same mechanism with a different owner; `needs_input` covers the case until a coordinator needs to block a *different* task on an answer.
+- **Pre-applying full-autonomy agent launch flags.** Orca launches every agent with its skip-approval flag and treats the worktree as the sandbox. CowBot keeps permission modes as the user's choice per session (ADR-0003): a worktree is isolation and parallel work and never presets a permission mode, and a permission mode never forbids a worktree.
 
 ---
 
@@ -193,3 +203,9 @@ What not to copy:
 | Delegation through the assignment tree, attempt-bound receipts | Orca | Next (ADR-0086) | Adopt the shape, not the mailbox |
 | A CLI that can observe and advance tasks | Orca | P2/P3 | Adopt later |
 | Scoped change notices instead of per-event reloads | Orca | P2 | Adopt when the server event stream becomes the bottleneck |
+| Scheduled automations with prechecks, run history, missed-run grace | Orca | P4.1 | Adopt on the assignment tree |
+| Per-connector who-can-ask list and attribution | Orca | P4.2 | Adopt (server-side, no relay) |
+| Worktree shared dirs, include files, setup/archive scripts, status comment | Orca | P4.3 | Adopt; not the skip-approval launch default |
+| Session status glyphs, board, unread bell, per-workspace mute | Orca | P4.4 | Adopt the states; derive from existing events |
+| External bot import reader with grouped review plan | Orca | P4.5 | Adopt; imported automations paused |
+| Per-file line caps and suppression ratchets | Orca | P4.6 | Adopt with split refactor |
