@@ -30,7 +30,7 @@ use cowbot_core::channel::{ChannelId, Sender};
 use cowbot_core::error::{CowError, CowResult};
 use cowbot_core::identity::{UserId, WorkspaceId};
 use cowbot_core::integration::IntegrationKind;
-use cowbot_core::task::{Task, TaskId, TaskSource};
+use cowbot_core::task::{AskerAttribution, Task, TaskId, TaskSource};
 use cowbot_store::Store;
 use tracing::{info, warn};
 
@@ -51,6 +51,9 @@ pub struct ConnectorEvent {
     pub text: String,
     pub addresses_bot: bool,
     pub occurred_at: DateTime<Utc>,
+    /// Who asked through the connector, when it was not the workspace owner
+    /// (ADR-0091). Copied onto the task the event starts.
+    pub asked_by: Option<AskerAttribution>,
 }
 
 /// The hook the inbound pipeline calls after storing a connector message.
@@ -378,6 +381,7 @@ impl AutomationEngine {
                         AutomationRunTrigger::Scheduled,
                         scheduled_for,
                         None,
+                        None,
                     )
                     .await
             }));
@@ -409,6 +413,7 @@ impl AutomationEngine {
                         &automation,
                         AutomationRunTrigger::Scheduled,
                         scheduled_for,
+                        None,
                         None,
                     )
                     .await
@@ -491,9 +496,10 @@ impl AutomationEngine {
         trigger: AutomationRunTrigger,
         scheduled_for: DateTime<Utc>,
         event_context: Option<String>,
+        asked_by: Option<AskerAttribution>,
     ) -> CowResult<AutomationRun> {
         let outcome = self
-            .run_automation(automation, trigger, scheduled_for, event_context)
+            .run_automation(automation, trigger, scheduled_for, event_context, asked_by)
             .await;
         if let Ok(mut set) = self.running.lock() {
             set.remove(&automation.id);
@@ -531,6 +537,7 @@ impl AutomationEngine {
                     AutomationRunTrigger::Event,
                     event.occurred_at,
                     Some(context),
+                    event.asked_by.clone(),
                 )
                 .await?,
             );
@@ -546,8 +553,14 @@ impl AutomationEngine {
             .get_automation(id)
             .await?
             .ok_or_else(|| CowError::NotFound(format!("automation '{id}' was not found")))?;
-        self.run_automation(&automation, AutomationRunTrigger::Manual, Utc::now(), None)
-            .await
+        self.run_automation(
+            &automation,
+            AutomationRunTrigger::Manual,
+            Utc::now(),
+            None,
+            None,
+        )
+        .await
     }
 
     /// Start a manual run without waiting for it to finish.
@@ -570,7 +583,13 @@ impl AutomationEngine {
         let run_id = run.id.clone();
         tokio::spawn(async move {
             if let Err(error) = engine
-                .continue_recorded_run(&automation, AutomationRunTrigger::Manual, None, run_id)
+                .continue_recorded_run(
+                    &automation,
+                    AutomationRunTrigger::Manual,
+                    None,
+                    None,
+                    run_id,
+                )
                 .await
             {
                 warn!(%error, "a manual automation run could not be recorded");
@@ -604,10 +623,11 @@ impl AutomationEngine {
         trigger: AutomationRunTrigger,
         scheduled_for: DateTime<Utc>,
         event_context: Option<String>,
+        asked_by: Option<AskerAttribution>,
     ) -> CowResult<AutomationRun> {
         let run = AutomationRun::new(automation.id.clone(), trigger, scheduled_for);
         self.store.create_automation_run(&run).await?;
-        self.continue_recorded_run(automation, trigger, event_context, run.id)
+        self.continue_recorded_run(automation, trigger, event_context, asked_by, run.id)
             .await
     }
 
@@ -616,6 +636,7 @@ impl AutomationEngine {
         automation: &Automation,
         trigger: AutomationRunTrigger,
         event_context: Option<String>,
+        event_asked_by: Option<AskerAttribution>,
         run_id: AutomationRunId,
     ) -> CowResult<AutomationRun> {
         let mut run = self
@@ -679,6 +700,9 @@ impl AutomationEngine {
             .from_source(TaskSource::Automation);
         if let Some(channel_id) = &automation.channel_id {
             task = task.with_channel(channel_id.clone());
+        }
+        if let Some(attribution) = &event_asked_by {
+            task = task.with_asked_by(attribution.clone());
         }
         if let Err(error) = self
             .store
@@ -942,6 +966,7 @@ mod tests {
             text: "hi".into(),
             addresses_bot: false,
             occurred_at: Utc::now(),
+            asked_by: None,
         };
         let mention = AutomationEventTrigger::new(AutomationEventKind::Mention);
         let message = AutomationEventTrigger::new(AutomationEventKind::Message);
@@ -1318,6 +1343,7 @@ mod tests {
             text: "hello".into(),
             addresses_bot,
             occurred_at: Utc::now(),
+            asked_by: None,
         };
 
         // A plain Slack message reaches the "any" automation only.

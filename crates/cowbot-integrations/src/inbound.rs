@@ -22,6 +22,7 @@
 //! table.
 
 use cowbot_core::agent::{AgentId, AgentProfile};
+use cowbot_core::audit::{AuditEvent, AuditSource};
 use cowbot_core::channel::Sender;
 use cowbot_core::error::CowResult;
 use cowbot_core::integration::IntegrationRecord;
@@ -77,12 +78,82 @@ pub async fn ingest(
         return Ok(Ingested::Skipped(Skipped::Duplicate));
     }
 
+    // Check the asker list before an account is provisioned or an attachment is
+    // downloaded (ADR-0091). The bridge user id is derived, so it can be checked
+    // without creating the row; a sender outside the list must not grow the
+    // user table or leave an attachment on disk.
+    let existing = store
+        .integration_principal(&integration.id, &message.author.external_id)
+        .await?;
+    let (candidate_id, candidate_name) = match &existing {
+        Some(mapped) => (mapped.user_id.clone(), mapped.display_name.clone()),
+        None => (
+            integration
+                .kind
+                .bridge_user_id(&integration.id, &message.author.external_id),
+            message.author.display_name.trim().to_string(),
+        ),
+    };
+    if !store
+        .integration_asker_allowed(
+            &integration.id,
+            &message.external_conversation_id,
+            &candidate_id,
+            &integration.workspace_id,
+        )
+        .await?
+    {
+        // Not on the list: no message, no turn, no attachment download. The
+        // claim is released so a later allow-list change is not swallowed as a
+        // duplicate. The owner sees the attempt in audit, not in the timeline.
+        store
+            .release_integration_event(&integration.id, &message.event_id)
+            .await?;
+        store
+            .append_audit_event(
+                &AuditEvent::new(
+                    integration.workspace_id.clone(),
+                    candidate_id.0.clone(),
+                    "integration.ask_refused",
+                    format!(
+                        "{}:{} via {} by {}",
+                        integration.id,
+                        message.external_conversation_id,
+                        integration.kind.display_name(),
+                        if candidate_name.is_empty() {
+                            message.author.external_id.as_str()
+                        } else {
+                            candidate_name.as_str()
+                        }
+                    ),
+                )
+                .with_source(AuditSource::Human),
+            )
+            .await?;
+        debug!(
+            integration = %integration.id,
+            external = %message.external_conversation_id,
+            user = %candidate_id,
+            "Refused an inbound IM message from outside the asker list"
+        );
+        return Ok(Ingested::Skipped(Skipped::NotAllowed));
+    }
+
+    let principal = match resolve_principal(store, integration, &message.author).await {
+        Ok(principal) => principal,
+        Err(error) => {
+            store
+                .release_integration_event(&integration.id, &message.event_id)
+                .await?;
+            return Err(error);
+        }
+    };
+
     // The attachments are fetched here, after the claim, so a platform retry
     // downloads nothing (ADR-0060). A file that cannot be stored is named as not
     // kept rather than dropping the message.
     let files = crate::attachments::store_all(message, attachments).await;
 
-    let principal = resolve_principal(store, integration, &message.author).await?;
     let mut content = attribute_mention(store, route.agent_id.as_ref(), message).await?;
     if let Some(files) = files {
         content.push_str(&files);

@@ -23,6 +23,16 @@ use crate::permissions::{
 };
 use crate::session_decisions::{session_key, SessionDecisions};
 
+/// What decided a tool call's outcome, for an audit target (ADR-0090).
+///
+/// Grouped so `ApprovalService::record_audit` stays under the argument-count
+/// cap without suppressing the lint.
+#[derive(Clone, Copy)]
+struct AuditBasis<'a> {
+    source: AuditSource,
+    rule: Option<&'a PermissionRule>,
+}
+
 /// Policy outcome before a tool call executes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ApprovalDecision {
@@ -134,6 +144,19 @@ impl ApprovalService {
         self
     }
 
+    /// The ` asked by …` suffix for a task's audit target, when a non-owner
+    /// asked for the work through an IM connector (ADR-0091).
+    async fn attribution_suffix(&self, task_id: &TaskId) -> String {
+        match self.store.get_task(task_id).await {
+            Ok(Some(task)) => task
+                .asked_by
+                .as_ref()
+                .map(|attribution| format!(" {}", attribution.line()))
+                .unwrap_or_default(),
+            _ => String::new(),
+        }
+    }
+
     pub async fn authorize(
         &self,
         assignment_id: &AssignmentId,
@@ -145,6 +168,7 @@ impl ApprovalService {
             .get_assignment(assignment_id)
             .await?
             .ok_or_else(|| CowError::Task(format!("assignment '{assignment_id}' was not found")))?;
+        let attribution = self.attribution_suffix(&assignment.task_id).await;
         let assessment = StaticRiskClassifier.classify(call);
         let policy = self.store.get_workspace_policy(&self.workspace_id).await?;
         let base = decision_for_call(
@@ -200,13 +224,18 @@ impl ApprovalService {
                 };
                 match evaluator.evaluate(&request).await {
                     Ok(decision) => {
-                        self.record_model_decision(&agent_id.0, call, &decision)
+                        self.record_model_decision(&agent_id.0, call, &decision, &attribution)
                             .await?;
                         Some(decision)
                     }
                     Err(error) => {
-                        self.record_model_fallback(&agent_id.0, call, &error.to_string())
-                            .await?;
+                        self.record_model_fallback(
+                            &agent_id.0,
+                            call,
+                            &error.to_string(),
+                            &attribution,
+                        )
+                        .await?;
                         None
                     }
                 }
@@ -250,16 +279,24 @@ impl ApprovalService {
         match decision {
             ApprovalDecision::AutoApprove => {
                 if session_decision == Some(ApprovalStatus::Approved) {
-                    self.record_session_audit(&agent_id.0, "tool.session_approved", call)
-                        .await?;
+                    self.record_session_audit(
+                        &agent_id.0,
+                        "tool.session_approved",
+                        call,
+                        &attribution,
+                    )
+                    .await?;
                 } else {
                     self.record_audit(
                         &agent_id.0,
                         "tool.auto_approved",
                         call,
                         &assessment,
-                        source,
-                        rule_match,
+                        AuditBasis {
+                            source,
+                            rule: rule_match,
+                        },
+                        &attribution,
                     )
                     .await?;
                 }
@@ -269,8 +306,13 @@ impl ApprovalService {
                 if source == AuditSource::Session
                     && session_decision == Some(ApprovalStatus::Rejected)
                 {
-                    self.record_session_audit(&agent_id.0, "tool.session_denied", call)
-                        .await?;
+                    self.record_session_audit(
+                        &agent_id.0,
+                        "tool.session_denied",
+                        call,
+                        &attribution,
+                    )
+                    .await?;
                     return Ok(ToolAuthorization::Denied {
                         reason: format!(
                             "the tool call was rejected for this session ({})",
@@ -283,8 +325,11 @@ impl ApprovalService {
                     "tool.denied",
                     call,
                     &assessment,
-                    source,
-                    rule_match,
+                    AuditBasis {
+                        source,
+                        rule: rule_match,
+                    },
+                    &attribution,
                 )
                 .await?;
                 let reason = match rule_match {
@@ -339,8 +384,11 @@ impl ApprovalService {
                     "tool.approval_requested",
                     call,
                     &assessment,
-                    source,
-                    rule_match,
+                    AuditBasis {
+                        source,
+                        rule: rule_match,
+                    },
+                    &attribution,
                 )
                 .await?;
 
@@ -358,8 +406,11 @@ impl ApprovalService {
                             "tool.approval_approved",
                             call,
                             &assessment,
-                            AuditSource::Human,
-                            rule_match,
+                            AuditBasis {
+                                source: AuditSource::Human,
+                                rule: rule_match,
+                            },
+                            &attribution,
                         )
                         .await?;
                         Ok(ToolAuthorization::Approved { approved_by })
@@ -372,8 +423,11 @@ impl ApprovalService {
                             "tool.approval_rejected",
                             call,
                             &assessment,
-                            AuditSource::Human,
-                            rule_match,
+                            AuditBasis {
+                                source: AuditSource::Human,
+                                rule: rule_match,
+                            },
+                            &attribution,
                         )
                         .await?;
                         Ok(ToolAuthorization::Denied {
@@ -386,8 +440,11 @@ impl ApprovalService {
                             "tool.approval_expired",
                             call,
                             &assessment,
-                            AuditSource::System,
-                            rule_match,
+                            AuditBasis {
+                                source: AuditSource::System,
+                                rule: rule_match,
+                            },
+                            &attribution,
                         )
                         .await?;
                         Ok(ToolAuthorization::Denied {
@@ -426,6 +483,7 @@ impl ApprovalService {
         } else {
             "tool.approval_rejected"
         };
+        let attribution = self.attribution_suffix(&approval.task_id).await;
         self.store
             .append_audit_event(
                 &AuditEvent::new(
@@ -433,7 +491,7 @@ impl ApprovalService {
                     decided_by,
                     action,
                     format!(
-                        "approval {} for tool call {}",
+                        "approval {} for tool call {}{attribution}",
                         approval.id, approval.tool_call_id
                     ),
                 )
@@ -496,6 +554,7 @@ impl ApprovalService {
                 continue;
             }
             expired += 1;
+            let attribution = self.attribution_suffix(&approval.task_id).await;
             self.store
                 .append_audit_event(
                     &AuditEvent::new(
@@ -503,7 +562,7 @@ impl ApprovalService {
                         "system",
                         "tool.approval_expired",
                         format!(
-                            "approval {} for tool call {} expired on startup",
+                            "approval {} for tool call {} expired on startup{attribution}",
                             approval.id, approval.tool_call_id
                         ),
                     )
@@ -574,6 +633,7 @@ impl ApprovalService {
         actor: &str,
         call: &ToolCall,
         decision: &PermissionDecision,
+        attribution: &str,
     ) -> CowResult<()> {
         self.store
             .append_audit_event(
@@ -582,7 +642,7 @@ impl ApprovalService {
                     actor,
                     "tool.model_decision",
                     format!(
-                        "{} ({}) model={} decision={:?} confidence={:.2} reason={}",
+                        "{} ({}) model={} decision={:?} confidence={:.2} reason={}{attribution}",
                         call.name,
                         call.id,
                         decision.model,
@@ -601,6 +661,7 @@ impl ApprovalService {
         actor: &str,
         call: &ToolCall,
         error: &str,
+        attribution: &str,
     ) -> CowResult<()> {
         self.store
             .append_audit_event(
@@ -609,7 +670,7 @@ impl ApprovalService {
                     actor,
                     "tool.model_fallback",
                     format!(
-                        "{} ({}) fell back to human approval: {error}",
+                        "{} ({}) fell back to human approval: {error}{attribution}",
                         call.name, call.id
                     ),
                 )
@@ -623,6 +684,7 @@ impl ApprovalService {
         actor: &str,
         action: &str,
         call: &ToolCall,
+        attribution: &str,
     ) -> CowResult<()> {
         self.store
             .append_audit_event(
@@ -631,7 +693,7 @@ impl ApprovalService {
                     actor,
                     action,
                     format!(
-                        "{} ({}) session_key={}",
+                        "{} ({}) session_key={}{attribution}",
                         call.name,
                         call.id,
                         session_key(call)
@@ -648,9 +710,10 @@ impl ApprovalService {
         action: &str,
         call: &ToolCall,
         assessment: &RiskAssessment,
-        source: AuditSource,
-        rule: Option<&PermissionRule>,
+        basis: AuditBasis<'_>,
+        attribution: &str,
     ) -> CowResult<()> {
+        let AuditBasis { source, rule } = basis;
         let rule_detail = rule
             .map(|rule| {
                 format!(
@@ -668,7 +731,7 @@ impl ApprovalService {
                     actor,
                     action,
                     format!(
-                        "{} ({}) risk={} risk_rule={}{rule_detail} arguments={}",
+                        "{} ({}) risk={} risk_rule={}{rule_detail} arguments={}{attribution}",
                         call.name,
                         call.id,
                         assessment.level.as_str(),

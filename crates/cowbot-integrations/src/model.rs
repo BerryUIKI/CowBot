@@ -290,6 +290,11 @@ pub enum Skipped {
     /// Kept distinct from [`Skipped::Unbound`] because it means the binding
     /// should be removed, not that one should be added.
     ChannelGone,
+    /// The sender is not on the binding's asker list (ADR-0091).
+    ///
+    /// The message is not stored and starts no turn; the sender is told
+    /// privately when their platform can carry a direct message.
+    NotAllowed,
 }
 
 impl Skipped {
@@ -301,6 +306,7 @@ impl Skipped {
             Skipped::Unbound => "the platform conversation is not bound to a channel",
             Skipped::Empty => "the message had no text",
             Skipped::ChannelGone => "the bound channel no longer exists",
+            Skipped::NotAllowed => "the sender is not allowed to ask through this binding",
         }
     }
 }
@@ -355,5 +361,6 @@ mod tests {
         // it has to say what happened rather than name an enum variant.
         assert!(Skipped::Duplicate.reason().contains("before"));
         assert!(Skipped::Unbound.reason().contains("not bound"));
+        assert!(Skipped::NotAllowed.reason().contains("not allowed"));
     }
 }

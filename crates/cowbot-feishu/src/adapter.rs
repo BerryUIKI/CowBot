@@ -255,6 +255,24 @@ impl Integration for FeishuIntegration {
         Ok(DeliveredId(sent.message_id))
     }
 
+    async fn deliver_private(
+        &self,
+        _target: &OutboundTarget,
+        author: &ExternalAuthor,
+        content: &OutboundContent,
+    ) -> CowResult<bool> {
+        // Feishu's external ids in this adapter are open ids, which a direct
+        // message addresses with `receive_id_type=open_id` (ADR-0091).
+        let body = serde_json::json!({
+            "text": cowbot_integrations::label_chunk(content)
+        });
+        self.api
+            .send_to_open_id(&author.external_id, "text", &body.to_string())
+            .await
+            .map_err(CowError::from)?;
+        Ok(true)
+    }
+
     fn chunk_limit(&self) -> cowbot_integrations::ChunkLimit {
         // A post body is capped at 30 KB of escaped JSON and a Chinese character
         // costs three bytes, so the shared 4 000-character budget is already well

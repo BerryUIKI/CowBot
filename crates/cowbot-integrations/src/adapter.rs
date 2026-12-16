@@ -92,6 +92,24 @@ pub trait Integration: Send + Sync {
         content: &OutboundContent,
     ) -> CowResult<DeliveredId>;
 
+    /// Send a note only to `author`, when the platform can reach them privately
+    /// (ADR-0091).
+    ///
+    /// Used to tell somebody outside a binding's asker list that they cannot
+    /// ask, without posting a public refusal into a shared room. Returns
+    /// `Ok(true)` when the private message was sent and `Ok(false)` when the
+    /// platform has no private channel this adapter can open; the caller then
+    /// falls back to `deliver` in the conversation. An error is treated the same
+    /// way by the caller, so a failed direct message never loses the note.
+    async fn deliver_private(
+        &self,
+        _target: &OutboundTarget,
+        _author: &crate::model::ExternalAuthor,
+        _content: &OutboundContent,
+    ) -> CowResult<bool> {
+        Ok(false)
+    }
+
     /// How this platform measures a message's length.
     ///
     /// The default is the shared character budget. An adapter overrides it when

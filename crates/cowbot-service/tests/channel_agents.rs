@@ -385,3 +385,148 @@ async fn a_channel_turn_streams_into_the_channel_it_belongs_to() {
         "the reply streamed as deltas, not one stored message"
     );
 }
+
+// -- connector attribution (ADR-0091) ---------------------------------------
+
+/// A group channel bound to an active Mattermost integration, with one bridge
+/// sender on its asker list.
+async fn bridged_setup() -> (
+    Store,
+    ChannelAgentService,
+    ChannelService,
+    cowbot_core::channel::Channel,
+    cowbot_core::identity::UserId,
+) {
+    let (store, agents, channels, channel) = setup().await;
+    let workspace = store.list_workspaces().await.unwrap()[0].id.clone();
+    let integration = cowbot_core::integration::NewIntegration::new(
+        &workspace,
+        cowbot_core::integration::IntegrationKind::Mattermost,
+        "Support bot",
+        "{}",
+    );
+    store.create_integration(&integration).await.unwrap();
+    store
+        .bind_integration_channel(&cowbot_core::integration::IntegrationBinding {
+            integration_id: integration.id.clone(),
+            external_id: "town-square".into(),
+            channel_id: channel.id.clone(),
+            agent_id: None,
+        })
+        .await
+        .unwrap();
+    let grace = cowbot_core::integration::IntegrationKind::Mattermost
+        .bridge_user_id(&integration.id, "mm-1");
+    let user = cowbot_core::identity::User {
+        id: grace.clone(),
+        name: "Grace".into(),
+        email: "grace@bridge.local".into(),
+        password_hash: String::new(),
+        avatar: String::new(),
+        created_at: chrono::Utc::now(),
+    };
+    store.create_user(&user).await.unwrap();
+    store
+        .add_member(&cowbot_core::identity::Membership::new(
+            grace.clone(),
+            workspace.clone(),
+            cowbot_core::identity::Role::Member,
+        ))
+        .await
+        .unwrap();
+    store
+        .integration_principal(&integration.id, "mm-1")
+        .await
+        .unwrap();
+    store
+        .save_integration_principal(&cowbot_core::integration::IntegrationPrincipal {
+            integration_id: integration.id.clone(),
+            external_id: "mm-1".into(),
+            user_id: grace.clone(),
+            display_name: "Grace".into(),
+        })
+        .await
+        .unwrap();
+    store
+        .add_integration_asker(&integration.id, "town-square", &grace)
+        .await
+        .unwrap();
+    (store, agents, channels, channel, grace)
+}
+
+#[tokio::test]
+async fn a_bridge_askers_turn_records_who_asked_on_the_task() {
+    let (store, agents, channels, channel, grace) = bridged_setup().await;
+    let workspace = store.list_workspaces().await.unwrap()[0].id.clone();
+
+    let question = channels
+        .post_message(
+            &channel.id,
+            Sender::User(grace.0.clone()),
+            "@Planner what next?",
+        )
+        .await
+        .unwrap();
+    let report = agents
+        .reply(
+            &channel.id,
+            &question,
+            Arc::new(MockLlmProvider::echo()),
+            ToolRegistry::new(),
+            "mock-model",
+            &options(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(report.tasks.len(), 1);
+
+    let task = store
+        .get_task(&report.tasks[0])
+        .await
+        .unwrap()
+        .expect("the task was stored");
+    let attribution = task.asked_by.expect("the bridge asker is attributed");
+    assert_eq!(attribution.name, "Grace");
+    assert_eq!(
+        attribution.platform,
+        cowbot_core::integration::IntegrationKind::Mattermost
+    );
+    assert_eq!(attribution.user_id, grace);
+    assert_eq!(attribution.line(), "asked by Grace via Mattermost");
+
+    let tasks = store.list_tasks(&workspace).await.unwrap();
+    assert_eq!(
+        tasks[0].asked_by.as_ref().map(|a| a.line()),
+        Some("asked by Grace via Mattermost".into())
+    );
+}
+
+#[tokio::test]
+async fn a_desktop_users_turn_carries_no_attribution() {
+    let (store, agents, channels, channel) = setup().await;
+    let workspace = store.list_workspaces().await.unwrap()[0].id.clone();
+    let question = channels
+        .post_message(
+            &channel.id,
+            Sender::User("user-1".to_string()),
+            "@Planner what next?",
+        )
+        .await
+        .unwrap();
+    let report = agents
+        .reply(
+            &channel.id,
+            &question,
+            Arc::new(MockLlmProvider::echo()),
+            ToolRegistry::new(),
+            "mock-model",
+            &options(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(report.tasks.len(), 1);
+    let task = store.get_task(&report.tasks[0]).await.unwrap().unwrap();
+    assert!(task.asked_by.is_none());
+    let tasks = store.list_tasks(&workspace).await.unwrap();
+    assert!(tasks[0].asked_by.is_none());
+}

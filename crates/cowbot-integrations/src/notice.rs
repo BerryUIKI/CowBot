@@ -10,6 +10,7 @@
 //! person who would go and fix the IM is already looking.
 
 use cowbot_core::channel::Sender;
+use cowbot_core::integration::IntegrationKind;
 use cowbot_service::ChannelService;
 use tracing::warn;
 
@@ -77,4 +78,22 @@ pub async fn report_binding_health(ctx: &IntegrationContext, adapter: &dyn Integ
             );
         }
     }
+}
+
+/// The private note an IM sender gets when they are not allowed to ask
+/// (ADR-0091).
+///
+/// Names the workspace owner, because the sender's next step is to ask that
+/// person to add them to the binding's asker list in CowBot. Written once here
+/// so every platform says the same thing.
+pub fn asker_refusal(owner_name: Option<&str>, platform: IntegrationKind) -> String {
+    let owner = owner_name
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .unwrap_or("the workspace owner");
+    format!(
+        "CowBot could not accept that request: you are not on this {} bot's asker list. \
+         Ask {owner} to add you in CowBot under Settings → Integrations.",
+        platform.display_name()
+    )
 }

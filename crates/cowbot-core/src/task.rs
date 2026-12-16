@@ -1,5 +1,7 @@
 use crate::agent::AgentId;
 use crate::channel::ChannelId;
+use crate::identity::UserId;
+use crate::integration::IntegrationKind;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -109,6 +111,50 @@ impl TaskSource {
     }
 }
 
+/// Who asked for an action through an IM connector, when it was not the
+/// workspace owner (ADR-0091).
+///
+/// Carried on the task so task detail, audit rows, and approval cards can say
+/// `asked by <name> via <connector>` instead of showing only a bridge user id.
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS), ts(export))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AskerAttribution {
+    /// The name the platform showed for the account, clipped when rendered.
+    pub name: String,
+    /// The platform the request came from.
+    pub platform: IntegrationKind,
+    /// The CowBot bridge user the platform account speaks as.
+    pub user_id: UserId,
+}
+
+impl AskerAttribution {
+    /// Longest display name kept in the attribution line.
+    pub const MAX_NAME_CHARS: usize = 140;
+
+    /// The attribution line, `asked by <name> via <connector>`.
+    pub fn line(&self) -> String {
+        format!(
+            "asked by {} via {}",
+            clip_name(&self.name),
+            self.platform.display_name()
+        )
+    }
+}
+
+/// Clip an asker name on a character boundary for a single-line attribution.
+fn clip_name(name: &str) -> String {
+    let trimmed = name.trim();
+    if trimmed.chars().count() <= AskerAttribution::MAX_NAME_CHARS {
+        return trimmed.to_string();
+    }
+    let mut clipped: String = trimmed
+        .chars()
+        .take(AskerAttribution::MAX_NAME_CHARS)
+        .collect();
+    clipped.push('…');
+    clipped
+}
+
 #[cfg_attr(feature = "bindings", derive(ts_rs::TS), ts(export))]
 /// Task abstraction inspired by CrewAI.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -153,6 +199,10 @@ pub struct Task {
     /// Whether the stored plan was approved to continue in Manual mode.
     #[serde(default)]
     pub plan_approved: bool,
+    /// Who asked for this work through an IM connector, when that was not the
+    /// workspace owner (ADR-0091). `None` for every other task.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked_by: Option<AskerAttribution>,
 }
 
 impl Task {
@@ -172,6 +222,7 @@ impl Task {
             archived: false,
             plan: None,
             plan_approved: false,
+            asked_by: None,
         }
     }
 
@@ -212,6 +263,12 @@ impl Task {
     /// Mark the task as a conversation turn instead of a user-created work item.
     pub fn from_source(mut self, source: TaskSource) -> Self {
         self.source = source;
+        self
+    }
+
+    /// Record who asked for this work through a connector (ADR-0091).
+    pub fn with_asked_by(mut self, attribution: AskerAttribution) -> Self {
+        self.asked_by = Some(attribution);
         self
     }
 }
@@ -364,6 +421,52 @@ mod tests {
         assert_eq!(TaskSource::SideQuestion.as_str(), "side_question");
         assert_eq!(TaskSource::Delegated.as_str(), "delegated");
         assert_eq!(TaskSource::Automation.as_str(), "automation");
+    }
+
+    #[test]
+    fn asked_by_is_optional_and_round_trips() {
+        let task = Task::new("Reply", "Output");
+        assert!(task.asked_by.is_none());
+        let value = serde_json::to_value(&task).unwrap();
+        assert!(value.get("asked_by").is_none());
+
+        let legacy: Task = serde_json::from_value(serde_json::json!({
+            "id": "legacy",
+            "description": "Old task",
+            "expected_output": "Output",
+            "assigned_agent": null,
+            "context_tasks": [],
+            "status": "pending",
+        }))
+        .unwrap();
+        assert!(legacy.asked_by.is_none());
+
+        let attributed = task.clone().with_asked_by(AskerAttribution {
+            name: "Ada Lovelace".into(),
+            platform: IntegrationKind::Slack,
+            user_id: UserId::new("bridge:slack:i1:U1"),
+        });
+        assert_eq!(
+            attributed.asked_by.as_ref().unwrap().line(),
+            "asked by Ada Lovelace via Slack"
+        );
+        let value = serde_json::to_value(&attributed).unwrap();
+        assert_eq!(value["asked_by"]["platform"], "slack");
+        let restored: Task = serde_json::from_value(value).unwrap();
+        assert_eq!(restored.asked_by, attributed.asked_by);
+    }
+
+    #[test]
+    fn an_attribution_name_is_clipped_on_a_character_boundary() {
+        let long = "é".repeat(AskerAttribution::MAX_NAME_CHARS + 10);
+        let attribution = AskerAttribution {
+            name: long,
+            platform: IntegrationKind::Telegram,
+            user_id: UserId::new("bridge:telegram:i1:42"),
+        };
+        let line = attribution.line();
+        let expected: String = "é".repeat(AskerAttribution::MAX_NAME_CHARS);
+        assert_eq!(line, format!("asked by {expected}… via Telegram"));
     }
 
     #[test]

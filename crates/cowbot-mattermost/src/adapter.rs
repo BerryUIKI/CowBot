@@ -340,6 +340,18 @@ impl Integration for MattermostIntegration {
         Ok(DeliveredId(post.id))
     }
 
+    async fn deliver_private(
+        &self,
+        target: &OutboundTarget,
+        author: &ExternalAuthor,
+        content: &OutboundContent,
+    ) -> CowResult<bool> {
+        let channel = self.rest.direct_channel_with(&author.external_id).await?;
+        let private = OutboundTarget::new(&target.integration_id, channel);
+        self.deliver(&private, content).await?;
+        Ok(true)
+    }
+
     async fn check_binding(&self, external_id: &str) -> BindingHealth {
         binding_health(&self.rest, self.identity().as_ref(), external_id).await
     }

@@ -14,6 +14,7 @@ use cowbot_core::integration::{
     IntegrationBinding, IntegrationId, IntegrationKind, IntegrationPrincipal, IntegrationRecord,
     NewIntegration,
 };
+use cowbot_core::task::AskerAttribution;
 
 use crate::error::{db, parse_datetime, parse_optional_datetime};
 use crate::store::Store;
@@ -305,6 +306,234 @@ impl Store {
         .await
         .map_err(db)?;
         Ok(result.rows_affected() > 0)
+    }
+
+    /// Every CowBot user allowed to ask through one binding besides the
+    /// workspace owner (ADR-0091).
+    pub async fn list_integration_askers(
+        &self,
+        integration_id: &IntegrationId,
+        external_id: &str,
+    ) -> CowResult<Vec<UserId>> {
+        let ids: Vec<String> = sqlx::query_scalar(
+            "SELECT user_id FROM integration_askers
+             WHERE integration_id = ? AND external_id = ? ORDER BY user_id",
+        )
+        .bind(&integration_id.0)
+        .bind(external_id)
+        .fetch_all(self.pool())
+        .await
+        .map_err(db)?;
+        Ok(ids.into_iter().map(UserId).collect())
+    }
+
+    /// Add one user to a binding's asker list. Returns whether it was new.
+    pub async fn add_integration_asker(
+        &self,
+        integration_id: &IntegrationId,
+        external_id: &str,
+        user_id: &UserId,
+    ) -> CowResult<bool> {
+        let result = sqlx::query(
+            "INSERT INTO integration_askers (integration_id, external_id, user_id, added_at)
+             VALUES (?, ?, ?, ?)
+             ON CONFLICT(integration_id, external_id, user_id) DO NOTHING",
+        )
+        .bind(&integration_id.0)
+        .bind(external_id)
+        .bind(&user_id.0)
+        .bind(Utc::now().to_rfc3339())
+        .execute(self.pool())
+        .await
+        .map_err(db)?;
+        Ok(result.rows_affected() > 0)
+    }
+
+    /// Replace a binding's asker list with exactly `user_ids`.
+    ///
+    /// Runs in one transaction so the list a PUT publishes is never half
+    /// applied. Returns `(added, removed)` so the caller can audit the change.
+    pub async fn replace_integration_askers(
+        &self,
+        integration_id: &IntegrationId,
+        external_id: &str,
+        user_ids: &[UserId],
+    ) -> CowResult<(Vec<UserId>, Vec<UserId>)> {
+        let mut tx = self.pool().begin().await.map_err(db)?;
+        let existing: Vec<String> = sqlx::query_scalar(
+            "SELECT user_id FROM integration_askers
+             WHERE integration_id = ? AND external_id = ? ORDER BY user_id",
+        )
+        .bind(&integration_id.0)
+        .bind(external_id)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(db)?;
+        let existing: Vec<UserId> = existing.into_iter().map(UserId).collect();
+        let mut desired: Vec<UserId> = Vec::new();
+        for id in user_ids {
+            if !desired.contains(id) {
+                desired.push(id.clone());
+            }
+        }
+        let mut removed = Vec::new();
+        for id in &existing {
+            if !desired.contains(id) {
+                sqlx::query(
+                    "DELETE FROM integration_askers
+                     WHERE integration_id = ? AND external_id = ? AND user_id = ?",
+                )
+                .bind(&integration_id.0)
+                .bind(external_id)
+                .bind(&id.0)
+                .execute(&mut *tx)
+                .await
+                .map_err(db)?;
+                removed.push(id.clone());
+            }
+        }
+        let now = Utc::now().to_rfc3339();
+        let mut added = Vec::new();
+        for id in &desired {
+            if !existing.contains(id) {
+                sqlx::query(
+                    "INSERT INTO integration_askers (integration_id, external_id, user_id, added_at)
+                     VALUES (?, ?, ?, ?)",
+                )
+                .bind(&integration_id.0)
+                .bind(external_id)
+                .bind(&id.0)
+                .bind(&now)
+                .execute(&mut *tx)
+                .await
+                .map_err(db)?;
+                added.push(id.clone());
+            }
+        }
+        tx.commit().await.map_err(db)?;
+        Ok((added, removed))
+    }
+
+    /// Remove one user from a binding's asker list. Returns whether it existed.
+    pub async fn remove_integration_asker(
+        &self,
+        integration_id: &IntegrationId,
+        external_id: &str,
+        user_id: &UserId,
+    ) -> CowResult<bool> {
+        let result = sqlx::query(
+            "DELETE FROM integration_askers
+             WHERE integration_id = ? AND external_id = ? AND user_id = ?",
+        )
+        .bind(&integration_id.0)
+        .bind(external_id)
+        .bind(&user_id.0)
+        .execute(self.pool())
+        .await
+        .map_err(db)?;
+        Ok(result.rows_affected() > 0)
+    }
+
+    /// Whether `user_id` may ask through one binding: the workspace owner or a
+    /// listed asker (ADR-0091).
+    pub async fn integration_asker_allowed(
+        &self,
+        integration_id: &IntegrationId,
+        external_id: &str,
+        user_id: &UserId,
+        workspace_id: &WorkspaceId,
+    ) -> CowResult<bool> {
+        if self.first_owner(workspace_id).await?.as_ref() == Some(user_id) {
+            return Ok(true);
+        }
+        let allowed: Option<i64> = sqlx::query_scalar(
+            "SELECT 1 FROM integration_askers
+             WHERE integration_id = ? AND external_id = ? AND user_id = ?",
+        )
+        .bind(&integration_id.0)
+        .bind(external_id)
+        .bind(&user_id.0)
+        .fetch_optional(self.pool())
+        .await
+        .map_err(db)?;
+        Ok(allowed.is_some())
+    }
+
+    /// The connector principal behind a channel message, when its sender is a
+    /// bridge account of an active integration bound to the channel (ADR-0091).
+    pub async fn channel_connector_principal(
+        &self,
+        channel_id: &ChannelId,
+        user_id: &UserId,
+    ) -> CowResult<Option<(IntegrationKind, IntegrationPrincipal)>> {
+        #[derive(sqlx::FromRow)]
+        struct Row {
+            kind: String,
+            integration_id: String,
+            external_id: String,
+            user_id: String,
+            display_name: String,
+        }
+        let row = sqlx::query_as::<_, Row>(
+            "SELECT i.kind AS kind, p.integration_id AS integration_id,
+                    p.external_id AS external_id, p.user_id AS user_id,
+                    p.display_name AS display_name
+             FROM integration_channels c
+             JOIN integrations i ON i.id = c.integration_id
+             JOIN integration_principals p
+               ON p.integration_id = c.integration_id AND p.user_id = ?
+             WHERE c.channel_id = ? AND i.revoked_at IS NULL
+             ORDER BY i.created_at, i.id LIMIT 1",
+        )
+        .bind(&user_id.0)
+        .bind(&channel_id.0)
+        .fetch_optional(self.pool())
+        .await
+        .map_err(db)?;
+        let Some(row) = row else {
+            return Ok(None);
+        };
+        let kind = row
+            .kind
+            .parse::<IntegrationKind>()
+            .map_err(|_| CowError::Storage(format!("unknown integration kind '{}'", row.kind)))?;
+        Ok(Some((
+            kind,
+            IntegrationPrincipal {
+                integration_id: IntegrationId(row.integration_id),
+                external_id: row.external_id,
+                user_id: UserId(row.user_id),
+                display_name: row.display_name,
+            },
+        )))
+    }
+
+    /// Who asked for a channel message through a connector, when it was not the
+    /// workspace owner (ADR-0091).
+    ///
+    /// `None` when the sender is not a bridge account of an active integration
+    /// bound to this channel, or is the workspace owner: the owner's own asks
+    /// need no attribution line.
+    pub async fn connector_attribution(
+        &self,
+        workspace_id: &WorkspaceId,
+        channel_id: &ChannelId,
+        user_id: &UserId,
+    ) -> CowResult<Option<AskerAttribution>> {
+        let Some((platform, principal)) = self
+            .channel_connector_principal(channel_id, user_id)
+            .await?
+        else {
+            return Ok(None);
+        };
+        if self.first_owner(workspace_id).await?.as_ref() == Some(&principal.user_id) {
+            return Ok(None);
+        }
+        Ok(Some(AskerAttribution {
+            name: principal.display_name,
+            platform,
+            user_id: principal.user_id,
+        }))
     }
 
     /// Record the CowBot user a platform account speaks as, replacing a previous

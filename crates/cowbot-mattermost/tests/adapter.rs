@@ -769,3 +769,52 @@ async fn a_binding_checked_before_the_identity_is_known_is_unknown_not_reachable
     );
     assert!(!health.is_reachable());
 }
+
+async fn direct_channel(State(_fake): State<Fake>, Json(_body): Json<Value>) -> impl IntoResponse {
+    (StatusCode::CREATED, Json(json!({ "id": "dm-channel" })))
+}
+
+#[tokio::test]
+async fn a_private_note_opens_a_direct_channel_and_posts_there() {
+    // `deliver_private` must not put the refusal in the shared room when the
+    // platform can open a direct channel (ADR-0091).
+    use cowbot_integrations::adapter::Integration as _;
+
+    let fake = Fake {
+        recorded: Arc::new(Recorded::default()),
+        max_post_size: 16_384,
+        joined: Vec::new(),
+    };
+    let router = Router::new()
+        .route("/api/v4/channels/direct", post(direct_channel))
+        .route("/api/v4/posts", post(create_post))
+        .with_state(fake.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, router).await;
+    });
+    let adapter = MattermostIntegration::new(config(format!("http://{address}")));
+
+    let integration = cowbot_core::integration::IntegrationId::new("i1");
+    let target = OutboundTarget::new(&integration, "town-square");
+    let author = cowbot_integrations::model::ExternalAuthor {
+        external_id: "mm-user-2".into(),
+        display_name: "Mallory".into(),
+        is_bot: false,
+    };
+    let content = OutboundContent {
+        text: "you are not on the asker list".into(),
+        thread_id: None,
+        part: ChunkPart { index: 0, total: 1 },
+    };
+    assert!(adapter
+        .deliver_private(&target, &author, &content)
+        .await
+        .unwrap());
+
+    let posts = fake.recorded.posts.lock().unwrap().clone();
+    assert_eq!(posts.len(), 1);
+    assert_eq!(posts[0]["channel_id"], "dm-channel");
+    assert_eq!(posts[0]["message"], "you are not on the asker list");
+}

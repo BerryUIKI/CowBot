@@ -12,6 +12,7 @@ import UsageSettings from "./UsageSettings";
 import { PromptSnapshotAuditPanel } from "./PromptSnapshotViewer";
 import AutomationSettings from "./AutomationSettings";
 import IntegrationSettings from "./IntegrationSettings";
+import SecuritySettings from "./SecuritySettings";
 import ServerSettings from "./ServerSettings";
 import UpdateProgress from "./UpdateProgress";
 import { templateDescription, templateKindLabel, templateName } from "./templates";
@@ -95,6 +96,7 @@ export type SettingsSection =
   | "projects"
   | "integrations"
   | "automations"
+  | "security"
   | "workspace"
   | "server"
   | "usage"
@@ -114,6 +116,7 @@ export const settingsSections: {
   { id: "projects", labelKey: "settings.nav.projects" },
   { id: "integrations", labelKey: "settings.nav.integrations" },
   { id: "automations", labelKey: "settings.nav.automations" },
+  { id: "security", labelKey: "settings.nav.security" },
   { id: "workspace", labelKey: "settings.nav.workspace" },
   { id: "server", labelKey: "settings.nav.server" },
   { id: "usage", labelKey: "settings.nav.usage" },
@@ -1495,6 +1498,8 @@ export default function SettingsView({
           {section === "integrations" ? <IntegrationSettings /> : null}
 
           {section === "automations" ? <AutomationSettings /> : null}
+
+          {section === "security" ? <SecuritySettings /> : null}
 
           {section === "server" ? <ServerSettings /> : null}
 

@@ -6,6 +6,7 @@ import type {
   Assignment,
   AssignmentEvent,
   AssignmentOutcome,
+  IntegrationKind,
   Run,
   Task,
   TaskWorktree,
@@ -21,6 +22,13 @@ import Modal from "./Modal";
 import QuestionForm from "./QuestionForm";
 import { RunPromptSnapshotsToggle } from "./PromptSnapshotViewer";
 import RichText from "./RichText";
+
+const PLATFORM_LABEL: Record<IntegrationKind, string> = {
+  mattermost: "Mattermost",
+  telegram: "Telegram",
+  slack: "Slack",
+  feishu: "Feishu",
+};
 
 export interface AssignmentWithEvents {
   assignment: Assignment;
@@ -230,6 +238,14 @@ export default function TaskDetail({
             </span>
           </div>
           <h2 className="task-title">{task.title || task.description}</h2>
+          {task.asked_by ? (
+            <p className="task-asked-by">
+              {t("tasks.detail.askedBy", {
+                name: task.asked_by.name,
+                platform: PLATFORM_LABEL[task.asked_by.platform],
+              })}
+            </p>
+          ) : null}
           <div className="task-output">
             <span className="task-output-label">
               {t("tasks.detail.expectedOutput")}

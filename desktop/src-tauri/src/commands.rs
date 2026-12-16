@@ -1,6 +1,6 @@
 use cowbot_agent::{AgentInstance, Crew, StandardRoles};
 use cowbot_client::{
-    AgentUpdate, BindingView, Client, ConversationSummary, IntegrationView, InviteGrant,
+    AgentUpdate, AskerView, BindingView, Client, ConversationSummary, IntegrationView, InviteGrant,
     InviteView, MemberView, MemoryFilter, MemoryNotes, MemorySave, MemorySettingsUpdate,
     MemoryUpdate, NewBinding, NewConversation, NewIntegrationRequest, NewMemory, NewTask, NoteSave,
     RecalledMemory,
@@ -596,6 +596,55 @@ pub async fn unbind_integration_channel(
     state
         .client
         .unbind_integration_channel(&IntegrationId::new(integration_id), &external_id)
+        .await
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub async fn list_integration_askers(
+    state: Session,
+    integration_id: String,
+    external_id: String,
+) -> Result<Vec<AskerView>, String> {
+    state
+        .client
+        .list_integration_askers(&IntegrationId::new(integration_id), &external_id)
+        .await
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub async fn add_integration_asker(
+    state: Session,
+    integration_id: String,
+    external_id: String,
+    user_id: String,
+) -> Result<Vec<AskerView>, String> {
+    state
+        .client
+        .add_integration_asker(
+            &IntegrationId::new(integration_id),
+            &external_id,
+            &UserId::new(user_id),
+        )
+        .await
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub async fn remove_integration_asker(
+    state: Session,
+    integration_id: String,
+    external_id: String,
+    user_id: String,
+) -> Result<Vec<AskerView>, String> {
+    state
+        .client
+        .remove_integration_asker(
+            &IntegrationId::new(integration_id),
+            &external_id,
+            &UserId::new(user_id),
+        )
         .await
         .map_err(|error| error.to_string())
 }

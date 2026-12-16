@@ -395,6 +395,22 @@ impl Integration for SlackIntegration {
         Ok(DeliveredId(posted.ts))
     }
 
+    async fn deliver_private(
+        &self,
+        target: &OutboundTarget,
+        author: &ExternalAuthor,
+        content: &OutboundContent,
+    ) -> CowResult<bool> {
+        let channel = self
+            .api
+            .conversations_open(&author.external_id)
+            .await
+            .map_err(CowError::from)?;
+        let private = OutboundTarget::new(&target.integration_id, channel);
+        self.deliver(&private, content).await?;
+        Ok(true)
+    }
+
     fn chunk_limit(&self) -> cowbot_integrations::ChunkLimit {
         // Slack's `text` field accepts 40 000 characters, but a Block Kit message
         // is limited to 50 blocks and a reader loses their place long before

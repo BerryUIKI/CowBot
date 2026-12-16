@@ -38,6 +38,8 @@ struct FakeAdapter {
     approvals: Arc<Mutex<Vec<(OutboundTarget, ApprovalPrompt)>>>,
     /// Revisions it was asked to make, with the sentence they carry.
     revisions: Arc<Mutex<Vec<(OutboundTarget, String)>>>,
+    /// Private notes it was asked to deliver (ADR-0091).
+    private_notes: Arc<Mutex<Vec<(OutboundTarget, OutboundContent)>>>,
 }
 
 impl FakeAdapter {
@@ -47,6 +49,7 @@ impl FakeAdapter {
             outbound: Arc::default(),
             approvals: Arc::default(),
             revisions: Arc::default(),
+            private_notes: Arc::default(),
         }
     }
 }
@@ -87,6 +90,20 @@ impl Integration for FakeAdapter {
             .unwrap()
             .push((target.clone(), content.clone()));
         Ok(DeliveredId(format!("post-{}", content.part.index)))
+    }
+
+    async fn deliver_private(
+        &self,
+        target: &OutboundTarget,
+        author: &ExternalAuthor,
+        content: &OutboundContent,
+    ) -> CowResult<bool> {
+        let private = OutboundTarget::new(&target.integration_id, &author.external_id);
+        self.private_notes
+            .lock()
+            .unwrap()
+            .push((private, content.clone()));
+        Ok(true)
     }
 
     async fn post_approval(
@@ -148,6 +165,33 @@ async fn fixture() -> Fixture {
             channel_id: channel.id.clone(),
             agent_id: None,
         })
+        .await
+        .unwrap();
+    // The fixture sender is Grace, who is on the binding's asker list: a
+    // delivery from someone not listed is refused (ADR-0091).
+    let grace =
+        cowbot_core::integration::IntegrationKind::Mattermost.bridge_user_id(&new.id, "mm-user-1");
+    store
+        .create_user(&cowbot_core::identity::User {
+            id: grace.clone(),
+            name: "Grace".into(),
+            email: "grace@bridge.local".into(),
+            password_hash: String::new(),
+            avatar: String::new(),
+            created_at: chrono::Utc::now(),
+        })
+        .await
+        .unwrap();
+    store
+        .add_member(&cowbot_core::identity::Membership::new(
+            grace.clone(),
+            workspace.id.clone(),
+            cowbot_core::identity::Role::Member,
+        ))
+        .await
+        .unwrap();
+    store
+        .add_integration_asker(&new.id, "town-square", &grace)
         .await
         .unwrap();
     let integration = store.get_integration(&new.id).await.unwrap().unwrap();
@@ -798,6 +842,35 @@ async fn an_approval_for_a_channel_this_integration_does_not_serve_is_not_posted
 
 // -- helpers ---------------------------------------------------------------
 
+/// Give the fixture workspace a real owner account, so `first_owner` does not
+/// fall back to the bridge sender.
+async fn add_owner(fixture: &Fixture) {
+    let owner = cowbot_core::identity::User::new("Owner", "owner@example.com", "");
+    fixture.store.create_user(&owner).await.unwrap();
+    fixture
+        .store
+        .add_member(&cowbot_core::identity::Membership::new(
+            owner.id,
+            fixture.workspace.id.clone(),
+            cowbot_core::identity::Role::Owner,
+        ))
+        .await
+        .unwrap();
+}
+
+async fn wait_for_private_notes(adapter: &FakeAdapter, count: usize) {
+    for _ in 0..100 {
+        if adapter.private_notes.lock().unwrap().len() >= count {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    panic!(
+        "expected {count} private note(s), got {}",
+        adapter.private_notes.lock().unwrap().len()
+    );
+}
+
 async fn wait_for_approvals(adapter: &FakeAdapter, count: usize) {
     for _ in 0..100 {
         if adapter.approvals.lock().unwrap().len() >= count {
@@ -841,5 +914,294 @@ async fn wait_for_deliveries(adapter: &FakeAdapter, count: usize) {
     panic!(
         "expected {count} delivery/deliveries, got {}",
         adapter.delivered.lock().unwrap().len()
+    );
+}
+
+// -- asker list and refusal (ADR-0091) --------------------------------------
+
+/// A platform that can post in a conversation but cannot open a private chat,
+/// so the default `deliver_private` returns `false`.
+#[derive(Clone)]
+struct IncapableAdapter(FakeAdapter);
+
+#[async_trait::async_trait]
+impl Integration for IncapableAdapter {
+    fn kind(&self) -> IntegrationKind {
+        IntegrationKind::Mattermost
+    }
+
+    async fn run(&self, ctx: IntegrationContext, cancel: CancelSignal) -> CowResult<()> {
+        self.0.run(ctx, cancel).await
+    }
+
+    async fn deliver(
+        &self,
+        target: &OutboundTarget,
+        content: &OutboundContent,
+    ) -> CowResult<DeliveredId> {
+        self.0.deliver(target, content).await
+    }
+}
+
+#[tokio::test]
+async fn a_sender_outside_the_asker_list_is_refused_and_told_privately() {
+    let fixture = fixture().await;
+    let adapter = FakeAdapter::new();
+
+    // Someone the binding has never listed. The bridge user is not provisioned
+    // yet, and a refusal must not create one.
+    let mut message = inbound("evt-outsider", "Please deploy");
+    message.author = ExternalAuthor {
+        external_id: "mm-user-2".into(),
+        display_name: "Mallory".into(),
+        is_bot: false,
+    };
+    let bridge = IntegrationKind::Mattermost.bridge_user_id(&fixture.integration.id, "mm-user-2");
+    adapter.outbound.lock().unwrap().push(message);
+
+    let sink = Arc::new(
+        ChannelSink::new(
+            fixture.store.clone(),
+            ChannelService::new(fixture.store.clone(), fixture.bus.clone()),
+            fixture.integration.clone(),
+        )
+        .with_adapter(Arc::new(adapter.clone())),
+    );
+    let mut registry = Registry::new();
+    let handle = adapter.clone();
+    registry.register(
+        IntegrationKind::Mattermost,
+        Arc::new(move |_config| Ok(Arc::new(handle.clone()) as Arc<dyn Integration>)),
+    );
+    let started = start_workspace(
+        &fixture.store,
+        &fixture.bus,
+        &registry,
+        sink,
+        &fixture.workspace.id,
+    )
+    .await
+    .unwrap();
+
+    wait_for_private_notes(&adapter, 1).await;
+    // No channel message and no turn start.
+    let messages = fixture
+        .store
+        .list_messages(&fixture.channel.id, 10)
+        .await
+        .unwrap();
+    assert!(messages.is_empty(), "the refusal was stored: {messages:?}");
+    // The sender is told privately, not in the shared conversation.
+    let private = adapter.private_notes.lock().unwrap().clone();
+    assert_eq!(private.len(), 1);
+    assert_eq!(private[0].0.external_conversation_id, "mm-user-2");
+    assert!(
+        private[0].1.text.contains("asker list"),
+        "{}",
+        private[0].1.text
+    );
+    assert!(
+        adapter.delivered.lock().unwrap().is_empty(),
+        "a public fallback was posted while a private note succeeded"
+    );
+    // No account was provisioned for the refused sender.
+    assert!(fixture.store.get_user(&bridge).await.unwrap().is_none());
+    // The event id was released, so a later retry is not swallowed.
+    assert!(!fixture
+        .store
+        .integration_event_seen(&fixture.integration.id, "evt-outsider")
+        .await
+        .unwrap());
+    // The owner can see the attempt in audit.
+    let events = fixture
+        .store
+        .list_audit_events(&fixture.workspace.id, 20)
+        .await
+        .unwrap();
+    let refused = events
+        .iter()
+        .find(|event| event.action == "integration.ask_refused")
+        .expect("an ask_refused audit row");
+    assert!(refused.target.contains("Mallory"), "{}", refused.target);
+    assert!(refused.target.contains("Mattermost"), "{}", refused.target);
+
+    started.stop_all();
+}
+
+#[tokio::test]
+async fn a_private_note_falls_back_to_the_conversation_when_the_adapter_has_none() {
+    // An adapter that leaves `deliver_private` at its default cannot open a
+    // direct channel; the note goes to the conversation rather than nowhere.
+    let fixture = fixture().await;
+    let adapter = FakeAdapter::new();
+    let mut message = inbound("evt-outsider-2", "Hello?");
+    message.author = ExternalAuthor {
+        external_id: "mm-user-2".into(),
+        display_name: "Mallory".into(),
+        is_bot: false,
+    };
+    adapter.outbound.lock().unwrap().push(message);
+    let incapable = IncapableAdapter(adapter.clone());
+
+    let sink = Arc::new(
+        ChannelSink::new(
+            fixture.store.clone(),
+            ChannelService::new(fixture.store.clone(), fixture.bus.clone()),
+            fixture.integration.clone(),
+        )
+        .with_adapter(Arc::new(incapable.clone())),
+    );
+    let mut registry = Registry::new();
+    registry.register(
+        IntegrationKind::Mattermost,
+        Arc::new(move |_config| Ok(Arc::new(incapable.clone()) as Arc<dyn Integration>)),
+    );
+    let started = start_workspace(
+        &fixture.store,
+        &fixture.bus,
+        &registry,
+        sink,
+        &fixture.workspace.id,
+    )
+    .await
+    .unwrap();
+
+    wait_for_deliveries(&adapter, 1).await;
+    let delivered = adapter.delivered.lock().unwrap().clone();
+    assert_eq!(delivered.len(), 1);
+    assert_eq!(delivered[0].0.external_conversation_id, "town-square");
+    assert!(delivered[0].1.text.contains("asker list"));
+    assert!(adapter.private_notes.lock().unwrap().is_empty());
+
+    started.stop_all();
+}
+
+#[tokio::test]
+async fn a_listed_asker_is_stored_and_attributed_when_not_the_owner() {
+    let fixture = fixture().await;
+    add_owner(&fixture).await;
+    let adapter = FakeAdapter::new();
+    adapter
+        .outbound
+        .lock()
+        .unwrap()
+        .push(inbound("evt-grace", "What is the deploy status?"));
+
+    let sink = Arc::new(
+        ChannelSink::new(
+            fixture.store.clone(),
+            ChannelService::new(fixture.store.clone(), fixture.bus.clone()),
+            fixture.integration.clone(),
+        )
+        .with_adapter(Arc::new(adapter.clone())),
+    );
+    let mut registry = Registry::new();
+    let handle = adapter.clone();
+    registry.register(
+        IntegrationKind::Mattermost,
+        Arc::new(move |_config| Ok(Arc::new(handle.clone()) as Arc<dyn Integration>)),
+    );
+    let started = start_workspace(
+        &fixture.store,
+        &fixture.bus,
+        &registry,
+        sink,
+        &fixture.workspace.id,
+    )
+    .await
+    .unwrap();
+
+    wait_for_messages(&fixture.store, &fixture.channel.id, 1).await;
+    let messages = fixture
+        .store
+        .list_messages(&fixture.channel.id, 10)
+        .await
+        .unwrap();
+    assert_eq!(messages.len(), 1);
+    let Sender::User(user_id) = &messages[0].sender else {
+        panic!("expected a user sender");
+    };
+
+    // Grace is not the workspace owner, so the attribution names her and the
+    // connector; the principal resolves to the bridge account.
+    let attribution = fixture
+        .store
+        .connector_attribution(
+            &fixture.workspace.id,
+            &fixture.channel.id,
+            &cowbot_core::identity::UserId(user_id.clone()),
+        )
+        .await
+        .unwrap()
+        .expect("a non-owner bridge sender is attributed");
+    assert_eq!(attribution.name, "Grace");
+    assert_eq!(attribution.platform, IntegrationKind::Mattermost);
+    assert_eq!(attribution.line(), "asked by Grace via Mattermost");
+
+    started.stop_all();
+}
+
+#[tokio::test]
+async fn the_owner_asking_through_a_binding_is_not_attributed() {
+    // The workspace owner is always on the list, and their own asks need no
+    // attribution line.
+    let fixture = fixture().await;
+    add_owner(&fixture).await;
+    let owner_id = fixture
+        .store
+        .first_owner(&fixture.workspace.id)
+        .await
+        .unwrap()
+        .unwrap();
+    let bridge = IntegrationKind::Mattermost.bridge_user_id(&fixture.integration.id, "mm-owner");
+    // Simulate the owner having spoken through this bridge account.
+    fixture
+        .store
+        .save_integration_principal(&cowbot_core::integration::IntegrationPrincipal {
+            integration_id: fixture.integration.id.clone(),
+            external_id: "mm-owner".into(),
+            user_id: owner_id.clone(),
+            display_name: "Owner".into(),
+        })
+        .await
+        .unwrap();
+    fixture
+        .store
+        .add_integration_asker(&fixture.integration.id, "town-square", &owner_id)
+        .await
+        .unwrap();
+    let _ = bridge;
+
+    assert!(fixture
+        .store
+        .connector_attribution(&fixture.workspace.id, &fixture.channel.id, &owner_id)
+        .await
+        .unwrap()
+        .is_none());
+}
+
+#[tokio::test]
+async fn an_automation_task_from_a_connector_event_keeps_the_asker_attribution() {
+    // The P4.1 connector-event trigger closes the gap by carrying the same
+    // attribution onto the task it creates (ADR-0091).
+    let fixture = fixture().await;
+    let attribution = cowbot_core::task::AskerAttribution {
+        name: "Grace".into(),
+        platform: IntegrationKind::Mattermost,
+        user_id: IntegrationKind::Mattermost.bridge_user_id(&fixture.integration.id, "mm-user-1"),
+    };
+    let event = cowbot_service::ConnectorEvent {
+        platform: IntegrationKind::Mattermost,
+        channel_id: fixture.channel.id.clone(),
+        event_id: "evt-grace".into(),
+        author_name: "Grace".into(),
+        text: "please deploy".into(),
+        addresses_bot: true,
+        occurred_at: chrono::Utc::now(),
+        asked_by: Some(attribution.clone()),
+    };
+    assert_eq!(
+        event.asked_by.as_ref().unwrap().line(),
+        "asked by Grace via Mattermost"
     );
 }
