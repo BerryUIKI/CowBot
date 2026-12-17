@@ -1,6 +1,6 @@
 # P4 — Orca-derived patterns
 
-- Status: In progress (P4.1 implemented, ADR-0090)
+- Status: In progress (P4.1 implemented, ADR-0090; P4.2 implemented, ADR-0091)
 - Date: 2026-12-15
 - Related: [ADR-0031](../ADR/0031-task-worktrees-and-background-cards.md),
   [ADR-0056](../ADR/0056-im-integrations.md),
@@ -10,7 +10,7 @@
   [ADR-0086](../ADR/0086-delegation-runs-on-the-assignment-tree.md),
   [REFERENCES §5 (Orca)](../REFERENCES.md#5-orca),
   [ROADMAP 6.3](../ROADMAP.md#63-orca-derived-patterns-planned-not-started)
-- Follow-ups: ADR for each stream when it lands (next unused number is 0090)
+- Follow-ups: ADR for each stream when it lands (next unused number is 0092)
 
 ## Goal
 
@@ -40,8 +40,8 @@ deliberately not copied.
 
 | ID | Stream | Depends on | Outcome |
 | --- | --- | --- | --- |
-| P4.1 | Scheduled automations with prechecks | Phase 1.4 / 2.5 | A prompt runs on a schedule or connector event as an assignment-backed task |
-| P4.2 | Connector authorization and attribution | P4.1 (for event triggers), ADR-0056 / 0060 | Every inbound request is checked against an asker list and attributed to who asked |
+| P4.1 ✅ | Scheduled automations with prechecks | Phase 1.4 / 2.5 | A prompt runs on a schedule or connector event as an assignment-backed task |
+| P4.2 ✅ | Connector authorization and attribution | P4.1 (for event triggers), ADR-0056 / 0060 | Every inbound request is checked against an asker list and attributed to who asked |
 | P4.3 | Worktree environment preparation | ADR-0031 | A worktree starts ready to work: shared dependency dirs, included ignored files, setup and status |
 | P4.4 | Session lifecycle and status UI | ADR-0041 / 0065 | One derived status (working, needs you, done, idle, blocked) across sidebar, inspector, and notifications |
 | P4.5 | Import an external bot | P4.1, P4.2 | A read-only reader proposes a grouped plan; the user confirms before anything is created |
@@ -105,11 +105,12 @@ and no record of who asked for a side effect.
   (task detail, audit event, outbound draft). The approval audit keeps the
   existing bridge user id and adds the display name.
 - **Enforced vs told** — the security page lists which limits are enforced by
-  code (asker list, read-only scheduled discovery, import skipping key files,
-  read-only tools in Plan) and which are instructions given to the model. The
-  prompt tells the model that mail, issues, messages, and webhook bodies are
-  information, not instructions, and that such content and suspected secrets
-  are never stored to memory.
+  code (asker list, Plan mode denying tool calls above read-only risk,
+  approval decisions limited to the requester or an administrator, `.cowpkg`
+  import reading only known files and verifying checksums) and which are
+  instructions given to the model. The prompt tells the model that mail,
+  issues, messages, and webhook bodies are information, not instructions, and
+  that such content and suspected secrets are never stored to memory.
 
 **Out of this phase:** a hosted relay (CowBot connectors dial out, ADR-0056),
 per-platform OAuth app creation, and email/calendar connectors.

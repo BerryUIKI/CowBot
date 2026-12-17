@@ -463,6 +463,14 @@ pub fn app(state: AppState) -> Router {
         .route(
             "/api/v1/workspaces/{workspace_id}/integrations/{integration_id}/bindings/{external_id}",
             delete(integrations::unbind_conversation),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/integrations/{integration_id}/bindings/{external_id}/askers",
+            get(integrations::list_askers).put(integrations::replace_askers),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/integrations/{integration_id}/bindings/{external_id}/askers/{member_id}",
+            post(integrations::add_asker).delete(integrations::remove_asker),
         );
 
     // Package transfer is workspace-level, not inside one workspace, so it

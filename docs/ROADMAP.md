@@ -29,7 +29,7 @@ This roadmap sequences the work from the current foundation to a self-hosted, ch
 | **Phase 3** | Extensibility and Ecosystem | Docker sandbox, knowledge bases, integrations, plugins/MCP, marketplace, enterprise features |
 | **Phase 4** | Orca-derived Patterns | Scheduled automations, connector authorization, worktree environment preparation, session status UI, external bot import, source ratchets |
 
-No calendar dates are committed; a phase ships when its exit criteria are met. Phase 0 and Phase 1 are complete. Phase 2 is in progress: milestones 2.1–2.5 are implemented, and the open items are tracked in the section below. Phase 4 (section 6.3) is in progress: milestone 4.1 is implemented; 4.2–4.6 are planned.
+No calendar dates are committed; a phase ships when its exit criteria are met. Phase 0 and Phase 1 are complete. Phase 2 is in progress: milestones 2.1–2.5 are implemented, and the open items are tracked in the section below. Phase 4 (section 6.3) is in progress: milestones 4.1 and 4.2 are implemented; 4.3–4.6 are planned.
 
 ---
 
@@ -330,7 +330,7 @@ The patterns accepted from reviewing [stablyai/orca](https://github.com/stablyai
 | ID | Workstream | Key Deliverables | Depends On |
 | --- | --- | --- | --- |
 | 4.1 ✅ | Scheduled automations | A named automation with scheduled presets / cron / RRULE and timezone, precheck command with `skipped_precheck`, run history, connector-event triggers, missed-run grace; every run enqueues one root assignment so budgets, approvals, and audit are reused | 1.4, 2.5 |
-| 4.2 | Connector authorization and attribution | Per-integration **who can ask** list; `asked by <name> via <connector>` attribution on actions; enforced-vs-instructed security notes and prompt-injection rules | 4.1, ADR-0056, ADR-0060 |
+| 4.2 ✅ | Connector authorization and attribution | Per-binding **who can ask** list with a private refusal note; `asked by <name> via <connector>` attribution on tasks, approval prompts, and audit; Settings → Security enforced-vs-told notes and prompt-injection rules | 4.1, ADR-0056, ADR-0060, ADR-0091 |
 | 4.3 | Worktree environment preparation | Shared dependency directories, `.worktreeinclude` copies, setup/archive scripts from repo config, worktree status comment; user or agent enables a worktree for one session manually or automatically | ADR-0031 |
 | 4.4 | Session lifecycle and status UI | Derived session status (working, needs you, done, idle, blocked), status glyphs on sidebar and inspector, small board, unread bell and per-workspace mute, notifications beyond two events | ADR-0041, ADR-0065 |
 | 4.5 | External bot import | Read-only reader for another bot's folder, grouped review plan (Comes over / Changes / Stays behind), imported automations paused, update mode, key and session files skipped | 4.1, 4.2 |

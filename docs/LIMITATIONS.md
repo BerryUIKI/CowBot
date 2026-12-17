@@ -241,13 +241,18 @@ tracked.
   tick while the desktop app is open (a slept-through slot runs once or is
   recorded as `skipped_missed` within the grace); a deployment without
   `COWBOT_SERVER_LLM_*` stores automations but runs none. Automations are not
-  yet part of `.cowpkg`, have no per-automation quota, and connector-event
-  triggers have no per-connector asker list yet (P4.2).
-- **Connectors have no per-integration asker list and no attribution line.** A
-  bound IM account can ask the bot whatever the binding's channel allows;
-  approvals are limited to the requesting account or a workspace admin
-  (ADR-0060), and an action requested by another person records only the bridge
-  user id, not `asked by <name> via <connector>`. Planned as P4.2.
+  yet part of `.cowpkg` and have no per-automation quota.
+- **Connector authorization is per binding and enforced per process.** A
+  binding's asker list is checked when an inbound IM message reaches the
+  pipeline, so a sender outside it cannot store a message, start a turn, or
+  decide an approval card in that room. The desktop has no tool to add an asker
+  from the refusal note itself: the workspace owner or an administrator edits
+  the list in Settings → Integrations. The private refusal note requires the
+  platform to open a direct channel; when it cannot, the note goes to the
+  conversation. Attribution covers channel-turn tasks, conversation-turn tasks,
+  automation tasks from connector events, approval audit targets, and IM
+  approval cards; an outbound mirrored reply carries no attribution line of its
+  own.
 - **A worktree starts as a bare checkout.** It has none of the setup Orca gives
   a new worktree: no shared `node_modules`/`.cache` directories, no
   `.worktreeinclude` copies of ignored files such as `.env`, no setup or archive

@@ -16,7 +16,7 @@ use axum::Json;
 use chrono::{DateTime, Utc};
 use cowbot_core::agent::AgentId;
 use cowbot_core::channel::ChannelId;
-use cowbot_core::identity::WorkspaceId;
+use cowbot_core::identity::{UserId, WorkspaceId};
 use cowbot_core::integration::{
     IntegrationBinding, IntegrationId, IntegrationKind, IntegrationRecord, NewIntegration,
 };
@@ -65,6 +65,20 @@ pub struct BindingBody {
     pub health: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub health_detail: Option<String>,
+    /// Everyone who may ask through this binding: the workspace owner first,
+    /// then the named askers (ADR-0091).
+    #[serde(default)]
+    pub askers: Vec<AskerBody>,
+}
+
+/// One person allowed to ask through a binding, as the API reads it.
+#[derive(Debug, Clone, Serialize)]
+pub struct AskerBody {
+    pub user_id: String,
+    pub name: String,
+    /// True for the workspace owner, who is always allowed and cannot be
+    /// removed from the list (ADR-0091).
+    pub owner: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -242,7 +256,11 @@ pub async fn list_bindings(
         .store
         .list_integration_bindings(&integration_id)
         .await?;
-    Ok(Json(bindings.into_iter().map(binding_body).collect()))
+    let mut result = Vec::with_capacity(bindings.len());
+    for binding in bindings {
+        result.push(binding_body_with_askers(&state, &workspace_id, binding).await?);
+    }
+    Ok(Json(result))
 }
 
 /// Bind a platform conversation to a channel.
@@ -319,7 +337,7 @@ pub async fn bind_conversation(
     // and hears nothing until the next restart; asking here puts the answer in
     // the response they are looking at.
     let health = binding_health(&state, &integration_id, &binding.external_id).await;
-    let mut body = binding_body(binding);
+    let mut body = binding_body_with_askers(&state, &workspace_id, binding).await?;
     if let Some(health) = health {
         body.health = Some(health_name(&health).to_string());
         body.health_detail = health.problem().map(str::to_string);
@@ -420,5 +438,270 @@ fn binding_body(binding: IntegrationBinding) -> BindingBody {
         agent_id: binding.agent_id.map(|agent| agent.0),
         health: None,
         health_detail: None,
+        askers: Vec::new(),
     }
+}
+
+/// Attach the asker list to a binding body.
+async fn binding_body_with_askers(
+    state: &AppState,
+    workspace_id: &WorkspaceId,
+    binding: IntegrationBinding,
+) -> Result<BindingBody, ApiError> {
+    let mut body = binding_body(binding);
+    body.askers =
+        asker_bodies(state, workspace_id, &body.integration_id, &body.external_id).await?;
+    Ok(body)
+}
+
+async fn asker_bodies(
+    state: &AppState,
+    workspace_id: &WorkspaceId,
+    integration_id: &str,
+    external_id: &str,
+) -> Result<Vec<AskerBody>, ApiError> {
+    let integration_id = IntegrationId::new(integration_id);
+    let mut result = Vec::new();
+    if let Some(owner_id) = state.store.first_owner(workspace_id).await? {
+        let name = state
+            .store
+            .get_user(&owner_id)
+            .await?
+            .map(|user| user.name)
+            .unwrap_or_else(|| owner_id.0.clone());
+        result.push(AskerBody {
+            user_id: owner_id.0.clone(),
+            name,
+            owner: true,
+        });
+    }
+    for user_id in state
+        .store
+        .list_integration_askers(&integration_id, external_id)
+        .await?
+    {
+        let name = state
+            .store
+            .get_user(&user_id)
+            .await?
+            .map(|user| user.name)
+            .unwrap_or_else(|| user_id.0.clone());
+        result.push(AskerBody {
+            user_id: user_id.0,
+            name,
+            owner: false,
+        });
+    }
+    Ok(result)
+}
+
+/// The asker list of one binding.
+pub async fn list_askers(
+    State(state): State<AppState>,
+    user: AuthenticatedUser,
+    Path((workspace_id, integration_id, external_id)): Path<(String, String, String)>,
+) -> Result<Json<Vec<AskerBody>>, ApiError> {
+    let workspace_id = WorkspaceId::new(workspace_id);
+    require_member(&state, &user, &workspace_id).await?;
+    let integration_id = require_integration(&state, &workspace_id, &integration_id).await?;
+    if state
+        .store
+        .integration_binding(&integration_id, &external_id)
+        .await?
+        .is_none()
+    {
+        return Err(ApiError::not_found("the binding was not found"));
+    }
+    Ok(Json(
+        asker_bodies(&state, &workspace_id, &integration_id.0, &external_id).await?,
+    ))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct AskersRequest {
+    pub user_ids: Vec<String>,
+}
+
+/// Replace a binding's asker list.
+///
+/// The owner is always allowed and is therefore neither required nor removable;
+/// a body naming only the owner clears every optional asker. Every named user
+/// must be a member of this workspace — another workspace's account is a `404`
+/// rather than a silent admission.
+pub async fn replace_askers(
+    State(state): State<AppState>,
+    user: AuthenticatedUser,
+    Path((workspace_id, integration_id, external_id)): Path<(String, String, String)>,
+    Json(body): Json<AskersRequest>,
+) -> Result<Json<Vec<AskerBody>>, ApiError> {
+    let workspace_id = WorkspaceId::new(workspace_id);
+    let role = require_member(&state, &user, &workspace_id).await?;
+    if !role.can_administer() {
+        return Err(ApiError::forbidden(
+            "your role does not allow changing a binding's asker list",
+        ));
+    }
+    let integration_id = require_integration(&state, &workspace_id, &integration_id).await?;
+    if state
+        .store
+        .integration_binding(&integration_id, &external_id)
+        .await?
+        .is_none()
+    {
+        return Err(ApiError::not_found("the binding was not found"));
+    }
+    let owner = state.store.first_owner(&workspace_id).await?;
+    let mut user_ids = Vec::new();
+    for raw in &body.user_ids {
+        let id = UserId::new(raw.trim());
+        if id.0.is_empty() || Some(&id) == owner.as_ref() {
+            continue;
+        }
+        if state
+            .store
+            .get_membership(&id, &workspace_id)
+            .await?
+            .is_none()
+        {
+            return Err(ApiError::not_found("the member was not found"));
+        }
+        if !user_ids.contains(&id) {
+            user_ids.push(id);
+        }
+    }
+    let (added, removed) = state
+        .store
+        .replace_integration_askers(&integration_id, &external_id, &user_ids)
+        .await?;
+    for id in added {
+        audit(
+            &state,
+            &workspace_id,
+            &user.user.id.0,
+            "integration.asker_added",
+            format!("{}:{external_id}:{}", integration_id.0, id.0),
+        )
+        .await?;
+    }
+    for id in removed {
+        audit(
+            &state,
+            &workspace_id,
+            &user.user.id.0,
+            "integration.asker_removed",
+            format!("{}:{external_id}:{}", integration_id.0, id.0),
+        )
+        .await?;
+    }
+    Ok(Json(
+        asker_bodies(&state, &workspace_id, &integration_id.0, &external_id).await?,
+    ))
+}
+
+/// Add one asker to a binding.
+pub async fn add_asker(
+    State(state): State<AppState>,
+    user: AuthenticatedUser,
+    Path((workspace_id, integration_id, external_id, member_id)): Path<(
+        String,
+        String,
+        String,
+        String,
+    )>,
+) -> Result<Json<Vec<AskerBody>>, ApiError> {
+    let workspace_id = WorkspaceId::new(workspace_id);
+    let role = require_member(&state, &user, &workspace_id).await?;
+    if !role.can_administer() {
+        return Err(ApiError::forbidden(
+            "your role does not allow changing a binding's asker list",
+        ));
+    }
+    let integration_id = require_integration(&state, &workspace_id, &integration_id).await?;
+    if state
+        .store
+        .integration_binding(&integration_id, &external_id)
+        .await?
+        .is_none()
+    {
+        return Err(ApiError::not_found("the binding was not found"));
+    }
+    let member_id = UserId::new(member_id);
+    if state
+        .store
+        .get_membership(&member_id, &workspace_id)
+        .await?
+        .is_none()
+    {
+        return Err(ApiError::not_found("the member was not found"));
+    }
+    if state
+        .store
+        .add_integration_asker(&integration_id, &external_id, &member_id)
+        .await?
+    {
+        audit(
+            &state,
+            &workspace_id,
+            &user.user.id.0,
+            "integration.asker_added",
+            format!("{}:{external_id}:{}", integration_id.0, member_id.0),
+        )
+        .await?;
+    }
+    Ok(Json(
+        asker_bodies(&state, &workspace_id, &integration_id.0, &external_id).await?,
+    ))
+}
+
+/// Remove one asker from a binding. The workspace owner cannot be removed.
+pub async fn remove_asker(
+    State(state): State<AppState>,
+    user: AuthenticatedUser,
+    Path((workspace_id, integration_id, external_id, member_id)): Path<(
+        String,
+        String,
+        String,
+        String,
+    )>,
+) -> Result<Json<Vec<AskerBody>>, ApiError> {
+    let workspace_id = WorkspaceId::new(workspace_id);
+    let role = require_member(&state, &user, &workspace_id).await?;
+    if !role.can_administer() {
+        return Err(ApiError::forbidden(
+            "your role does not allow changing a binding's asker list",
+        ));
+    }
+    let integration_id = require_integration(&state, &workspace_id, &integration_id).await?;
+    if state
+        .store
+        .integration_binding(&integration_id, &external_id)
+        .await?
+        .is_none()
+    {
+        return Err(ApiError::not_found("the binding was not found"));
+    }
+    let member_id = UserId::new(member_id);
+    if state.store.first_owner(&workspace_id).await?.as_ref() == Some(&member_id) {
+        return Err(ApiError::bad_request(
+            "the workspace owner always may ask and cannot be removed",
+        ));
+    }
+    if !state
+        .store
+        .remove_integration_asker(&integration_id, &external_id, &member_id)
+        .await?
+    {
+        return Err(ApiError::not_found("that asker was not on the list"));
+    }
+    audit(
+        &state,
+        &workspace_id,
+        &user.user.id.0,
+        "integration.asker_removed",
+        format!("{}:{external_id}:{}", integration_id.0, member_id.0),
+    )
+    .await?;
+    Ok(Json(
+        asker_bodies(&state, &workspace_id, &integration_id.0, &external_id).await?,
+    ))
 }

@@ -48,7 +48,7 @@ use serde_json::{json, Value};
 use tokio::sync::mpsc;
 
 use crate::{
-    AgentUpdate, BindingHealthView, BindingView, Client, ClientSession, ClientUser,
+    AgentUpdate, AskerView, BindingHealthView, BindingView, Client, ClientSession, ClientUser,
     ConversationPreview, CreditStatement, CreditView, EventStream, IntegrationView, InviteGrant,
     InviteView, LedgerEntryView, MemberView, MemoryFilter, MemoryNotes, MemorySave,
     MemorySettingsUpdate, MemoryUpdate, NewBinding, NewConversation, NewIntegrationRequest,
@@ -1758,6 +1758,67 @@ impl Client for RemoteClient {
         .await
     }
 
+    async fn list_integration_askers(
+        &self,
+        id: &IntegrationId,
+        external_id: &str,
+    ) -> CowResult<Vec<AskerView>> {
+        let body = self
+            .request::<Vec<AskerBody>>(
+                Method::GET,
+                self.workspace_path(&format!(
+                    "/integrations/{}/bindings/{}/askers",
+                    id.0,
+                    urlencode(external_id)
+                )),
+                None,
+            )
+            .await?;
+        Ok(body.into_iter().map(AskerView::from).collect())
+    }
+
+    async fn add_integration_asker(
+        &self,
+        id: &IntegrationId,
+        external_id: &str,
+        user_id: &UserId,
+    ) -> CowResult<Vec<AskerView>> {
+        let body = self
+            .request::<Vec<AskerBody>>(
+                Method::POST,
+                self.workspace_path(&format!(
+                    "/integrations/{}/bindings/{}/askers/{}",
+                    id.0,
+                    urlencode(external_id),
+                    urlencode(&user_id.0)
+                )),
+                None,
+            )
+            .await?;
+        Ok(body.into_iter().map(AskerView::from).collect())
+    }
+
+    async fn remove_integration_asker(
+        &self,
+        id: &IntegrationId,
+        external_id: &str,
+        user_id: &UserId,
+    ) -> CowResult<Vec<AskerView>> {
+        let body = self
+            .request::<Vec<AskerBody>>(
+                Method::DELETE,
+                self.workspace_path(&format!(
+                    "/integrations/{}/bindings/{}/askers/{}",
+                    id.0,
+                    urlencode(external_id),
+                    urlencode(&user_id.0)
+                )),
+                None,
+            )
+            .await?;
+        Ok(body.into_iter().map(AskerView::from).collect())
+    }
+
     async fn list_automations(&self) -> CowResult<Vec<Automation>> {
         self.request(Method::GET, self.workspace_path("/automations"), None)
             .await
@@ -2005,6 +2066,26 @@ struct BindingBody {
     health: Option<String>,
     #[serde(default)]
     health_detail: Option<String>,
+    #[serde(default)]
+    askers: Vec<AskerBody>,
+}
+
+#[derive(Debug, Deserialize)]
+struct AskerBody {
+    user_id: String,
+    name: String,
+    #[serde(default)]
+    owner: bool,
+}
+
+impl From<AskerBody> for AskerView {
+    fn from(body: AskerBody) -> Self {
+        Self {
+            user_id: UserId::new(body.user_id),
+            name: body.name,
+            owner: body.owner,
+        }
+    }
 }
 
 impl From<BindingBody> for BindingView {
@@ -2018,6 +2099,7 @@ impl From<BindingBody> for BindingView {
                 status,
                 detail: body.health_detail,
             }),
+            askers: body.askers.into_iter().map(AskerView::from).collect(),
         }
     }
 }

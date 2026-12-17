@@ -89,7 +89,7 @@ pub fn latest_database_schema_version() -> i64 {
 }
 
 use crate::{
-    AgentUpdate, BindingView, Client, ClientSession, ClientUser, ConversationSummary,
+    AgentUpdate, AskerView, BindingView, Client, ClientSession, ClientUser, ConversationSummary,
     CreditStatement, CreditView, EventStream, IntegrationView, InviteGrant, InviteView, MemberView,
     MemoryFilter, MemoryNotes, MemorySave, MemorySettingsUpdate, MemoryUpdate, NewBinding,
     NewConversation, NewIntegrationRequest, NewMemory, NewTask, NoteSave, RecalledMemory,
@@ -1602,7 +1602,11 @@ impl Client for LocalClient {
 
     async fn list_integration_bindings(&self, id: &IntegrationId) -> CowResult<Vec<BindingView>> {
         let bindings = self.store.list_integration_bindings(id).await?;
-        Ok(bindings.into_iter().map(binding_view).collect())
+        let mut views = Vec::with_capacity(bindings.len());
+        for binding in bindings {
+            views.push(self.binding_view_with_askers(binding).await?);
+        }
+        Ok(views)
     }
 
     async fn bind_integration_channel(
@@ -1645,7 +1649,7 @@ impl Client for LocalClient {
             agent_id: binding.agent_id.clone(),
         };
         self.store.bind_integration_channel(&stored).await?;
-        Ok(binding_view(stored))
+        self.binding_view_with_askers(stored).await
     }
 
     async fn unbind_integration_channel(
@@ -1661,6 +1665,55 @@ impl Client for LocalClient {
             return Err(CowError::NotFound("the binding was not found".into()));
         }
         Ok(())
+    }
+
+    async fn list_integration_askers(
+        &self,
+        id: &IntegrationId,
+        external_id: &str,
+    ) -> CowResult<Vec<AskerView>> {
+        self.require_binding(id, external_id).await?;
+        self.asker_views(&self.session.workspace.id, id, external_id)
+            .await
+    }
+
+    async fn add_integration_asker(
+        &self,
+        id: &IntegrationId,
+        external_id: &str,
+        user_id: &UserId,
+    ) -> CowResult<Vec<AskerView>> {
+        self.require_binding(id, external_id).await?;
+        self.require_workspace_member(user_id).await?;
+        self.store
+            .add_integration_asker(id, external_id, user_id)
+            .await?;
+        self.asker_views(&self.session.workspace.id, id, external_id)
+            .await
+    }
+
+    async fn remove_integration_asker(
+        &self,
+        id: &IntegrationId,
+        external_id: &str,
+        user_id: &UserId,
+    ) -> CowResult<Vec<AskerView>> {
+        self.require_binding(id, external_id).await?;
+        let owner = self.store.first_owner(&self.session.workspace.id).await?;
+        if owner.as_ref() == Some(user_id) {
+            return Err(CowError::Config(
+                "the workspace owner always may ask and cannot be removed".into(),
+            ));
+        }
+        if !self
+            .store
+            .remove_integration_asker(id, external_id, user_id)
+            .await?
+        {
+            return Err(CowError::NotFound("that asker was not on the list".into()));
+        }
+        self.asker_views(&self.session.workspace.id, id, external_id)
+            .await
     }
 
     async fn list_automations(&self) -> CowResult<Vec<Automation>> {
@@ -1744,6 +1797,89 @@ fn binding_view(binding: IntegrationBinding) -> BindingView {
         agent_id: binding.agent_id,
         // A local workspace starts no adapter, so there is nothing to ask.
         health: None,
+        askers: Vec::new(),
+    }
+}
+
+impl LocalClient {
+    async fn binding_view_with_askers(
+        &self,
+        binding: IntegrationBinding,
+    ) -> CowResult<BindingView> {
+        let askers = self
+            .asker_views(
+                &self.session.workspace.id,
+                &binding.integration_id,
+                &binding.external_id,
+            )
+            .await?;
+        Ok(BindingView {
+            askers,
+            ..binding_view(binding)
+        })
+    }
+
+    async fn asker_views(
+        &self,
+        workspace_id: &WorkspaceId,
+        integration_id: &IntegrationId,
+        external_id: &str,
+    ) -> CowResult<Vec<AskerView>> {
+        let mut views = Vec::new();
+        if let Some(owner_id) = self.store.first_owner(workspace_id).await? {
+            let name = self
+                .store
+                .get_user(&owner_id)
+                .await?
+                .map(|user| user.name)
+                .unwrap_or_else(|| owner_id.0.clone());
+            views.push(AskerView {
+                user_id: owner_id,
+                name,
+                owner: true,
+            });
+        }
+        for user_id in self
+            .store
+            .list_integration_askers(integration_id, external_id)
+            .await?
+        {
+            let name = self
+                .store
+                .get_user(&user_id)
+                .await?
+                .map(|user| user.name)
+                .unwrap_or_else(|| user_id.0.clone());
+            views.push(AskerView {
+                user_id,
+                name,
+                owner: false,
+            });
+        }
+        Ok(views)
+    }
+
+    async fn require_binding(&self, id: &IntegrationId, external_id: &str) -> CowResult<()> {
+        if self
+            .store
+            .integration_binding(id, external_id)
+            .await?
+            .is_none()
+        {
+            return Err(CowError::NotFound("the binding was not found".into()));
+        }
+        Ok(())
+    }
+
+    async fn require_workspace_member(&self, user_id: &UserId) -> CowResult<()> {
+        let member = self
+            .store
+            .get_membership(user_id, &self.session.workspace.id)
+            .await?;
+        if member.is_none() {
+            return Err(CowError::NotFound("the member was not found".into()));
+        }
+        Ok(())
     }
 }
 
@@ -1885,6 +2021,77 @@ mod tests {
             .unwrap()
             .is_empty());
         let _ = workspace_id;
+    }
+
+    #[tokio::test]
+    async fn a_local_client_manages_a_bindings_asker_list() {
+        let store = Store::connect_in_memory().await.unwrap();
+        let client = LocalClient::initialize(store, EventBus::default_bus())
+            .await
+            .unwrap();
+        let workspace_id = client.session.workspace.id.clone();
+        let integration = client
+            .create_integration(&NewIntegrationRequest {
+                kind: IntegrationKind::Slack,
+                label: "Bot".into(),
+                config: json!({ "bot_token": "xoxb-secret" }),
+            })
+            .await
+            .unwrap();
+        let channel = client.create_channel("support", "").await.unwrap();
+        let binding = client
+            .bind_integration_channel(
+                &integration.id,
+                &NewBinding {
+                    external_id: "C024".into(),
+                    channel_id: channel.id.clone(),
+                    agent_id: None,
+                },
+            )
+            .await
+            .unwrap();
+        // The owner is listed first and is the only default asker.
+        assert_eq!(binding.askers.len(), 1);
+        assert!(binding.askers[0].owner);
+        assert_eq!(binding.askers[0].user_id, client.session.user.id);
+
+        // A second member can be added and removed.
+        let member = cowbot_core::identity::User::new("Grace", "grace@example.test", "");
+        client.store.create_user(&member).await.unwrap();
+        client
+            .store
+            .add_member(&cowbot_core::identity::Membership::new(
+                member.id.clone(),
+                workspace_id,
+                cowbot_core::identity::Role::Member,
+            ))
+            .await
+            .unwrap();
+        let listed = client
+            .add_integration_asker(&integration.id, "C024", &member.id)
+            .await
+            .unwrap();
+        assert_eq!(listed.len(), 2);
+        let grace = listed
+            .iter()
+            .find(|asker| asker.user_id == member.id)
+            .expect("the added asker is listed");
+        assert_eq!(grace.name, "Grace");
+        assert!(!grace.owner);
+
+        // The owner cannot be removed.
+        let error = client
+            .remove_integration_asker(&integration.id, "C024", &client.session.user.id)
+            .await
+            .unwrap_err();
+        assert!(error.to_string().contains("owner"), "{error}");
+
+        let listed = client
+            .remove_integration_asker(&integration.id, "C024", &member.id)
+            .await
+            .unwrap();
+        assert_eq!(listed.len(), 1);
+        assert!(listed[0].owner);
     }
 
     #[tokio::test]

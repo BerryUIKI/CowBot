@@ -232,6 +232,34 @@ impl Rest {
         Ok(body)
     }
 
+    /// A direct channel between the bot and one user.
+    ///
+    /// Mattermost treats a DM as an ordinary channel with two members: asking
+    /// for the channel between the bot and `user_id` creates or returns it. Used
+    /// to send a refusal privately rather than into a shared room (ADR-0091).
+    pub async fn direct_channel_with(&self, user_id: &str) -> CowResult<String> {
+        let body = serde_json::json!([user_id]);
+        let response = self
+            .http
+            .post(self.config.api("/channels/direct"))
+            .bearer_auth(self.token())
+            .timeout(REQUEST_TIMEOUT)
+            .json(&body)
+            .send()
+            .await
+            .map_err(transport)?;
+        let status = response.status();
+        if !status.is_success() {
+            return Err(rejected("opening a direct channel", status, response).await);
+        }
+        #[derive(serde::Deserialize)]
+        struct Channel {
+            id: String,
+        }
+        let channel: Channel = response.json().await.map_err(transport)?;
+        Ok(channel.id)
+    }
+
     /// Post a message, optionally in a thread.
     pub async fn create_post(
         &self,

@@ -210,6 +210,18 @@ pub struct BindingView {
     /// into N round trips; the startup check posts a notice into the channel
     /// instead.
     pub health: Option<BindingHealthView>,
+    /// Everyone allowed to ask through this binding (ADR-0091): the workspace
+    /// owner, then the named askers.
+    pub askers: Vec<AskerView>,
+}
+
+/// One person allowed to ask through a binding.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct AskerView {
+    pub user_id: UserId,
+    pub name: String,
+    /// True for the workspace owner, who is always allowed.
+    pub owner: bool,
 }
 
 /// An adapter's verdict on one binding.
@@ -702,6 +714,26 @@ pub trait Client: Send + Sync {
         id: &IntegrationId,
         external_id: &str,
     ) -> CowResult<()>;
+    /// The people allowed to ask through one binding (ADR-0091).
+    async fn list_integration_askers(
+        &self,
+        id: &IntegrationId,
+        external_id: &str,
+    ) -> CowResult<Vec<AskerView>>;
+    /// Add one workspace member to a binding's asker list.
+    async fn add_integration_asker(
+        &self,
+        id: &IntegrationId,
+        external_id: &str,
+        user_id: &UserId,
+    ) -> CowResult<Vec<AskerView>>;
+    /// Remove one asker from a binding's asker list.
+    async fn remove_integration_asker(
+        &self,
+        id: &IntegrationId,
+        external_id: &str,
+        user_id: &UserId,
+    ) -> CowResult<Vec<AskerView>>;
 
     /// The workspace's automations (ADR-0090).
     async fn list_automations(&self) -> CowResult<Vec<Automation>>;

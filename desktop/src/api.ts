@@ -18,6 +18,7 @@ import type {
   PresetFields,
   AssignmentEvent,
   AuditEvent,
+  AskerView,
   BindingView,
   Channel,
   ChannelMessage,
@@ -445,6 +446,37 @@ export function unbindIntegrationChannel(
   externalId: string,
 ): Promise<void> {
   return invoke<void>("unbind_integration_channel", { integrationId, externalId });
+}
+
+export function listIntegrationAskers(
+  integrationId: string,
+  externalId: string,
+): Promise<AskerView[]> {
+  return invoke<AskerView[]>("list_integration_askers", { integrationId, externalId });
+}
+
+export function addIntegrationAsker(
+  integrationId: string,
+  externalId: string,
+  userId: string,
+): Promise<AskerView[]> {
+  return invoke<AskerView[]>("add_integration_asker", {
+    integrationId,
+    externalId,
+    userId,
+  });
+}
+
+export function removeIntegrationAsker(
+  integrationId: string,
+  externalId: string,
+  userId: string,
+): Promise<AskerView[]> {
+  return invoke<AskerView[]>("remove_integration_asker", {
+    integrationId,
+    externalId,
+    userId,
+  });
 }
 
 export function listTemplates(): Promise<TemplateDocument[]> {

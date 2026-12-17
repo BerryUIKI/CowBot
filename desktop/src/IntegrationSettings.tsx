@@ -2,18 +2,21 @@ import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
 
 import {
+  addIntegrationAsker,
   bindIntegrationChannel,
   createIntegration,
+  getMembers,
   listChannels,
   listIntegrationBindings,
   listIntegrations,
+  removeIntegrationAsker,
   revokeIntegration,
   unbindIntegrationChannel,
 } from "./api";
 import { errorMessage } from "./errors";
 import { useI18n } from "./i18n";
 import SelectMenu from "./SelectMenu";
-import type { BindingView, Channel, IntegrationView } from "./types";
+import type { BindingView, Channel, IntegrationView, MemberView } from "./types";
 import type { IntegrationKind } from "./generated/index";
 
 /**
@@ -49,6 +52,7 @@ export default function IntegrationSettings() {
   const { t } = useI18n();
   const [integrations, setIntegrations] = useState<IntegrationView[] | null>(null);
   const [channels, setChannels] = useState<Channel[]>([]);
+  const [members, setMembers] = useState<MemberView[]>([]);
   const [bindings, setBindings] = useState<Record<string, BindingView[]>>({});
   const [expanded, setExpanded] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -66,9 +70,14 @@ export default function IntegrationSettings() {
   const [agentId, setAgentId] = useState("");
 
   const refresh = useCallback(async () => {
-    const [listed, channelList] = await Promise.all([listIntegrations(), listChannels()]);
+    const [listed, channelList, memberList] = await Promise.all([
+      listIntegrations(),
+      listChannels(),
+      getMembers().catch(() => [] as MemberView[]),
+    ]);
     setIntegrations(listed);
     setChannels(channelList);
+    setMembers(memberList);
   }, []);
 
   useEffect(() => {
@@ -165,6 +174,35 @@ export default function IntegrationSettings() {
     try {
       await revokeIntegration(integrationId);
       await refresh();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function addAsker(integrationId: string, external: string, userId: string) {
+    if (!userId) return;
+    setError(null);
+    setNotice(null);
+    setBusy(`asker:${external}:${userId}`);
+    try {
+      await addIntegrationAsker(integrationId, external, userId);
+      await loadBindings(integrationId);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function removeAsker(integrationId: string, external: string, userId: string) {
+    setError(null);
+    setNotice(null);
+    setBusy(`asker:${external}:${userId}`);
+    try {
+      await removeIntegrationAsker(integrationId, external, userId);
+      await loadBindings(integrationId);
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -274,6 +312,72 @@ export default function IntegrationSettings() {
                                 ? t("settings.integrations.unbinding")
                                 : t("settings.integrations.unbind")}
                             </button>
+                            <div className="integration-askers">
+                              <span className="settings-hint">
+                                {t("settings.integrations.askersHint")}
+                              </span>
+                              <ul className="integration-asker-list">
+                                {binding.askers.map((asker) => (
+                                  <li key={asker.user_id} className="integration-asker">
+                                    <span>
+                                      {asker.name}
+                                      {asker.owner
+                                        ? ` · ${t("settings.integrations.askerOwner")}`
+                                        : ""}
+                                    </span>
+                                    {asker.owner ? null : (
+                                      <button
+                                        type="button"
+                                        className="ghost-button"
+                                        disabled={busy !== null}
+                                        onClick={() =>
+                                          void removeAsker(
+                                            entry.id,
+                                            binding.external_id,
+                                            asker.user_id,
+                                          )
+                                        }
+                                      >
+                                        {t("settings.integrations.askerRemove")}
+                                      </button>
+                                    )}
+                                  </li>
+                                ))}
+                              </ul>
+                              {retired ? null : (
+                                <label>
+                                  {t("settings.integrations.askerAddLabel")}
+                                  <select
+                                    value=""
+                                    aria-label={t("settings.integrations.askerAddLabel")}
+                                    disabled={busy !== null}
+                                    onChange={(event) =>
+                                      void addAsker(
+                                        entry.id,
+                                        binding.external_id,
+                                        event.target.value,
+                                      )
+                                    }
+                                  >
+                                    <option value="">
+                                      {t("settings.integrations.askerAddPlaceholder")}
+                                    </option>
+                                    {members
+                                      .filter(
+                                        (member) =>
+                                          !binding.askers.some(
+                                            (asker) => asker.user_id === member.user_id,
+                                          ),
+                                      )
+                                      .map((member) => (
+                                        <option key={member.user_id} value={member.user_id}>
+                                          {member.name}
+                                        </option>
+                                      ))}
+                                  </select>
+                                </label>
+                              )}
+                            </div>
                           </li>
                         ))}
                       </ul>

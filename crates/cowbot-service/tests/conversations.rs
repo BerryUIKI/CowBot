@@ -2969,3 +2969,67 @@ async fn a_side_question_tool_call_records_an_approval_when_the_policy_asks() {
     // a card the UI would show forever.
     assert_eq!(mine.status, cowbot_core::approval::ApprovalStatus::Expired);
 }
+
+#[tokio::test]
+async fn a_conversation_turn_from_a_bridge_asker_records_who_asked() {
+    let (store, _agent, service, channels, channel) = setup().await;
+    let workspace = store.list_workspaces().await.unwrap()[0].id.clone();
+    let integration = cowbot_core::integration::NewIntegration::new(
+        &workspace,
+        cowbot_core::integration::IntegrationKind::Slack,
+        "Support bot",
+        "{}",
+    );
+    store.create_integration(&integration).await.unwrap();
+    store
+        .bind_integration_channel(&cowbot_core::integration::IntegrationBinding {
+            integration_id: integration.id.clone(),
+            external_id: "C024".into(),
+            channel_id: channel.id.clone(),
+            agent_id: None,
+        })
+        .await
+        .unwrap();
+    let grace =
+        cowbot_core::integration::IntegrationKind::Slack.bridge_user_id(&integration.id, "U024");
+    let user = cowbot_core::identity::User {
+        id: grace.clone(),
+        name: "Grace".into(),
+        email: "grace@bridge.local".into(),
+        password_hash: String::new(),
+        avatar: String::new(),
+        created_at: chrono::Utc::now(),
+    };
+    store.create_user(&user).await.unwrap();
+    store
+        .add_member(&cowbot_core::identity::Membership::new(
+            grace.clone(),
+            workspace.clone(),
+            cowbot_core::identity::Role::Member,
+        ))
+        .await
+        .unwrap();
+    store
+        .save_integration_principal(&cowbot_core::integration::IntegrationPrincipal {
+            integration_id: integration.id.clone(),
+            external_id: "U024".into(),
+            user_id: grace.clone(),
+            display_name: "Grace".into(),
+        })
+        .await
+        .unwrap();
+
+    let message = channels
+        .post_message(&channel.id, Sender::User(grace.0.clone()), "please review")
+        .await
+        .unwrap();
+    let llm = Arc::new(RecordingLlm::new());
+    let report = service
+        .reply(&channel.id, &message, llm, ToolRegistry::new(), &options())
+        .await
+        .unwrap();
+    assert_eq!(report.tasks.len(), 1);
+    let task = store.get_task(&report.tasks[0]).await.unwrap().unwrap();
+    let attribution = task.asked_by.expect("the bridge asker is attributed");
+    assert_eq!(attribution.line(), "asked by Grace via Slack");
+}

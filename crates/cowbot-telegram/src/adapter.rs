@@ -491,6 +491,20 @@ impl Integration for TelegramIntegration {
         self.post(target, content).await.map_err(CowError::from)
     }
 
+    async fn deliver_private(
+        &self,
+        target: &OutboundTarget,
+        author: &ExternalAuthor,
+        content: &OutboundContent,
+    ) -> CowResult<bool> {
+        // A Telegram user id is the private chat id; Telegram only accepts a DM
+        // after the person has started the bot there, so a refusal falls back
+        // to the conversation when this errors.
+        let private = OutboundTarget::new(&target.integration_id, &author.external_id);
+        self.deliver(&private, content).await?;
+        Ok(true)
+    }
+
     fn chunk_limit(&self) -> cowbot_integrations::ChunkLimit {
         // `sendMessage` counts UTF-16 code units, so an emoji-heavy answer is
         // twice as long to Telegram as a character budget would think.

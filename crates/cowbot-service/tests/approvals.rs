@@ -1060,3 +1060,37 @@ async fn session_rejection_does_not_mask_a_policy_denial() {
         .iter()
         .any(|event| event.action == "tool.session_denied"));
 }
+
+#[tokio::test]
+async fn a_connector_attribution_appears_on_the_approval_audit_target() {
+    let (store, service, assignment, _agent, workspace_id) =
+        setup(ApprovalLevel::Ask, Duration::from_secs(2)).await;
+    let attribution = cowbot_core::task::AskerAttribution {
+        name: "Grace".into(),
+        platform: cowbot_core::integration::IntegrationKind::Slack,
+        user_id: cowbot_core::identity::UserId::new("bridge:slack:i1:U1"),
+    };
+    store
+        .set_task_asked_by(&assignment.task_id, &attribution)
+        .await
+        .unwrap();
+
+    let approval = Approval::new(assignment.task_id.clone(), "call-attr");
+    store.create_approval(&approval).await.unwrap();
+    let decided = service
+        .decide(&approval.id, ApprovalStatus::Approved, "bridge:slack:i1:U1")
+        .await
+        .unwrap();
+    assert_eq!(decided.status, ApprovalStatus::Approved);
+    let events = store.list_audit_events(&workspace_id, 20).await.unwrap();
+    let approved = events
+        .iter()
+        .find(|event| event.action == "tool.approval_approved")
+        .expect("approval audit row");
+    assert!(
+        approved.target.contains("asked by Grace via Slack"),
+        "{}",
+        approved.target
+    );
+    assert_eq!(approved.actor, "bridge:slack:i1:U1");
+}

@@ -46,7 +46,7 @@ pub use model::{
     Attachment, AttachmentKind, BindingHealth, ChunkLimit, ChunkPart, DeliveredId, ExternalAuthor,
     InboundMessage, Ingested, OutboundContent, OutboundTarget, Route, Skipped,
 };
-pub use notice::report_binding_health;
+pub use notice::{asker_refusal, report_binding_health};
 pub use outbound::{build_posts_with, chunk, chunk_units, label_chunk};
 pub use principal::{resolve_principal, Principal};
 pub use route::resolve_route;
@@ -103,6 +103,32 @@ pub(crate) mod tests {
                     channel_id: direct.id.clone(),
                     agent_id: None,
                 })
+                .await
+                .unwrap();
+            // The fixture sender is Ada, who is on the binding's asker list.
+            // Without a list `inbound::ingest` refuses every sender (ADR-0091).
+            let ada = IntegrationKind::Slack.bridge_user_id(&new.id, "U024");
+            store
+                .create_user(&cowbot_core::identity::User {
+                    id: ada.clone(),
+                    name: "Ada".into(),
+                    email: "ada@bridge.local".into(),
+                    password_hash: String::new(),
+                    avatar: String::new(),
+                    created_at: chrono::Utc::now(),
+                })
+                .await
+                .unwrap();
+            store
+                .add_member(&cowbot_core::identity::Membership::new(
+                    ada.clone(),
+                    workspace_id.clone(),
+                    cowbot_core::identity::Role::Member,
+                ))
+                .await
+                .unwrap();
+            store
+                .add_integration_asker(&new.id, "C024", &ada)
                 .await
                 .unwrap();
             let integration = store.get_integration(&new.id).await.unwrap().unwrap();

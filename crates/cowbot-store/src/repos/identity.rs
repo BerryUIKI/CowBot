@@ -311,6 +311,31 @@ impl Store {
         Ok(count.max(0) as u64)
     }
 
+    /// The workspace owner a connector treats as its owner: the first Owner
+    /// membership, falling back to the first member (the local bootstrap
+    /// account) when a workspace somehow has none (ADR-0091).
+    pub async fn first_owner(&self, workspace_id: &WorkspaceId) -> CowResult<Option<UserId>> {
+        let owner: Option<String> = sqlx::query_scalar(
+            "SELECT user_id FROM memberships
+             WHERE workspace_id = ? AND role = 'owner' ORDER BY user_id LIMIT 1",
+        )
+        .bind(&workspace_id.0)
+        .fetch_optional(self.pool())
+        .await
+        .map_err(db)?;
+        if let Some(owner) = owner {
+            return Ok(Some(UserId(owner)));
+        }
+        let first: Option<String> = sqlx::query_scalar(
+            "SELECT user_id FROM memberships WHERE workspace_id = ? ORDER BY user_id LIMIT 1",
+        )
+        .bind(&workspace_id.0)
+        .fetch_optional(self.pool())
+        .await
+        .map_err(db)?;
+        Ok(first.map(UserId))
+    }
+
     /// Every invite for a workspace, newest first, for an admin to review.
     pub async fn list_invites(&self, workspace_id: &WorkspaceId) -> CowResult<Vec<Invite>> {
         let rows = sqlx::query_as::<_, InviteRow>(

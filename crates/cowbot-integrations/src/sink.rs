@@ -8,7 +8,7 @@ use cowbot_store::Store;
 
 use crate::adapter::MessageSink;
 use crate::inbound;
-use crate::model::{InboundMessage, Ingested};
+use crate::model::{ChunkPart, InboundMessage, Ingested, OutboundContent, OutboundTarget, Skipped};
 
 /// Stores an inbound message and starts a turn when it addresses an agent.
 ///
@@ -142,7 +142,28 @@ impl MessageSink for ChannelSink {
         {
             turns.start(channel_id.clone(), message_id.clone());
         }
-        if let (Ingested::Posted { channel_id, .. }, Some(events)) = (&outcome, &self.events) {
+        if let Ingested::Skipped(Skipped::NotAllowed) = &outcome {
+            self.tell_refused(&message).await;
+        }
+        if let (
+            Ingested::Posted {
+                channel_id,
+                user_id,
+                ..
+            },
+            Some(events),
+        ) = (&outcome, &self.events)
+        {
+            let asked_by = self
+                .store
+                .connector_attribution(
+                    &self.integration.workspace_id,
+                    channel_id,
+                    &cowbot_core::identity::UserId::new(user_id.clone()),
+                )
+                .await
+                .ok()
+                .flatten();
             events.message_stored(
                 self.integration.workspace_id.clone(),
                 cowbot_service::ConnectorEvent {
@@ -153,10 +174,78 @@ impl MessageSink for ChannelSink {
                     text: message.text.clone(),
                     addresses_bot: message.addresses_bot,
                     occurred_at: message.created_at,
+                    asked_by,
                 },
             );
         }
         Ok(outcome)
+    }
+}
+
+impl ChannelSink {
+    /// Tell a sender outside the asker list, privately when the platform can
+    /// (ADR-0091).
+    ///
+    /// Private first, so a shared room never sees a refusal aimed at one
+    /// person. When the adapter reports it has no private channel, the note
+    /// goes to the conversation as the fallback the ADR names.
+    async fn tell_refused(&self, message: &InboundMessage) {
+        let Some(adapter) = &self.adapter else {
+            return;
+        };
+        let owner_name = match self
+            .store
+            .first_owner(&self.integration.workspace_id)
+            .await
+            .ok()
+            .flatten()
+        {
+            Some(owner_id) => self
+                .store
+                .get_user(&owner_id)
+                .await
+                .ok()
+                .flatten()
+                .map(|user| user.name),
+            None => None,
+        };
+        let text = crate::notice::asker_refusal(owner_name.as_deref(), self.integration.kind);
+        let target = OutboundTarget::new(&self.integration.id, &message.external_conversation_id)
+            .in_thread(message.external_thread_id.clone());
+        let content = OutboundContent {
+            text,
+            thread_id: message.external_thread_id.clone(),
+            part: ChunkPart { index: 0, total: 1 },
+        };
+        match adapter
+            .deliver_private(&target, &message.author, &content)
+            .await
+        {
+            Ok(true) => {}
+            Ok(false) => {
+                if let Err(error) = adapter.deliver(&target, &content).await {
+                    tracing::warn!(
+                        integration = %self.integration.id,
+                        %error,
+                        "could not deliver the asker refusal note"
+                    );
+                }
+            }
+            Err(error) => {
+                tracing::warn!(
+                    integration = %self.integration.id,
+                    %error,
+                    "could not deliver the asker refusal privately; using the conversation"
+                );
+                if let Err(error) = adapter.deliver(&target, &content).await {
+                    tracing::warn!(
+                        integration = %self.integration.id,
+                        %error,
+                        "could not deliver the asker refusal note"
+                    );
+                }
+            }
+        }
     }
 }
 

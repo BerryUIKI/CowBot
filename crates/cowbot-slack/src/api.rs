@@ -272,6 +272,28 @@ impl Api {
         .await
     }
 
+    /// Open a direct conversation with one Slack user, and return its channel
+    /// id. Used to send a refusal privately rather than into a shared room
+    /// (ADR-0091).
+    pub async fn conversations_open(&self, user_id: &str) -> Result<String, SlackError> {
+        #[derive(Deserialize)]
+        struct Opened {
+            channel: OpenedChannel,
+        }
+        #[derive(Deserialize)]
+        struct OpenedChannel {
+            id: String,
+        }
+        let opened: Opened = self
+            .call_with(
+                "conversations.open",
+                &self.config.bot_token,
+                &[("users", user_id.to_string())],
+            )
+            .await?;
+        Ok(opened.channel.id)
+    }
+
     /// Every member of a channel, which is what proves the bot is in it.
     ///
     /// Slack answers `not_in_channel` for a channel the bot cannot see, and lists

@@ -91,7 +91,7 @@ The mock provider needs no credentials, so `--dry-run` works offline but still w
 
 `cowbot-store` embeds `crates/cowbot-store/migrations/*.sql` at compile time with `sqlx::migrate!`; sqlx records each file's SHA-384 and refuses to run when an applied file changed. Therefore:
 
-- **Never edit an applied migration** — add the next numbered file (currently `0023`; next is `0024`).
+- **Never edit an applied migration** — add the next numbered file (currently `0025`; next is `0026`).
 - Migrations are forward-only; `.gitattributes` pins them to `text eol=lf` because CRLF checkouts produce different checksums (ADR-0025). Generated TypeScript is pinned the same way.
 - `Store::migrate` runs a narrow compatibility check that repairs the LF/CRLF checksum variant only after verifying the live schema matches, and refuses a database from a newer build while naming both schema versions (ADR-0025, ADR-0051).
 
@@ -145,7 +145,7 @@ Changing a boundary means changing an ADR first — read `docs/ARCHITECTURE.md` 
 - **The frontend never touches SQLite or `cowbot-service`.** All desktop access goes through Tauri commands wrapping `Client`; API keys never cross back to the frontend.
 - **The server never learns adapters by name** — it asks the registry.
 - **Tests must be deterministic**: no live APIs, no secrets. Fakes live beside the shared layer (e.g. the fake adapter in `cowbot-integrations`).
-- **A new capability lands with an ADR** (`docs/ADR/0091-...` is next, 0001–0090 exist) and updates `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, and `docs/LIMITATIONS.md` where affected.
+- **A new capability lands with an ADR** (`docs/ADR/0092-...` is next, 0001–0091 exist) and updates `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, and `docs/LIMITATIONS.md` where affected.
 
 ## Desktop App
 
@@ -166,7 +166,9 @@ the site copies into its build.
 
 Phase 1 (local MVP) is complete and Phase 2 milestones 2.1–2.5 are implemented. Version 0.1.24 is the current release. The server now hosts the collaboration API plus conversation, memory, prompt-snapshot, template, and package surfaces, and the desktop can connect to a server from Settings → Server, where it also manages members and invitations and can join through an invitation with no account yet. The **hosted deployment profile** adds open registration, per-account credits, and redeem codes, and the desktop shows the wallet and redeems codes there (ADR-0077). The **official API** is a separate product from that server: Settings → Models leads with a card that signs in with a `cowbot.top` account, after which the desktop creates and keeps a key for that device; below it the account's own wallet shows balance, holds, and ledger and redeems codes, and two smaller links offer a key the user made on the site or another vendor's API (ADR-0079). Keep the docs in sync as each milestone lands.
 
-Scheduled automations (P4.1, ADR-0090) are implemented: `cowbot-core::automation` (schedule grammar, records), migration `0024_automations.sql`, `AutomationService`/`AutomationEngine` in `cowbot-service`, server routes in `cowbot-server/src/automations_api.rs`, the `cowbot automation` CLI group, and Settings → Automations in the desktop. Automations run on the assignment tree (`TaskSource::Automation`, `AssignmentOrigin::Routine`); a precheck shell command gates scheduled attempts; run history records `ran`/`failed`/`skipped_precheck`/`skipped_budget`/`skipped_missed`. A server ticks when `COWBOT_SERVER_LLM_*` is set; a desktop local window ticks while open. Automations are not yet in `.cowpkg`, and connector-event triggers have no per-connector asker list yet (P4.2).
+Scheduled automations (P4.1, ADR-0090) are implemented: `cowbot-core::automation` (schedule grammar, records), migration `0024_automations.sql`, `AutomationService`/`AutomationEngine` in `cowbot-service`, server routes in `cowbot-server/src/automations_api.rs`, the `cowbot automation` CLI group, and Settings → Automations in the desktop. Automations run on the assignment tree (`TaskSource::Automation`, `AssignmentOrigin::Routine`); a precheck shell command gates scheduled attempts; run history records `ran`/`failed`/`skipped_precheck`/`skipped_budget`/`skipped_missed`. A server ticks when `COWBOT_SERVER_LLM_*` is set; a desktop local window ticks while open. Automations are not yet in `.cowpkg`.
+
+Connector authorization and attribution (P4.2, ADR-0091) are implemented: migration `0025_connector_authorization_attribution.sql` adds per-binding `integration_askers` and `tasks.asked_by`; `inbound::ingest` checks the binding's asker list (the workspace owner plus listed members) before provisioning, downloading attachments, or posting, and an outside sender releases the claim, writes an `integration.ask_refused` audit row, and receives the shared private refusal note (`Integration::deliver_private`, with a conversation fallback on every adapter). Non-owner bridge senders record `asked by <name> via <Connector>` on channel/conversation tasks, connector-event automation tasks, approval audit targets, and IM approval cards; IM approval cards and decisions require the requester to be on the binding's asker list. `ConnectorEvent` and the platform prompt carry the bridge external-content rules (also in `remember` and memory extraction). Server routes `GET/PUT .../bindings/{external}/askers` and `POST/DELETE .../askers/{member_id}` are mirrored through `cowbot-client`, Tauri commands, `IntegrationSettings.tsx`, and the new read-only Settings → Security page.
 
 **Known gaps** (do not assume these exist):
 
@@ -175,7 +177,7 @@ Scheduled automations (P4.1, ADR-0090) are implemented: `cowbot-core::automation
 - The official API's card signs in, adopts a key the user made on `cowbot.top`, and signs out; a signed-in device also shows the account's balance, holds, ledger, and redeem codes in Settings → Models, and an empty balance is named there and on a failed turn. The official model list does not carry context windows until the gateway adds them, so those models are counted with the estimator, and no top-up happens in the app — money is added on `cowbot.top` (ADR-0079).
 - Streaming or stopping a turn that runs in another device's desktop process (a server-run turn does both).
 - Membership has no live event: the member list is a snapshot on open plus a Refresh button. Nothing sends invitation mail, so a code travels however the inviter chose to send it. The app manages the roster of the workspace it has open but cannot create a workspace (ADR-0066).
-- Automations are excluded from `.cowpkg` export/import, have no per-automation quota, and event triggers use the inbound pipeline's existing bot/binding/dedupe rules without an asker list (P4.2).
+- Automations are excluded from `.cowpkg` export/import and have no per-automation quota.
 - Hierarchical orchestration beyond ADR-0086's delegation: no DAG process types, no decision gates, no agent-to-agent mailbox. Delegation itself is implemented (a `delegate` tool parks its parent, `ask_requester` parks on `needs_input`); the remaining ADR-0006 items are `consult`/`notify` edge cases, outward-action reconciliation, and the full OpenMausBot rule set.
 - Project-scoped knowledge bases and embeddings; isolated sandbox backends (Docker/WASM); memory-aware routing; expiry/retention automation; per-agent group extraction.
 - Consolidated group-plan approval and turn grouping in the background panel; merging a task worktree branch back or opening a PR from the app.
@@ -186,6 +188,6 @@ Scheduled automations (P4.1, ADR-0090) are implemented: `cowbot-core::automation
 ## Documentation Map
 
 - `docs/PRD.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, `docs/USER_GUIDE.md`, `docs/DEVELOPMENT.md`, `docs/LIMITATIONS.md`, `docs/PROVIDER_CAPABILITIES.md`, `docs/SERVER.md`, `docs/COLLABORATION.md`, `SECURITY.md`
-- `docs/ADR/` — 0001–0089, indexed in `docs/ADR/README.md`; `TEMPLATE.md` for new records. **Read the relevant ADR before changing an established boundary.**
+- `docs/ADR/` — 0001–0091, indexed in `docs/ADR/README.md`; `TEMPLATE.md` for new records. **Read the relevant ADR before changing an established boundary.**
 - `docs/plans/` — M1 usage accounting, M2 conversations and context, M3 group conversations and routing, M4 agent memory and shared notes, M6 projects and product structure, plus the IM integration and server-turn plans
 - `docs/TEMPLATE_FORMAT.md`, `docs/PACKAGE_FORMAT.md`, `docs/REFERENCES.md`, `docs/releases/`

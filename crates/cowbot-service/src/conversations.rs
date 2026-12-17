@@ -22,7 +22,7 @@ use cowbot_core::event::{Event, EventPayload};
 use cowbot_core::identity::WorkspaceId;
 use cowbot_core::mention::resolve_mentions;
 use cowbot_core::prompt::{PromptMemory, PromptSlot, PromptSlotName};
-use cowbot_core::task::{Task, TaskId, TaskSource};
+use cowbot_core::task::{AskerAttribution, Task, TaskId, TaskSource};
 use cowbot_core::usage::{LlmCallKind, LlmCallRecord, TokenCounter, UsageTotals};
 use cowbot_llm::{
     token_counter_for_model, ChatCompletionRequest, ChatCompletionResponse, ChatMessage, ChatRole,
@@ -108,6 +108,9 @@ struct ReplyContext<'a> {
     channel: &'a Channel,
     settings: &'a ConversationSettings,
     participants: &'a [AgentProfile],
+    /// Who asked through an IM connector, when that was not the workspace
+    /// owner (ADR-0091).
+    asked_by: Option<AskerAttribution>,
 }
 
 impl ConversationService {
@@ -477,6 +480,21 @@ impl ConversationService {
         let channel = self.conversation_channel(channel_id).await?;
         let settings = self.settings(channel_id).await?;
         let participants = self.load_participants(&channel).await?;
+        let asked_by = match &message.sender {
+            Sender::User(user_id) => self
+                .store
+                .connector_attribution(
+                    &self.workspace_id,
+                    &channel.id,
+                    &cowbot_core::identity::UserId::new(user_id.clone()),
+                )
+                .await
+                .unwrap_or_else(|error| {
+                    tracing::warn!(%error, "could not read a connector attribution");
+                    None
+                }),
+            _ => None,
+        };
         match participants.len() {
             0 => {
                 self.channels
@@ -503,6 +521,7 @@ impl ConversationService {
                     channel: &channel,
                     settings: &settings,
                     participants: &participants,
+                    asked_by,
                 };
                 self.reply_single(&context, message, llm, tools, options)
                     .await
@@ -512,6 +531,7 @@ impl ConversationService {
                     channel: &channel,
                     settings: &settings,
                     participants: &participants,
+                    asked_by,
                 };
                 self.reply_group(&context, message, llm, tools, options)
                     .await
@@ -683,13 +703,16 @@ impl ConversationService {
             snapshot_context_for(&assembled.slots, memory.as_ref(), counter.as_ref());
         let messages = assembled.messages;
 
-        let task = Task::new(
+        let mut task = Task::new(
             message.content.trim(),
             "A concise reply addressed to the user in this conversation.",
         )
         .assign_to(agent.id.clone())
         .in_channel(channel.id.clone())
         .from_source(TaskSource::ConversationTurn);
+        if let Some(attribution) = &context.asked_by {
+            task = task.with_asked_by(attribution.clone());
+        }
         let task_id = task.id.clone();
 
         let requester = match &message.sender {
@@ -1134,13 +1157,16 @@ impl ConversationService {
             let snapshot_context =
                 snapshot_context_for(&assembled.slots, memory.as_ref(), counter.as_ref());
             let messages = assembled.messages;
-            let task = Task::new(
+            let mut task = Task::new(
                 message.content.trim(),
                 "A concise reply addressed to the user in this group conversation.",
             )
             .in_channel(channel.id.clone())
             .assign_to(agent.id.clone())
             .from_source(TaskSource::ConversationTurn);
+            if let Some(attribution) = &context.asked_by {
+                task = task.with_asked_by(attribution.clone());
+            }
             let mut task_options = run_options.clone();
             if options.approval_level == ApprovalLevel::PlanOnly {
                 task_options.capture_plan_task = Some(task.id.clone());

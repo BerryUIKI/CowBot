@@ -295,6 +295,42 @@ impl Api {
         })
     }
 
+    /// Send one message to a user's open id, for a private note (ADR-0091).
+    pub async fn send_to_open_id(
+        &self,
+        open_id: &str,
+        msg_type: &str,
+        content: &str,
+    ) -> Result<Sent, ApiError> {
+        #[derive(Deserialize)]
+        struct Body {
+            #[serde(default)]
+            code: i64,
+            #[serde(default)]
+            msg: String,
+            #[serde(default)]
+            data: Option<Sent>,
+        }
+        let payload = serde_json::json!({
+            "receive_id": open_id,
+            "msg_type": msg_type,
+            "content": content,
+        });
+        let body: Body = self
+            .call(
+                "POST",
+                "/open-apis/im/v1/messages?receive_id_type=open_id",
+                Some(payload),
+                None,
+            )
+            .await?;
+        body.data.ok_or(ApiError {
+            code: body.code,
+            message: body.msg,
+            retry_after: None,
+        })
+    }
+
     /// Update an interactive card.
     ///
     /// Only a card can be updated, and only one that declared `update_multi`. A

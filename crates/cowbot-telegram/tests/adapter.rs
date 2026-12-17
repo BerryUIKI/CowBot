@@ -531,3 +531,40 @@ async fn a_server_fault_is_unknown_rather_than_unreachable() {
         cowbot_integrations::BindingHealth::Unknown(_)
     ));
 }
+
+#[tokio::test]
+async fn a_refusal_note_falls_back_to_the_conversation_when_the_direct_chat_is_refused() {
+    // A private note goes straight to the sender's chat id; when Telegram
+    // refuses that DM (the person never started the bot there) the pipeline
+    // turns an error into the conversation fallback, so a note is never lost.
+    use cowbot_integrations::adapter::Integration as _;
+    use cowbot_integrations::model::ChunkPart;
+    use cowbot_integrations::OutboundTarget;
+
+    let fake = Fake::new();
+    let base = serve(fake.clone()).await;
+    let adapter = TelegramIntegration::new(config(&base));
+    let integration = cowbot_core::integration::IntegrationId::new("i1");
+    let target = OutboundTarget::new(&integration, "-100123");
+    let author = cowbot_integrations::model::ExternalAuthor {
+        external_id: "7".into(),
+        display_name: "Ada".into(),
+        is_bot: false,
+    };
+    let content = OutboundContent {
+        text: "you are not on the asker list".into(),
+        thread_id: None,
+        part: ChunkPart { index: 0, total: 1 },
+    };
+    assert!(adapter
+        .deliver_private(&target, &author, &content)
+        .await
+        .unwrap());
+    let sent = fake.recorded.sent.lock().unwrap().clone();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["chat_id"], "7");
+    assert!(sent[0]["text"]
+        .as_str()
+        .unwrap()
+        .contains("not on the asker list"));
+}

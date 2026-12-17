@@ -152,6 +152,7 @@ export type {
   PendingApproval,
   ToolResult,
   TurnEvent,
+  IntegrationKind,
   TurnTarget,
   UsageDay,
   UsageGroupBy,
@@ -848,6 +849,14 @@ export interface IntegrationView {
   binding_count: number;
 }
 
+/** One person allowed to ask through a binding (ADR-0091). */
+export interface AskerView {
+  user_id: string;
+  name: string;
+  /** True for the workspace owner, who is always allowed. */
+  owner: boolean;
+}
+
 /** One platform conversation feeding a CowBot channel. */
 export interface BindingView {
   integration_id: string;
@@ -856,4 +865,6 @@ export interface BindingView {
   agent_id: string | null;
   /** What the adapter said on bind; absent on a list. */
   health?: { status: string; detail: string | null } | null;
+  /** The workspace owner first, then the named askers (ADR-0091). */
+  askers: AskerView[];
 }

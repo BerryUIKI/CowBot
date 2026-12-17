@@ -104,7 +104,7 @@ pub use prompt_snapshot::{
 };
 pub use risk::RiskLevel;
 pub use run::{Run, RunId, RunStatus, ToolCallRecord};
-pub use task::{task_execution_prompt, Task, TaskId, TaskStatus};
+pub use task::{task_execution_prompt, AskerAttribution, Task, TaskId, TaskStatus};
 pub use template::{
     AgentTemplate, TaskTemplate, Template, TemplateDocument, TemplateKind, TEMPLATE_SCHEMA_VERSION,
 };

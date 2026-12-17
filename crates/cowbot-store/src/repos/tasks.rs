@@ -5,7 +5,7 @@ use cowbot_core::channel::ChannelId;
 use cowbot_core::error::{CowError, CowResult};
 use cowbot_core::identity::WorkspaceId;
 use cowbot_core::run::{Run, RunId, RunStatus, ToolCallRecord};
-use cowbot_core::task::{Task, TaskId, TaskSource, TaskStatus};
+use cowbot_core::task::{AskerAttribution, Task, TaskId, TaskSource, TaskStatus};
 use serde_json::Value;
 
 use crate::error::{db, parse_datetime, parse_json, parse_optional_datetime};
@@ -26,6 +26,7 @@ struct TaskRow {
     archived_at: Option<String>,
     plan: Option<String>,
     plan_approved: i64,
+    asked_by: Option<String>,
 }
 
 impl TaskRow {
@@ -44,6 +45,11 @@ impl TaskRow {
             archived: self.archived_at.is_some(),
             plan: self.plan,
             plan_approved: self.plan_approved != 0,
+            asked_by: self
+                .asked_by
+                .as_deref()
+                .map(|value| parse_json(value, "tasks.asked_by"))
+                .transpose()?,
         })
     }
 }
@@ -197,8 +203,8 @@ impl Store {
             "INSERT INTO tasks
                 (id, workspace_id, channel_id, title, description, expected_output,
                  assigned_agent, context_tasks, run_group, source, status, archived_at, plan,
-                 plan_approved, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                 plan_approved, asked_by, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(&task.id.0)
         .bind(&workspace_id.0)
@@ -218,6 +224,12 @@ impl Store {
         .bind(task.archived.then(|| now.clone()))
         .bind(&task.plan)
         .bind(i64::from(task.plan_approved))
+        .bind(
+            task.asked_by
+                .as_ref()
+                .map(serde_json::to_string)
+                .transpose()?,
+        )
         .bind(&now)
         .bind(&now)
         .execute(self.pool())
@@ -229,7 +241,8 @@ impl Store {
     pub async fn get_task(&self, id: &TaskId) -> CowResult<Option<Task>> {
         let row = sqlx::query_as::<_, TaskRow>(
             "SELECT id, channel_id, title, description, expected_output, assigned_agent,
-                    context_tasks, run_group, source, status, archived_at, plan, plan_approved
+                    context_tasks, run_group, source, status, archived_at, plan, plan_approved,
+                    asked_by
              FROM tasks WHERE id = ?",
         )
         .bind(&id.0)
@@ -264,7 +277,8 @@ impl Store {
     pub async fn list_tasks(&self, workspace_id: &WorkspaceId) -> CowResult<Vec<Task>> {
         let rows = sqlx::query_as::<_, TaskRow>(
             "SELECT id, channel_id, title, description, expected_output, assigned_agent,
-                    context_tasks, run_group, source, status, archived_at, plan, plan_approved
+                    context_tasks, run_group, source, status, archived_at, plan, plan_approved,
+                    asked_by
              FROM tasks WHERE workspace_id = ? ORDER BY created_at DESC",
         )
         .bind(&workspace_id.0)
@@ -278,7 +292,8 @@ impl Store {
     pub async fn list_tasks_by_run_group(&self, run_group: &TaskId) -> CowResult<Vec<Task>> {
         let rows = sqlx::query_as::<_, TaskRow>(
             "SELECT id, channel_id, title, description, expected_output, assigned_agent,
-                    context_tasks, run_group, source, status, archived_at, plan, plan_approved
+                    context_tasks, run_group, source, status, archived_at, plan, plan_approved,
+                    asked_by
              FROM tasks WHERE run_group = ? ORDER BY created_at",
         )
         .bind(&run_group.0)
@@ -286,6 +301,22 @@ impl Store {
         .await
         .map_err(db)?;
         rows.into_iter().map(TaskRow::into_domain).collect()
+    }
+
+    /// Record who asked for a connector-originated turn (ADR-0091).
+    pub async fn set_task_asked_by(
+        &self,
+        id: &TaskId,
+        attribution: &AskerAttribution,
+    ) -> CowResult<()> {
+        sqlx::query("UPDATE tasks SET asked_by = ?, updated_at = ? WHERE id = ?")
+            .bind(serde_json::to_string(attribution)?)
+            .bind(Utc::now().to_rfc3339())
+            .bind(&id.0)
+            .execute(self.pool())
+            .await
+            .map_err(db)?;
+        Ok(())
     }
 
     pub async fn set_task_archived(&self, id: &TaskId, archived: bool) -> CowResult<()> {

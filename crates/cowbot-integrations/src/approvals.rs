@@ -56,6 +56,9 @@ pub struct ApprovalPrompt {
     /// The CowBot task the call belongs to, so a person can tell two concurrent
     /// runs in one room apart.
     pub task_id: String,
+    /// `asked by <name> via <connector>` when a non-owner asked for the task
+    /// through an IM connector (ADR-0091). Empty for every other task.
+    pub asked_by: String,
 }
 
 impl ApprovalPrompt {
@@ -83,6 +86,7 @@ impl ApprovalPrompt {
             risk: *risk,
             reason: reason.clone(),
             task_id: approval.task_id.0.clone(),
+            asked_by: String::new(),
         };
         if let Some(call) = call {
             prompt = prompt.with_call(call);
@@ -109,6 +113,10 @@ impl ApprovalPrompt {
             text.push_str("\n\n");
             text.push_str(&self.arguments);
         }
+        if !self.asked_by.is_empty() {
+            text.push_str("\n\n");
+            text.push_str(&self.asked_by);
+        }
         text
     }
 }
@@ -133,12 +141,18 @@ pub async fn prompt_for(
     integration: &IntegrationRecord,
     payload: &EventPayload,
 ) -> CowResult<Option<(ApprovalPrompt, String)>> {
-    let Some(prompt) = ApprovalPrompt::from_event(payload) else {
+    let Some(mut prompt) = ApprovalPrompt::from_event(payload) else {
         return Ok(None);
     };
     let Some(task) = store.get_task(&TaskId(prompt.task_id.clone())).await? else {
         return Ok(None);
     };
+    // A task only records an attribution for a connector turn, and the string is
+    // English like the rest of this prompt, so a reader sees who asked even
+    // before they open CowBot (ADR-0091).
+    if let Some(attribution) = &task.asked_by {
+        prompt.asked_by = attribution.line();
+    }
     let Some(channel_id) = task.channel_id else {
         // A task started from the task view belongs to no channel, so there is
         // no conversation to ask in. The desktop's own card is the right surface.
@@ -150,7 +164,44 @@ pub async fn prompt_for(
     else {
         return Ok(None);
     };
+    // Only ask in a conversation whose binding names the requester as an
+    // allowed asker. A bridge account that is not on the list cannot steer the
+    // task, and even the approval card would be a surface it is not allowed to
+    // reach (ADR-0091).
+    if let Some(requester) = requester_of(store, &prompt.task_id).await? {
+        if !store
+            .integration_asker_allowed(
+                &integration.id,
+                &binding.external_id,
+                &requester,
+                &integration.workspace_id,
+            )
+            .await?
+        {
+            return Ok(None);
+        }
+    }
     Ok(Some((prompt, binding.external_id)))
+}
+
+/// The account that asked for a task, when its most recent assignment names a
+/// user requester.
+async fn requester_of(
+    store: &Store,
+    task_id: &str,
+) -> CowResult<Option<cowbot_core::identity::UserId>> {
+    let assignments = store
+        .list_assignments_for_task(&TaskId(task_id.to_string()))
+        .await?;
+    Ok(assignments
+        .iter()
+        .rev()
+        .find_map(|assignment| match &assignment.requester {
+            cowbot_core::assignment::AssignmentRequester::User(id) => {
+                Some(cowbot_core::identity::UserId::new(id.clone()))
+            }
+            _ => None,
+        }))
 }
 
 /// What happened when somebody decided an approval from an IM.
@@ -311,6 +362,48 @@ pub async fn decide_from_im(
         .await
         .map_err(|error| Refused::NotPending(error.to_string()))?
         .ok_or_else(|| Refused::NotPending("that approval no longer exists".into()))?;
+
+    // An account outside the asker list cannot decide in this room's name at
+    // all, even when it is a workspace administrator: the list is what says
+    // this room's bot answers to that person (ADR-0091). Administrators still
+    // decide in CowBot itself.
+    let task = ctx
+        .store
+        .get_task(&approval.task_id)
+        .await
+        .map_err(|error| Refused::NotPending(error.to_string()))?;
+    let binding_allowed = match task {
+        Some(task) => match task.channel_id {
+            Some(channel_id) => {
+                let binding = ctx
+                    .store
+                    .integration_binding_for_channel(&ctx.integration.id, &channel_id)
+                    .await
+                    .map_err(|error| Refused::NotPending(error.to_string()))?;
+                match binding {
+                    Some(binding) => ctx
+                        .store
+                        .integration_asker_allowed(
+                            &ctx.integration.id,
+                            &binding.external_id,
+                            &principal.user_id,
+                            &ctx.integration.workspace_id,
+                        )
+                        .await
+                        .map_err(|error| Refused::NotPending(error.to_string()))?,
+                    None => false,
+                }
+            }
+            None => false,
+        },
+        None => false,
+    };
+    if !binding_allowed {
+        return Err(Refused::NotAllowed(format!(
+            "{} cannot decide this one; the Workspace owner or an asker on this binding's list may",
+            principal.display_name
+        )));
+    }
 
     let allowed = may_decide(
         &ctx.store,
