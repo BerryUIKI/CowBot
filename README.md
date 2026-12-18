@@ -277,3 +277,7 @@ Report reproducible bugs and discuss proposals through [GitHub Issues](https://g
 ## License
 
 CowBot is licensed under the [Apache License, Version 2.0](LICENSE). All sixteen workspace crates and the standalone desktop package declare Apache-2.0. Third-party dependencies retain their own licenses.
+
+## Author
+
+Created by [Berry Wahlberg / BerryUIKI](https://berryuiki.com/). Project notes and current status: [berryuiki.com/en/research/cowbot/](https://berryuiki.com/en/research/cowbot/).
