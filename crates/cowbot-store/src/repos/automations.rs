@@ -275,18 +275,45 @@ impl Store {
         rows.into_iter().map(AutomationRow::into_domain).collect()
     }
 
-    /// Write an automation's mutable fields back.
-    pub async fn update_automation(&self, automation: &Automation) -> CowResult<()> {
+    /// Advance only the occurrence we read. A competing tick, edit, pause or
+    /// deletion invalidates this claim and must not dispatch stale work.
+    pub async fn advance_automation(
+        &self,
+        current: &Automation,
+        next: Option<DateTime<Utc>>,
+        started: Option<DateTime<Utc>>,
+    ) -> CowResult<bool> {
+        let revision = Utc::now().max(current.updated_at + chrono::Duration::microseconds(1));
+        let result = sqlx::query(
+            "UPDATE automations SET next_run_at = ?, last_run_at = COALESCE(?, last_run_at), updated_at = ?
+             WHERE id = ? AND enabled = 1 AND next_run_at = ? AND updated_at = ?"
+        )
+        .bind(next.map(|at| at.to_rfc3339()))
+        .bind(started.map(|at| at.to_rfc3339()))
+        .bind(revision.to_rfc3339())
+        .bind(&current.id.0)
+        .bind(current.next_run_at.map(|at| at.to_rfc3339()))
+        .bind(current.updated_at.to_rfc3339())
+        .execute(self.pool()).await.map_err(db)?;
+        Ok(result.rows_affected() == 1)
+    }
+
+    /// Reject stale settings writes too, so an edit cannot undo a tick.
+    pub async fn update_automation(
+        &self,
+        automation: &Automation,
+        expected_revision: DateTime<Utc>,
+    ) -> CowResult<()> {
         let schedule = automation.schedule.as_ref();
         let event = automation.event.as_ref();
         let precheck = automation.precheck.as_ref();
-        sqlx::query(
+        let result = sqlx::query(
             "UPDATE automations SET
                 name = ?, prompt = ?, assignee = ?, channel_id = ?, approval_level = ?,
                 schedule_expression = ?, schedule_timezone = ?, event_kind = ?, event_platform = ?,
                 precheck_command = ?, precheck_timeout_seconds = ?, enabled = ?,
                 missed_run_grace_minutes = ?, last_run_at = ?, next_run_at = ?, updated_at = ?
-             WHERE id = ?",
+             WHERE id = ? AND updated_at = ?",
         )
         .bind(&automation.name)
         .bind(&automation.prompt)
@@ -303,11 +330,17 @@ impl Store {
         .bind(i64::from(automation.missed_run_grace_minutes))
         .bind(automation.last_run_at.map(|at| at.to_rfc3339()))
         .bind(automation.next_run_at.map(|at| at.to_rfc3339()))
-        .bind(Utc::now().to_rfc3339())
+        .bind(automation.updated_at.to_rfc3339())
         .bind(&automation.id.0)
+        .bind(expected_revision.to_rfc3339())
         .execute(self.pool())
         .await
         .map_err(db)?;
+        if result.rows_affected() != 1 {
+            return Err(CowError::Storage(
+                "Automation changed. Refresh and try again.".into(),
+            ));
+        }
         Ok(())
     }
 
@@ -320,6 +353,19 @@ impl Store {
             .map_err(db)?
             .rows_affected();
         Ok(affected > 0)
+    }
+
+    /// Only call when taking exclusive ownership of a local profile at startup.
+    pub async fn finish_interrupted_automation_runs(&self) -> CowResult<u64> {
+        let result = sqlx::query(
+            "UPDATE automation_runs SET outcome = 'failed', finished_at = ?,
+             detail = 'CowBot stopped before the automation finished.' WHERE outcome = 'running'",
+        )
+        .bind(Utc::now().to_rfc3339())
+        .execute(self.pool())
+        .await
+        .map_err(db)?;
+        Ok(result.rows_affected())
     }
 
     pub async fn create_automation_run(&self, run: &AutomationRun) -> CowResult<()> {
@@ -549,6 +595,16 @@ mod tests {
                 .id,
             second.id
         );
+
+        assert_eq!(store.finish_interrupted_automation_runs().await.unwrap(), 1);
+        let recovered = store.get_automation_run(&second.id).await.unwrap().unwrap();
+        assert_eq!(recovered.outcome, AutomationRunOutcome::Failed);
+        assert!(recovered.finished_at.is_some());
+        assert_eq!(
+            store.get_automation_run(&first.id).await.unwrap().unwrap(),
+            finished
+        );
+        assert_eq!(store.finish_interrupted_automation_runs().await.unwrap(), 0);
 
         assert!(store.delete_automation(&automation.id).await.unwrap());
         assert!(store

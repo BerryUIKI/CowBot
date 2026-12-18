@@ -126,7 +126,7 @@ pub fn reveal_window(app: &AppHandle, label: &str) {
 /// The running sets live in the Rust state, so this answer is exact even while
 /// the window is hidden and its timers are throttled. A refused quit reveals the
 /// window and tells the frontend, which explains why.
-fn quit(app: &AppHandle) {
+pub(crate) fn quit(app: &AppHandle) {
     if work_in_flight(app) {
         reveal(app);
         let _ = app.emit(QUIT_BLOCKED_EVENT, ());
@@ -136,7 +136,7 @@ fn quit(app: &AppHandle) {
 }
 
 /// Whether a crew run or a channel turn is still executing in any window.
-fn work_in_flight(app: &AppHandle) -> bool {
+pub(crate) fn work_in_flight(app: &AppHandle) -> bool {
     app.try_state::<sessions::Sessions>()
         .map(|sessions| sessions.work_in_flight())
         .unwrap_or(false)

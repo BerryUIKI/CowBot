@@ -91,7 +91,12 @@ impl WindowSession {
 
     /// Whether a crew run or channel turn is still executing in this window.
     pub fn work_in_flight(&self) -> bool {
-        !self.running.lock().is_empty() || !self.replies.lock().is_empty()
+        !self.running.lock().is_empty()
+            || !self.replies.lock().is_empty()
+            || self
+                .local_client
+                .as_ref()
+                .is_some_and(|client| client.automation_work_in_flight())
     }
 }
 
@@ -107,6 +112,9 @@ pub struct DevicePaths {
 /// Every window's runtime, plus the paths that are the same for all of them.
 pub struct Sessions {
     paths: DevicePaths,
+    // Serialize profile selection through window creation, including restoration.
+    // Ordinary commands still use the short-lived synchronous registry lock.
+    pub opening: Arc<tokio::sync::Mutex<()>>,
     open: Mutex<HashMap<String, Arc<WindowSession>>>,
 }
 
@@ -114,6 +122,7 @@ impl Sessions {
     pub fn new(paths: DevicePaths) -> Self {
         Self {
             paths,
+            opening: Arc::default(),
             open: Mutex::new(HashMap::new()),
         }
     }
@@ -125,6 +134,36 @@ impl Sessions {
     /// The runtime a window has open, if it has one.
     pub fn get(&self, label: &str) -> Option<Arc<WindowSession>> {
         self.open.lock().get(label).cloned()
+    }
+
+    /// Labels are reused. Background tasks must also match the original session.
+    fn current(
+        &self,
+        label: &str,
+        owner: &std::sync::Weak<WindowSession>,
+    ) -> Option<Arc<WindowSession>> {
+        self.get(label)
+            .filter(|current| owner.ptr_eq(&Arc::downgrade(current)))
+    }
+
+    /// Check ownership and mark the dispatch busy under the same lock used by
+    /// close_if_idle. A close can never slip between lookup and the first await.
+    pub fn begin_dispatch(&self, label: &str, client: &Arc<LocalClient>) -> Option<impl Drop> {
+        let open = self.open.lock();
+        let current = open.get(label)?.local_client.as_ref()?;
+        Arc::ptr_eq(current, client).then(|| client.begin_automation_dispatch())
+    }
+
+    pub fn close_if_idle(&self, label: &str) -> bool {
+        let mut open = self.open.lock();
+        if open
+            .get(label)
+            .is_some_and(|session| session.work_in_flight())
+        {
+            return false;
+        }
+        open.remove(label);
+        true
     }
 
     /// Install a window's runtime.
@@ -267,6 +306,10 @@ pub async fn build_local_session(
             .await
             .map_err(|error| error.to_string())?,
     );
+    client
+        .reconcile_automation_runs()
+        .await
+        .map_err(|error| error.to_string())?;
     if let Err(error) = client.reconcile_worktrees().await {
         eprintln!("warning: failed to reconcile worktrees: {error}");
     }
@@ -300,7 +343,7 @@ pub async fn build_local_session(
 /// Events are emitted to the window, not to the app, so a message in one profile
 /// never redraws another profile's timeline.
 pub fn install_window_tasks(app: &AppHandle, label: &str, session: Arc<WindowSession>) {
-    forward_events(app, label, session.client.clone());
+    forward_events(app, label, &session);
     notify::install_for_window(app, label, session.client.clone());
     crate::commands::sync_automation_runtime(&session);
     start_automation_ticker(app, label, session);
@@ -312,9 +355,10 @@ pub fn install_window_tasks(app: &AppHandle, label: &str, session: Arc<WindowSes
 /// provider (ADR-0090); a server window does nothing here because the server
 /// owns its ticker. The loop stops once the window is gone.
 fn start_automation_ticker(app: &AppHandle, label: &str, session: Arc<WindowSession>) {
-    let Some(client) = session.local_client.clone() else {
+    let Some(client) = &session.local_client else {
         return;
     };
+    let owner = Arc::downgrade(client);
     let handle = app.clone();
     let window_label = label.to_string();
     tauri::async_runtime::spawn(async move {
@@ -322,9 +366,13 @@ fn start_automation_ticker(app: &AppHandle, label: &str, session: Arc<WindowSess
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
             ticker.tick().await;
-            if handle.get_webview_window(&window_label).is_none() {
+            let Some(client) = owner.upgrade() else { break };
+            let Some(_dispatch) = handle
+                .state::<Sessions>()
+                .begin_dispatch(&window_label, &client)
+            else {
                 break;
-            }
+            };
             if let Err(error) = client.tick_automations_detached(chrono::Utc::now()).await {
                 eprintln!("warning: local automation tick failed: {error}");
             }
@@ -333,12 +381,20 @@ fn start_automation_ticker(app: &AppHandle, label: &str, session: Arc<WindowSess
 }
 
 /// Forward a client's live events to one window.
-fn forward_events(app: &AppHandle, label: &str, client: Arc<dyn Client>) {
-    let mut events: EventStream = client.subscribe();
+fn forward_events(app: &AppHandle, label: &str, session: &Arc<WindowSession>) {
+    let owner = Arc::downgrade(session);
+    let mut events: EventStream = session.client.subscribe();
     let handle = app.clone();
     let window_label = label.to_string();
     tauri::async_runtime::spawn(async move {
         while let Some(event) = events.recv().await {
+            if handle
+                .state::<Sessions>()
+                .current(&window_label, &owner)
+                .is_none()
+            {
+                break;
+            }
             let Some(window) = handle.get_webview_window(&window_label) else {
                 break;
             };
@@ -563,6 +619,59 @@ mod tests {
             running,
             replies: Arc::new(Mutex::new(HashSet::new())),
         })
+    }
+
+    #[tokio::test]
+    async fn closing_cannot_race_dispatch_or_restart_a_closed_profile() {
+        let dir = tempfile::tempdir().unwrap();
+        let sessions = Sessions::new(paths(dir.path()));
+        let owner = sessions.install("profile-1", session("one.db", false).await);
+        let client = owner.local_client.as_ref().unwrap();
+        let dispatch = sessions.begin_dispatch("profile-1", client).unwrap();
+        assert!(sessions.work_in_flight());
+        assert!(!sessions.close_if_idle("profile-1"));
+        drop(dispatch);
+        assert!(sessions.close_if_idle("profile-1"));
+        sessions.install("profile-1", session("two.db", false).await);
+        assert!(sessions.begin_dispatch("profile-1", client).is_none());
+        assert!(!sessions.work_in_flight());
+    }
+
+    #[tokio::test]
+    async fn label_reuse_never_revives_old_background_tasks() {
+        let dir = tempfile::tempdir().unwrap();
+        let sessions = Sessions::new(paths(dir.path()));
+        let first = sessions.install("profile-1", session("first.db", false).await);
+        let owner = Arc::downgrade(&first);
+        assert!(sessions.current("profile-1", &owner).is_some());
+        sessions.close("profile-1");
+        sessions.install("profile-1", session("second.db", false).await);
+        assert!(sessions.current("profile-1", &owner).is_none());
+    }
+
+    #[tokio::test]
+    async fn concurrent_profile_opens_recheck_database_before_allocating() {
+        let dir = tempfile::tempdir().unwrap();
+        let sessions = Arc::new(Sessions::new(paths(dir.path())));
+        let mut jobs = Vec::new();
+        for db in ["first.db", "second.db", "first.db"] {
+            let registry = sessions.clone();
+            jobs.push(tokio::spawn(async move {
+                let _guard = registry.opening.lock().await;
+                if registry.window_for_database(db).is_none() {
+                    let label = registry.next_profile_label();
+                    registry.install(&label, session(db, false).await);
+                }
+            }));
+        }
+        for job in jobs {
+            job.await.unwrap();
+        }
+        assert_eq!(sessions.open_windows().len(), 2);
+        assert_ne!(
+            sessions.window_for_database("first.db"),
+            sessions.window_for_database("second.db")
+        );
     }
 
     #[tokio::test]

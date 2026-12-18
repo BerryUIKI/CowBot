@@ -306,6 +306,22 @@ impl LocalClient {
         }
     }
 
+    /// Desktop startup owns this profile exclusively, before its first tick.
+    pub async fn reconcile_automation_runs(&self) -> CowResult<u64> {
+        self.automations
+            .store()
+            .finish_interrupted_automation_runs()
+            .await
+    }
+
+    pub fn begin_automation_dispatch(&self) -> impl Drop {
+        self.automation_state.begin_dispatch()
+    }
+
+    pub fn automation_work_in_flight(&self) -> bool {
+        self.automation_state.work_in_flight()
+    }
+
     /// Tick local automations once at `now`, waiting for the runs to finish.
     ///
     /// The desktop's local ticker calls this; tests use it directly.

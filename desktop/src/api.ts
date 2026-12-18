@@ -800,8 +800,8 @@ export function resolveStartup(action: StartupAction): Promise<StartupStatus> {
   return invoke<StartupStatus>("resolve_startup", { action });
 }
 
-export function quitApp(): Promise<void> {
-  return invoke<void>("quit_app");
+export function quitApp(force = false): Promise<boolean> {
+  return invoke<boolean>("quit_app", { force });
 }
 
 /** Label the tray menu in the interface language; the shell cannot read it. */

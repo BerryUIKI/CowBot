@@ -47,7 +47,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
 
-use crate::sessions::{DevicePaths, Session, WindowSession};
+use crate::sessions::{Session, WindowSession};
 use crate::{config, official, pricing, rooted_tools, sessions, skins, startup};
 
 /// Payload emitted on `cowbot-run-finished` when a crew run settles.
@@ -244,9 +244,10 @@ pub async fn register_server(
         workspace_name: session.workspace.name.clone(),
         token: client.token().to_string(),
     });
+    ensure_idle(&app)?;
     config::save(&state.config_path, &config)
         .map_err(|error| format!("failed to write {}: {error}", state.config_path.display()))?;
-    app.restart();
+    restart_if_idle(&app)
 }
 
 /// The signed-in account's wallet and newest ledger rows.
@@ -3531,10 +3532,14 @@ async fn open_workspace(
     }
 }
 
-/// Close the app from the startup screen.
+/// Return false when the caller needs explicit confirmation to interrupt work.
 #[tauri::command]
-pub fn quit_app(app: AppHandle) {
+pub fn quit_app(app: AppHandle, force: Option<bool>) -> bool {
+    if !force.unwrap_or(false) && crate::shell::work_in_flight(&app) {
+        return false;
+    }
     app.exit(0);
+    true
 }
 
 /// Set the tray menu's labels to the interface language.
@@ -3607,9 +3612,10 @@ pub fn set_database_directory(
     let mut config = config::load(&state.config_path).unwrap_or_default();
     config.database_dir = Some(folder.to_string_lossy().into_owned());
     config.active_workspace_database = None;
+    ensure_idle(&app)?;
     config::save(&state.config_path, &config)
         .map_err(|error| format!("failed to write {}: {error}", state.config_path.display()))?;
-    app.restart();
+    restart_if_idle(&app)
 }
 
 #[tauri::command]
@@ -3807,8 +3813,8 @@ pub fn export_skin_file(state: Session, id: String, path: String) -> Result<(), 
 
 /// Restart the app so an installed update takes effect.
 #[tauri::command]
-pub fn restart_app(app: AppHandle) {
-    app.restart();
+pub fn restart_app(app: AppHandle) -> Result<(), String> {
+    restart_if_idle(&app)
 }
 
 /// One workspace database offered by the desktop switcher.
@@ -3820,22 +3826,22 @@ pub struct WorkspaceView {
     pub available: bool,
 }
 
-fn ensure_no_running_tasks(state: &WindowSession) -> Result<(), String> {
-    let running = state.running.lock();
-    if !running.is_empty() {
-        return Err("Wait for running tasks to finish before changing workspaces.".to_string());
-    }
-    drop(running);
+fn restart_if_idle(app: &AppHandle) -> Result<(), String> {
+    ensure_idle(app)?;
+    app.restart();
+}
 
-    let replies = state.replies.lock();
-    if replies.is_empty() {
-        Ok(())
-    } else {
-        Err(
-            "Wait for agents to finish answering in channels before changing workspaces."
-                .to_string(),
-        )
+fn ensure_no_running_tasks(state: &Session) -> Result<(), String> {
+    ensure_idle(&state.app())
+}
+
+fn ensure_idle(app: &AppHandle) -> Result<(), String> {
+    if crate::shell::work_in_flight(app) {
+        return Err(
+            "Wait for tasks, replies and automations in all open profiles to finish.".into(),
+        );
     }
+    Ok(())
 }
 
 /// A server connection as the settings view sees it.
@@ -3990,9 +3996,10 @@ pub async fn connect_server(
         workspace_name: session.workspace.name.clone(),
         token: client.token().to_string(),
     });
+    ensure_idle(&app)?;
     config::save(&state.config_path, &config)
         .map_err(|error| format!("failed to write {}: {error}", state.config_path.display()))?;
-    app.restart();
+    restart_if_idle(&app)
 }
 
 /// Join a server by redeeming an invitation, creating the account if needed.
@@ -4042,9 +4049,10 @@ pub async fn redeem_invite(
         workspace_name: session.workspace.name.clone(),
         token: client.token().to_string(),
     });
+    ensure_idle(&app)?;
     config::save(&state.config_path, &config)
         .map_err(|error| format!("failed to write {}: {error}", state.config_path.display()))?;
-    app.restart();
+    restart_if_idle(&app)
 }
 
 /// One of the account's server workspaces, for switching without signing in
@@ -4091,8 +4099,9 @@ pub async fn switch_server_workspace(
     let session = client.session().await.map_err(|error| error.to_string())?;
     saved.workspace_id = session.workspace.id.0.clone();
     saved.workspace_name = session.workspace.name.clone();
+    ensure_idle(&app)?;
     config::save(&state.config_path, &config).map_err(|error| error.to_string())?;
-    app.restart();
+    restart_if_idle(&app)
 }
 
 /// Stop using a server and restart into the local workspace.
@@ -4105,7 +4114,7 @@ pub fn use_local_backend(app: AppHandle, state: Session) -> Result<(), String> {
     let mut config = load_config(&state)?;
     config.backend = config::BackendMode::Local;
     config::save(&state.config_path, &config).map_err(|error| error.to_string())?;
-    app.restart();
+    restart_if_idle(&app)
 }
 
 /// Forget the saved session and restart into the local workspace.
@@ -4116,7 +4125,7 @@ pub fn disconnect_server(app: AppHandle, state: Session) -> Result<(), String> {
     config.backend = config::BackendMode::Local;
     config.server = None;
     config::save(&state.config_path, &config).map_err(|error| error.to_string())?;
-    app.restart();
+    restart_if_idle(&app)
 }
 
 #[tauri::command]
@@ -4173,10 +4182,11 @@ pub async fn switch_workspace(
     ensure_no_running_tasks(&state)?;
     let mut config = load_config(&state)?;
     config.active_workspace_database = Some(database);
+    ensure_idle(&app)?;
     config::save(&state.config_path, &config)
         .map_err(|error| format!("failed to write {}: {error}", state.config_path.display()))?;
 
-    app.restart();
+    restart_if_idle(&app)
 }
 
 /// Whether opening another local profile opens it in its own window.
@@ -4224,13 +4234,21 @@ pub fn list_open_profile_windows(state: Session) -> Result<Vec<String>, String> 
 /// to show a failure.
 #[tauri::command]
 pub async fn open_profile_window(state: Session, database: String) -> Result<bool, String> {
+    let app = state.app();
     let sessions = state.sessions();
-    let paths = DevicePaths {
-        data_dir: sessions.paths().data_dir.clone(),
-        database_dir: sessions.paths().database_dir.clone(),
-        config_path: sessions.paths().config_path.clone(),
-        skins_path: sessions.paths().skins_path.clone(),
-    };
+    let _opening = sessions.opening.lock().await;
+    open_profile_locked(&app, database, None).await
+}
+
+/// Both startup restoration and interactive opens hold Sessions::opening
+/// until the webview exists or its registration has been rolled back.
+pub(crate) async fn open_profile_locked(
+    app: &AppHandle,
+    database: String,
+    remembered: Option<&config::SecondaryWindow>,
+) -> Result<bool, String> {
+    let sessions = app.state::<sessions::Sessions>();
+    let paths = sessions.paths();
     let path = config::resolve_database_path(&paths.database_dir, &database)?;
     if !path.exists() {
         return Err("Workspace database was not found.".to_string());
@@ -4240,7 +4258,9 @@ pub async fn open_profile_window(state: Session, database: String) -> Result<boo
     // one SQLite file would show one conversation list twice and make each
     // window's background work write over the other's idea of it.
     if let Some(label) = sessions.window_for_database(&database) {
-        crate::shell::reveal_window(&state.app(), &label);
+        if remembered.is_none() {
+            crate::shell::reveal_window(app, &label);
+        }
         return Ok(false);
     }
 
@@ -4248,13 +4268,16 @@ pub async fn open_profile_window(state: Session, database: String) -> Result<boo
     // and asks for its session in the few milliseconds a window takes to appear
     // must find one; otherwise its first command is a refusal it would show on
     // screen.
-    let label = sessions.next_profile_label();
-    let session = sessions::build_local_session(&paths, &database).await?;
+    let label = remembered
+        .map(|entry| entry.label.clone())
+        .unwrap_or_else(|| sessions.next_profile_label());
+    if sessions.get(&label).is_some() {
+        return Err("Profile window is already in use.".into());
+    }
+    let session = sessions::build_local_session(paths, &database).await?;
     let title = session_title(&session, &database).await;
     let session = sessions.install(&label, session);
-    sessions::install_window_tasks(&state.app(), &label, session);
-
-    let window = match build_profile_window(&state.app(), &label, None) {
+    let window = match build_profile_window(app, &label, remembered) {
         Ok(window) => window,
         Err(error) => {
             // A label no window ever used must not stay in the registry, or a
@@ -4264,19 +4287,22 @@ pub async fn open_profile_window(state: Session, database: String) -> Result<boo
         }
     };
     let _ = window.set_title(&title);
-    sessions::remember_secondary_window(
-        &paths,
-        &label,
-        &database,
-        sessions::WindowBounds::of(&window),
-    );
-    sessions::remember_workspace(&paths, &database, &title);
     if let Err(error) = window.show() {
         sessions.close(&label);
         let _ = window.close();
         return Err(error.to_string());
     }
-    let _ = window.set_focus();
+    sessions::install_window_tasks(app, &label, session);
+    if remembered.is_none() {
+        sessions::remember_secondary_window(
+            paths,
+            &label,
+            &database,
+            sessions::WindowBounds::of(&window),
+        );
+        sessions::remember_workspace(paths, &database, &title);
+        let _ = window.set_focus();
+    }
     Ok(true)
 }
 
@@ -4326,50 +4352,6 @@ fn build_profile_window(
         .map_err(|error| error.to_string())?
         .build()
         .map_err(|error| error.to_string())
-}
-
-/// The device-wide paths, copied out of the registry for one operation.
-pub(crate) fn device_paths(sessions: &sessions::Sessions) -> DevicePaths {
-    DevicePaths {
-        data_dir: sessions.paths().data_dir.clone(),
-        database_dir: sessions.paths().database_dir.clone(),
-        config_path: sessions.paths().config_path.clone(),
-        skins_path: sessions.paths().skins_path.clone(),
-    }
-}
-
-/// Create a remembered profile window and show it.
-///
-/// Called from a background task, so the window itself is built on the main
-/// thread; this function only queues it and logs a window that cannot be shown.
-pub(crate) fn show_profile_window(app: &AppHandle, entry: &config::SecondaryWindow, title: &str) {
-    let handle = app.clone();
-    let entry = entry.clone();
-    let title = title.to_string();
-    let queued = app.run_on_main_thread(move || {
-        let handle = handle.clone();
-        let entry = entry.clone();
-        let title = title.clone();
-        match build_profile_window(&handle, &entry.label, Some(&entry)) {
-            Ok(window) => {
-                let _ = window.set_title(&title);
-                if let Err(error) = window.show() {
-                    eprintln!("warning: a profile window could not be shown: {error}");
-                }
-            }
-            Err(error) => {
-                eprintln!(
-                    "warning: profile window '{}' could not be created: {error}",
-                    entry.label
-                );
-                let sessions = handle.state::<sessions::Sessions>();
-                sessions::forget_secondary_window(sessions.paths(), &entry.label);
-            }
-        }
-    });
-    if let Err(error) = queued {
-        eprintln!("warning: a profile window could not be queued: {error}");
-    }
 }
 
 /// Close a profile window.
@@ -4527,7 +4509,7 @@ pub async fn import_workspace(state: Session, app: AppHandle, path: String) -> R
         return Ok(());
     }
 
-    app.restart();
+    restart_if_idle(&app)
 }
 
 /// Create a new empty workspace database and restart into it.
@@ -4577,7 +4559,7 @@ pub async fn create_workspace(state: Session, app: AppHandle, name: String) -> R
         return Ok(());
     }
 
-    app.restart();
+    restart_if_idle(&app)
 }
 
 /// Registered local git repositories available to worktree tasks.
@@ -5064,11 +5046,17 @@ pub async fn run_automation_now(
 ) -> Result<AutomationRun, String> {
     let id = AutomationId::new(automation_id);
     match state.local_client.clone() {
-        Some(client) => client
-            .automation_engine()
-            .run_now_detached(&id)
-            .await
-            .map_err(|error| error.to_string()),
+        Some(client) => {
+            let _dispatch = state
+                .sessions()
+                .begin_dispatch(state.window().label(), &client)
+                .ok_or_else(|| "This profile has closed.".to_string())?;
+            client
+                .automation_engine()
+                .run_now_detached(&id)
+                .await
+                .map_err(|error| error.to_string())
+        }
         None => state
             .client
             .run_automation_now(&id)

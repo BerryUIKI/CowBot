@@ -1494,7 +1494,7 @@ export default function SettingsView({
 
           {section === "integrations" ? <IntegrationSettings /> : null}
 
-          {section === "automations" ? <AutomationSettings /> : null}
+          {section === "automations" ? <AutomationSettings localRuntime={localRuntime} /> : null}
 
           {section === "server" ? <ServerSettings /> : null}
 

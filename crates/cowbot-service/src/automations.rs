@@ -14,6 +14,7 @@
 
 use std::collections::HashSet;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
@@ -217,7 +218,12 @@ impl AutomationService {
         } else {
             next.next_run_at = None;
         }
-        self.store.update_automation(&next).await?;
+        next.updated_at = next
+            .updated_at
+            .max(current.updated_at + chrono::Duration::microseconds(1));
+        self.store
+            .update_automation(&next, current.updated_at)
+            .await?;
         Ok(next)
     }
 
@@ -312,12 +318,7 @@ pub struct AutomationEngine {
     store: Store,
     bus: EventBus,
     host: Arc<dyn AutomationHost>,
-    /// Automations with a scheduled run in flight, so a run slower than its
-    /// schedule does not stack occurrences.
-    running: Arc<Mutex<HashSet<AutomationId>>>,
-    /// Serializes the claim phase of a tick, so two ticks that overlap cannot
-    /// both read the same due occurrence before either advances it.
-    claim: Arc<tokio::sync::Mutex<()>>,
+    state: AutomationRunState,
 }
 
 /// The in-flight and claim state an engine shares across its clones.
@@ -327,8 +328,48 @@ pub struct AutomationEngine {
 /// the next one (ADR-0090).
 #[derive(Clone, Default)]
 pub struct AutomationRunState {
+    /// All active attempts including manual and event runs.
+    active: Arc<AtomicUsize>,
+    /// Only scheduled runs suppress overlapping occurrences.
     running: Arc<Mutex<HashSet<AutomationId>>>,
     claim: Arc<tokio::sync::Mutex<()>>,
+}
+
+impl AutomationRunState {
+    /// Hold the profile open while the host hands work to the engine.
+    pub fn begin_dispatch(&self) -> impl Drop {
+        self.activity()
+    }
+
+    fn activity(&self) -> Activity {
+        self.active.fetch_add(1, Ordering::SeqCst);
+        Activity(self.active.clone())
+    }
+
+    pub fn work_in_flight(&self) -> bool {
+        self.active.load(Ordering::SeqCst) != 0
+    }
+}
+
+struct Activity(Arc<AtomicUsize>);
+impl Drop for Activity {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+struct Claim {
+    automation: Automation,
+    running: Arc<Mutex<HashSet<AutomationId>>>,
+    _activity: Activity,
+}
+impl Drop for Claim {
+    fn drop(&mut self) {
+        self.running
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&self.automation.id);
+    }
 }
 
 impl AutomationEngine {
@@ -346,8 +387,7 @@ impl AutomationEngine {
             store,
             bus,
             host,
-            running: state.running,
-            claim: state.claim,
+            state,
         }
     }
 
@@ -369,18 +409,9 @@ impl AutomationEngine {
         let claimed = self.claim_due(now).await?;
         let count = claimed.len();
         let mut handles = Vec::with_capacity(count);
-        for (automation, scheduled_for) in claimed {
+        for claim in claimed {
             let engine = self.clone();
-            handles.push(tokio::spawn(async move {
-                engine
-                    .run_claimed(
-                        &automation,
-                        AutomationRunTrigger::Scheduled,
-                        scheduled_for,
-                        None,
-                    )
-                    .await
-            }));
+            handles.push(tokio::spawn(async move { engine.run_claimed(claim).await }));
         }
         for handle in handles {
             match handle.await {
@@ -401,18 +432,10 @@ impl AutomationEngine {
     pub async fn tick_detached(&self, now: DateTime<Utc>) -> CowResult<usize> {
         let claimed = self.claim_due(now).await?;
         let count = claimed.len();
-        for (automation, scheduled_for) in claimed {
+        for claim in claimed {
             let engine = self.clone();
             tokio::spawn(async move {
-                if let Err(error) = engine
-                    .run_claimed(
-                        &automation,
-                        AutomationRunTrigger::Scheduled,
-                        scheduled_for,
-                        None,
-                    )
-                    .await
-                {
+                if let Err(error) = engine.run_claimed(claim).await {
                     warn!(%error, "an automation run could not be recorded");
                 }
             });
@@ -420,85 +443,93 @@ impl AutomationEngine {
         Ok(count)
     }
 
-    /// Advance every due automation and return the ones that should run.
-    async fn claim_due(&self, now: DateTime<Utc>) -> CowResult<Vec<(Automation, DateTime<Utc>)>> {
-        let _guard = self.claim.lock().await;
-        let due = self.store.list_due_automations(now).await?;
+    /// Isolate storage errors per occurrence. Each successful claim owns its
+    /// in-flight mark until completion, cancellation or unwind.
+    async fn claim_due(&self, now: DateTime<Utc>) -> CowResult<Vec<Claim>> {
+        let _guard = self.state.claim.lock().await;
         let mut claimed = Vec::new();
-        for automation in due {
-            let scheduled_for = automation.next_run_at.unwrap_or(now);
-            // Advance before running, so a crash mid-run does not repeat the
-            // occurrence on the next tick.
-            let next = match &automation.schedule {
-                Some(schedule) => match next_occurrence(schedule, now) {
-                    Ok(next) => next,
-                    Err(error) => {
-                        warn!(automation = %automation.id, %error, "automation has an invalid schedule");
-                        None
-                    }
-                },
-                None => None,
-            };
-            let mut advanced = automation.clone();
-            advanced.next_run_at = next;
-            if now - scheduled_for > automation.grace() {
-                self.store.update_automation(&advanced).await?;
-                self.record_skip(
-                    &automation,
-                    AutomationRunTrigger::Scheduled,
-                    scheduled_for,
-                    AutomationRunOutcome::SkippedMissed,
-                    Some("the occurrence was past its missed-run grace window".to_string()),
-                )
-                .await?;
-                continue;
+        for automation in self.store.list_due_automations(now).await? {
+            let id = automation.id.clone();
+            match self.claim_one(automation, now).await {
+                Ok(Some(claim)) => claimed.push(claim),
+                Ok(None) => {}
+                Err(error) => warn!(automation = %id, %error, "could not claim automation"),
             }
-            let in_flight = self
-                .running
-                .lock()
-                .map(|set| set.contains(&automation.id))
-                .unwrap_or(false);
-            if in_flight {
-                self.store.update_automation(&advanced).await?;
-                self.record_skip(
-                    &automation,
-                    AutomationRunTrigger::Scheduled,
-                    scheduled_for,
-                    AutomationRunOutcome::Failed,
-                    Some(
-                        "the previous run had not finished when this occurrence was due"
-                            .to_string(),
-                    ),
-                )
-                .await?;
-                continue;
-            }
-            self.running
-                .lock()
-                .map(|mut set| set.insert(automation.id.clone()))
-                .unwrap_or(false);
-            advanced.last_run_at = Some(now);
-            self.store.update_automation(&advanced).await?;
-            claimed.push((advanced, scheduled_for));
         }
         Ok(claimed)
     }
 
-    /// Run a claimed scheduled occurrence and clear its in-flight mark.
-    async fn run_claimed(
+    async fn claim_one(
         &self,
-        automation: &Automation,
-        trigger: AutomationRunTrigger,
-        scheduled_for: DateTime<Utc>,
-        event_context: Option<String>,
-    ) -> CowResult<AutomationRun> {
-        let outcome = self
-            .run_automation(automation, trigger, scheduled_for, event_context)
-            .await;
-        if let Ok(mut set) = self.running.lock() {
-            set.remove(&automation.id);
+        automation: Automation,
+        now: DateTime<Utc>,
+    ) -> CowResult<Option<Claim>> {
+        let Some(due) = automation.next_run_at else {
+            return Ok(None);
+        };
+        let next = match &automation.schedule {
+            Some(schedule) => next_occurrence(schedule, now)?,
+            None => None,
+        };
+        let skip = if now - due > automation.grace() {
+            Some((
+                AutomationRunOutcome::SkippedMissed,
+                "the occurrence was past its missed-run grace window",
+            ))
+        } else if self
+            .state
+            .running
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains(&automation.id)
+        {
+            Some((
+                AutomationRunOutcome::Failed,
+                "the previous run had not finished when this occurrence was due",
+            ))
+        } else {
+            None
+        };
+        let activity = self.state.activity();
+        if !self
+            .store
+            .advance_automation(&automation, next, skip.is_none().then_some(now))
+            .await?
+        {
+            return Ok(None);
         }
-        outcome
+        if let Some((outcome, detail)) = skip {
+            self.record_skip(
+                &automation,
+                AutomationRunTrigger::Scheduled,
+                due,
+                outcome,
+                Some(detail.into()),
+            )
+            .await?;
+            return Ok(None);
+        }
+        self.state
+            .running
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(automation.id.clone());
+        Ok(Some(Claim {
+            automation,
+            running: self.state.running.clone(),
+            _activity: activity,
+        }))
+    }
+
+    async fn run_claimed(&self, claim: Claim) -> CowResult<AutomationRun> {
+        let due = claim.automation.next_run_at.expect("claimed occurrence");
+        self.run_automation(
+            &claim.automation,
+            AutomationRunTrigger::Scheduled,
+            due,
+            None,
+        )
+        .await
     }
 
     /// Start every enabled event automation that matches `event`.
@@ -508,6 +539,7 @@ impl AutomationEngine {
         event: ConnectorEvent,
     ) -> CowResult<Vec<AutomationRun>> {
         let automations = self.store.list_automations(workspace_id).await?;
+        let _activity = self.state.activity();
         let mut runs = Vec::new();
         for automation in automations {
             if !automation.enabled {
@@ -546,6 +578,7 @@ impl AutomationEngine {
             .get_automation(id)
             .await?
             .ok_or_else(|| CowError::NotFound(format!("automation '{id}' was not found")))?;
+        let _activity = self.state.activity();
         self.run_automation(&automation, AutomationRunTrigger::Manual, Utc::now(), None)
             .await
     }
@@ -560,6 +593,7 @@ impl AutomationEngine {
             .get_automation(id)
             .await?
             .ok_or_else(|| CowError::NotFound(format!("automation '{id}' was not found")))?;
+        let activity = self.state.activity();
         let run = AutomationRun::new(
             automation.id.clone(),
             AutomationRunTrigger::Manual,
@@ -569,6 +603,7 @@ impl AutomationEngine {
         let engine = self.clone();
         let run_id = run.id.clone();
         tokio::spawn(async move {
+            let _activity = activity;
             if let Err(error) = engine
                 .continue_recorded_run(&automation, AutomationRunTrigger::Manual, None, run_id)
                 .await
@@ -994,7 +1029,15 @@ mod tests {
         assert!(ok.success);
         assert_eq!(ok.exit_code, Some(0));
 
-        let skipped = run_precheck(&AutomationPrecheck::new("echo nope; exit 3"), None).await;
+        let skipped = run_precheck(
+            &AutomationPrecheck::new(if cfg!(windows) {
+                "echo nope& exit 3"
+            } else {
+                "echo nope; exit 3"
+            }),
+            None,
+        )
+        .await;
         assert!(!skipped.success);
         assert_eq!(skipped.exit_code, Some(3));
         assert_eq!(skipped.output.as_deref(), Some("nope"));
@@ -1004,8 +1047,16 @@ mod tests {
     #[tokio::test]
     async fn precheck_timeout_skips() {
         let started = std::time::Instant::now();
-        let timed_out =
-            run_precheck(&AutomationPrecheck::new("sleep 5").with_timeout(1), None).await;
+        let timed_out = run_precheck(
+            &AutomationPrecheck::new(if cfg!(windows) {
+                "ping -n 6 127.0.0.1 >nul"
+            } else {
+                "sleep 5"
+            })
+            .with_timeout(1),
+            None,
+        )
+        .await;
         assert!(!timed_out.success);
         assert!(timed_out.timed_out);
         assert!(timed_out.detail.contains("timed out"));
@@ -1015,7 +1066,11 @@ mod tests {
     #[tokio::test]
     async fn precheck_runs_in_the_given_directory() {
         let dir = tempfile::tempdir().unwrap();
-        let result = run_precheck(&AutomationPrecheck::new("pwd"), Some(dir.path())).await;
+        let result = run_precheck(
+            &AutomationPrecheck::new(if cfg!(windows) { "cd" } else { "pwd" }),
+            Some(dir.path()),
+        )
+        .await;
         assert!(result.success);
         let printed = result.output.unwrap_or_default();
         let canonical = std::fs::canonicalize(dir.path()).unwrap();
@@ -1139,6 +1194,112 @@ mod tests {
         AutomationEngine::new(setup.store.clone(), setup.bus.clone(), host)
     }
 
+    async fn scheduled(setup: &Setup, name: &str) -> Automation {
+        let mut new = NewAutomation::new(name, "Test", setup.agent_id.clone());
+        new.schedule = Some(schedule("FREQ=DAILY;BYHOUR=9;BYMINUTE=0"));
+        create(setup, new).await
+    }
+
+    #[tokio::test]
+    async fn stale_claims_cannot_undo_edits_or_dispatch_twice() {
+        let setup = setup().await;
+        let engine = engine(&setup, Arc::new(FakeHost::new()));
+        let original = scheduled(&setup, "Job").await;
+        let due = original.next_run_at.unwrap();
+        let edited = engine
+            .services()
+            .update(
+                &original.id,
+                &AutomationUpdate {
+                    prompt: Some("changed".into()),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert!(engine.claim_one(original, due).await.unwrap().is_none());
+        let paused = engine
+            .services()
+            .set_enabled(&edited.id, false)
+            .await
+            .unwrap();
+        assert!(engine.claim_one(edited, due).await.unwrap().is_none());
+        assert_eq!(
+            engine.services().get(&paused.id).await.unwrap().unwrap(),
+            paused
+        );
+        let enabled = engine
+            .services()
+            .set_enabled(&paused.id, true)
+            .await
+            .unwrap();
+        let claim = engine
+            .claim_one(enabled.clone(), due)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(setup
+            .store
+            .update_automation(&enabled, enabled.updated_at)
+            .await
+            .is_err());
+        drop(claim);
+        assert!(engine.claim_one(enabled, due).await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn failed_claim_does_not_strand_the_batch() {
+        let setup = setup().await;
+        let host = Arc::new(FakeHost::new());
+        let engine = engine(&setup, host.clone());
+        let first = scheduled(&setup, "One").await;
+        scheduled(&setup, "Two").await;
+        let due = first.next_run_at.unwrap();
+        sqlx::query(
+            "CREATE TRIGGER fail_second BEFORE UPDATE ON automations
+            WHEN OLD.id = (SELECT max(id) FROM automations)
+            BEGIN SELECT RAISE(ABORT, 'test write failure'); END",
+        )
+        .execute(setup.store.pool())
+        .await
+        .unwrap();
+        assert_eq!(engine.tick(due).await.unwrap(), 1);
+        sqlx::query("DROP TRIGGER fail_second")
+            .execute(setup.store.pool())
+            .await
+            .unwrap();
+        assert_eq!(engine.tick(due).await.unwrap(), 1);
+        assert_eq!(host.calls.load(Ordering::SeqCst), 2);
+        assert!(engine.state.running.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn detached_runs_and_dropped_claims_release_activity() {
+        let setup = setup().await;
+        let state = AutomationRunState::default();
+        let engine = AutomationEngine::with_state(
+            setup.store.clone(),
+            setup.bus.clone(),
+            Arc::new(FakeHost::new()),
+            state.clone(),
+        );
+        let job = scheduled(&setup, "Job").await;
+        let claimed = engine.claim_due(job.next_run_at.unwrap()).await.unwrap();
+        assert!(state.work_in_flight());
+        drop(claimed);
+        assert!(!state.work_in_flight());
+        assert!(engine.state.running.lock().unwrap().is_empty());
+        engine.run_now_detached(&job.id).await.unwrap();
+        assert!(state.work_in_flight());
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            while state.work_in_flight() {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+    }
+
     #[tokio::test]
     async fn tick_runs_a_due_automation_once_and_advances_the_schedule() {
         let setup = setup().await;
@@ -1225,7 +1386,11 @@ mod tests {
         let setup = setup().await;
         let mut new = NewAutomation::new("Daily", "Do the daily thing", setup.agent_id.clone());
         new.schedule = Some(schedule("FREQ=DAILY;BYHOUR=9;BYMINUTE=0"));
-        new.precheck = Some(AutomationPrecheck::new("echo nothing; exit 2"));
+        new.precheck = Some(AutomationPrecheck::new(if cfg!(windows) {
+            "echo nothing& exit 2"
+        } else {
+            "echo nothing; exit 2"
+        }));
         let failing = create(&setup, new).await;
         let host = Arc::new(FakeHost::new());
         let engine = engine(&setup, host.clone());

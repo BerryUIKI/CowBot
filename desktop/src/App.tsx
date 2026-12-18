@@ -2862,13 +2862,12 @@ export default function App() {
   /// entry is the deliberate way to end it anyway. The window's × only hides
   /// CowBot (ADR-0064).
   async function handleQuit() {
-    if (
-      (runningTasks.size > 0 || pendingReply !== null) &&
-      !window.confirm(t("app.confirm.quitRunning"))
-    ) {
-      return;
+    // The backend also sees other windows and detached automations.
+    const busy = runningTasks.size > 0 || pendingReply !== null;
+    if (!busy && (await quitApp())) return;
+    if (window.confirm(t("app.confirm.quitRunning"))) {
+      await quitApp(true);
     }
-    await quitApp();
   }
 
   async function handleRunTask(

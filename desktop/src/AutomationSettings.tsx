@@ -295,7 +295,12 @@ function scheduleSummary(
   }`;
 }
 
-export default function AutomationSettings() {
+export default function AutomationSettings({
+  localRuntime,
+}: {
+  localRuntime: boolean;
+}) {
+  const windowsShell = localRuntime && /Windows/i.test(navigator.userAgent);
   const { t } = useI18n();
   const [automations, setAutomations] = useState<Automation[] | null>(null);
   const [agents, setAgents] = useState<AgentProfile[]>([]);
@@ -717,10 +722,17 @@ export default function AutomationSettings() {
         {form.precheckEnabled ? (
           <>
             <label>
-              {t("settings.automations.precheckCommand")}
+              {t("settings.automations.precheckCommand")}{" "}
+              <code>{localRuntime
+                ? (windowsShell ? "cmd /C" : "sh -c")
+                : `${t("settings.nav.server")} · Windows: cmd /C · Unix: sh -c`}</code>
               <input
                 value={form.precheckCommand}
-                placeholder="git status --porcelain | grep -q ."
+                placeholder={localRuntime
+                  ? windowsShell
+                    ? "git status --porcelain | findstr . >nul"
+                    : "git status --porcelain | grep -q ."
+                  : "git diff --quiet"}
                 spellCheck={false}
                 onChange={(event) =>
                   patch({ precheckCommand: event.target.value })
