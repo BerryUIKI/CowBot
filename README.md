@@ -35,6 +35,15 @@ CowBot brings role-based agent teams, tasks, and channel-based collaboration int
 
 The Rust runtime, CLI, desktop app, and self-hosted server work today. Phase 1 (the local/offline MVP) is complete, and Phase 2 (self-hosted team mode) milestones 2.1–2.5 are implemented: the server, workspace roles and invitations, the collaboration API with `RemoteClient`, Docker deployment, and hosted workspace data. The desktop switches between its local workspace and a server from Settings → Server ([ADR-0053](docs/ADR/0053-desktop-server-mode.md)), where it also manages the roster and invitations and can join a team through an invitation code with no account yet ([ADR-0066](docs/ADR/0066-invites-as-account-credentials.md)); agent turns still execute in the desktop's process unless the server is configured with the four `COWBOT_SERVER_LLM_*` variables to answer channel turns itself ([ADR-0055](docs/ADR/0055-server-side-turn-execution.md)).
 
+## Choosing a setup
+
+| Goal | How to start | What to check |
+| --- | --- | --- |
+| Try a coding team on one computer | [Install the desktop app](docs/USER_GUIDE.md#install) and give a planner, coder and reviewer a small test task. | Local work needs no CowBot account. Cloud models may charge for requests. |
+| Keep model requests on your machine | [Connect a model](docs/USER_GUIDE.md#connect-a-model) using Ollama with OpenAI Chat and `http://localhost:11434/v1`. | Select a locally installed model for each role. Review any tools or integrations that use the network. |
+| Review changes before execution | Choose Manual approval and try a file write in a disposable project. | Inspect the decision in the audit log. Use version control for restoring files. |
+| Share a workspace | Follow the [Docker Compose guide](docs/SERVER.md#running-with-docker-compose) and [invite members](docs/SERVER.md#adding-people). | You operate the server and pay for hosting and any external model usage. |
+
 ## What works today
 
 | Capability | Available now |
