@@ -473,6 +473,22 @@ are never included in `.cowpkg` packages.
 workspace. A new workspace already contains the **Main Assistant**, created as
 **CowBot**: the primary agent for a one-person company plans work, can create
 channels, start specialist teams, and queue tasks for other agents.
+
+**Import from another bot app** reads a folder from another bot application
+without changing it. **Choose folder…** opens a directory picker; after it is
+read, a review dialog groups what was found into **Comes over** (new agents,
+memory notes, skills, and schedules), **Changes** (items an earlier import
+already brought over whose source changed), and **Stays behind** (skipped key,
+login, session, database, configuration, and history files, dropped
+secret-looking lines, entries that could not be parsed, schedules with no agent
+to assign them to, unchanged items, and copies you edited). Abilities and
+connector platforms are never given credentials: they are listed for
+**Reconnect** with the credential names the source mentions. Nothing is written
+until you press **Import**. Imported automations arrive paused; enable them
+yourself after you turn the old bot off. Running the import again over the same
+folder offers **Update**, which adds only new or changed items and keeps the
+edits you made locally. Import is available in a local workspace; in a server
+workspace the section shows a local-runtime note.
 The first time you open its empty conversation, a card offers to give it another
 name; **Keep CowBot** leaves the default and the card does not return. You can
 rename it at any time from Settings → Team or the conversation's context menu.
@@ -983,6 +999,8 @@ cowbot memory add --content "Releases are tagged on main" --kind decision --pinn
 cowbot memory archive <entry-id>
 cowbot export --output my-workspace.cowpkg --db cowbot.db
 cowbot import --input my-workspace.cowpkg --db other.db
+cowbot import-bot --folder /path/to/other-bot          # preview the grouped plan
+cowbot import-bot --folder /path/to/other-bot --apply  # confirm and write the plan
 ```
 
 - `--db` / `COWBOT_DB` overrides the configured database; the default is
@@ -995,6 +1013,9 @@ cowbot import --input my-workspace.cowpkg --db other.db
 - `run --channel <id>` stores the crew's tasks in that channel.
 - `message post --wait` lets the agents mentioned in the message answer before
   the command prints the channel; it uses the same provider settings as `run`.
+- `import-bot --folder <dir>` prints the plan grouped **Comes over** /
+  **Changes** / **Stays behind** and writes nothing; add `--apply` to import it
+  (imported automations are paused).
 - `memory list` filters by `--status`, `--agent`, and `--channel`; `memory add`
   takes `--content`, `--kind`, `--agent`, `--channel`, and `--pinned`;
   `memory archive <id>` archives one entry. There is no CLI extraction command.

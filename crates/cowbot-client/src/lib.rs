@@ -253,6 +253,13 @@ pub struct NewBinding {
     pub agent_id: Option<AgentId>,
 }
 
+/// Result of a confirmed external bot folder import (ADR-0094).
+#[derive(Debug, Clone, Serialize)]
+pub struct ExternalBotImport {
+    pub plan: cowbot_core::external_bot::ExternalBotPlan,
+    pub result: cowbot_core::external_bot::ExternalBotImportResult,
+}
+
 /// Summary of a workspace imported from a `.cowpkg` package.
 #[derive(Debug, Clone, Serialize)]
 pub struct WorkspaceImport {

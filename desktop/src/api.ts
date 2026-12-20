@@ -32,6 +32,8 @@ import type {
   ConversationSummary,
   ConversationTurn,
   CowEvent,
+  ExternalBotImportResult,
+  ExternalBotPlan,
   IntegrationView,
   InviteGrant,
   InviteView,
@@ -1147,6 +1149,18 @@ export function exportWorkspace(path: string): Promise<string> {
 
 export function importWorkspace(path: string): Promise<void> {
   return invoke<void>("import_workspace", { path });
+}
+
+/** Read another bot application's folder and return its grouped review plan. */
+export function previewExternalBot(folder: string): Promise<ExternalBotPlan> {
+  return invoke<ExternalBotPlan>("preview_external_bot", { folder });
+}
+
+/** Confirm a reviewed external bot import; creates automations paused. */
+export function applyExternalBot(
+  folder: string,
+): Promise<ExternalBotImportResult> {
+  return invoke<ExternalBotImportResult>("apply_external_bot", { folder });
 }
 
 export function createWorkspace(name: string): Promise<void> {

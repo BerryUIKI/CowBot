@@ -142,6 +142,8 @@ pub enum MemorySource {
     Agent,
     Extraction,
     Compaction,
+    /// Written by a confirmed import from another bot application (ADR-0094).
+    Imported,
 }
 
 impl MemorySource {
@@ -151,6 +153,7 @@ impl MemorySource {
             Self::Agent => "agent",
             Self::Extraction => "extraction",
             Self::Compaction => "compaction",
+            Self::Imported => "imported",
         }
     }
 }
@@ -164,6 +167,7 @@ impl FromStr for MemorySource {
             "agent" => Ok(Self::Agent),
             "extraction" => Ok(Self::Extraction),
             "compaction" => Ok(Self::Compaction),
+            "imported" => Ok(Self::Imported),
             _ => Err(()),
         }
     }

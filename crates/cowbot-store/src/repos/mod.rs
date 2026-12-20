@@ -5,6 +5,7 @@ pub(crate) mod automations;
 pub(crate) mod collaboration;
 pub(crate) mod conversations;
 pub(crate) mod credit;
+pub(crate) mod external_bot;
 pub(crate) mod identity;
 pub(crate) mod integrations;
 pub(crate) mod memory;

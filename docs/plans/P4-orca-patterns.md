@@ -1,6 +1,6 @@
 # P4 — Orca-derived patterns
 
-- Status: In progress (P4.1 implemented, ADR-0090; P4.2 implemented, ADR-0091; P4.3 implemented, ADR-0092; P4.4 implemented, ADR-0093)
+- Status: In progress (P4.1 implemented, ADR-0090; P4.2 implemented, ADR-0091; P4.3 implemented, ADR-0092; P4.4 implemented, ADR-0093; P4.5 implemented, ADR-0094)
 - Date: 2026-12-15
 - Related: [ADR-0031](../ADR/0031-task-worktrees-and-background-cards.md),
   [ADR-0056](../ADR/0056-im-integrations.md),
@@ -10,7 +10,7 @@
   [ADR-0086](../ADR/0086-delegation-runs-on-the-assignment-tree.md),
   [REFERENCES §5 (Orca)](../REFERENCES.md#5-orca),
   [ROADMAP 6.3](../ROADMAP.md#63-orca-derived-patterns-planned-not-started)
-- Follow-ups: ADR for each stream when it lands (next unused number is 0092)
+- Follow-ups: ADR for each stream when it lands (next unused number is 0095)
 
 ## Goal
 
@@ -44,7 +44,7 @@ deliberately not copied.
 | P4.2 ✅ | Connector authorization and attribution | P4.1 (for event triggers), ADR-0056 / 0060 | Every inbound request is checked against an asker list and attributed to who asked |
 | P4.3 ✅ | Worktree environment preparation | ADR-0031 / ADR-0092 | A worktree starts ready to work: shared dependency dirs, included ignored files, setup and status |
 | P4.4 ✅ | Session lifecycle and status UI | ADR-0041 / 0065 / 0093 | One derived status (working, needs you, done, idle, blocked) across sidebar, inspector, and notifications |
-| P4.5 | Import an external bot | P4.1, P4.2 | A read-only reader proposes a grouped plan; the user confirms before anything is created |
+| P4.5 ✅ | Import an external bot | P4.1, P4.2 | A read-only reader proposes a grouped plan; the user confirms before anything is created |
 | P4.6 | Source ratchets and split refactor | — (lands with P4.1's first PR) | CI fails on a file past its line cap or a new suppression; hot files are split under the cap |
 
 P4.6 is small and rides with the first P4.1 PR so every later stream starts
@@ -184,6 +184,13 @@ reads another bot app's folder.
   reconnect.
 - Re-running the import offers **Update** (adds only new or changed items, keeps
   user edits).
+
+Implemented in ADR-0094: `cowbot-core::external_bot` (path classification,
+persona/memory/skill/schedule/ability parsers, secret-line dropping,
+fingerprints), `ExternalBotService::plan`/`apply` in `cowbot-service`, migration
+`0027_external_bot_imports.sql` for the update manifest, local-only client
+methods and Tauri commands, `cowbot import-bot --folder <dir> [--apply]`, and
+Settings → Team in the desktop.
 
 ## P4.6 Source ratchets and split refactor
 

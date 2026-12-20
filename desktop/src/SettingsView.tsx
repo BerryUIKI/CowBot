@@ -11,6 +11,7 @@ import MemorySettings from "./MemorySettings";
 import UsageSettings from "./UsageSettings";
 import { PromptSnapshotAuditPanel } from "./PromptSnapshotViewer";
 import AutomationSettings from "./AutomationSettings";
+import ExternalBotImport from "./ExternalBotImport";
 import IntegrationSettings from "./IntegrationSettings";
 import SecuritySettings from "./SecuritySettings";
 import ServerSettings from "./ServerSettings";
@@ -95,6 +96,8 @@ interface SettingsViewProps {
     setup: string | null,
     archive: string | null,
   ) => Promise<void>;
+  /** Reload the shell's lists after an external bot import (ADR-0094). */
+  onExternalBotImported: () => void;
   onOpenLanguage: () => void;
 }
 
@@ -187,6 +190,7 @@ export default function SettingsView({
   onAddProject,
   onRemoveProject,
   onUpdateProjectWorktreeConfig,
+  onExternalBotImported,
   onOpenLanguage,
 }: SettingsViewProps) {
   const { t, locale } = useI18n();
@@ -956,6 +960,11 @@ export default function SettingsView({
                   </ul>
                 )}
               </section>
+
+              <ExternalBotImport
+                localRuntime={localRuntime}
+                onImported={onExternalBotImported}
+              />
             </>
           ) : null}
 

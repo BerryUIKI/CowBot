@@ -4976,6 +4976,46 @@ fn remove_database_files(path: &Path) {
     }
 }
 
+/// Read another bot application's folder and return its grouped review plan
+/// without writing anything (ADR-0094).
+///
+/// Local-only: the folder lives on this machine, so a server workspace
+/// answers with the local-runtime error instead of pretending to scan.
+#[tauri::command]
+pub async fn preview_external_bot(
+    state: Session,
+    folder: String,
+) -> Result<cowbot_core::external_bot::ExternalBotPlan, String> {
+    let folder = folder.trim();
+    if folder.is_empty() {
+        return Err("Choose a folder to import from.".to_string());
+    }
+    local(&state)?
+        .preview_external_bot(folder)
+        .await
+        .map_err(|error| error.to_string())
+}
+
+/// Apply a reviewed external bot import after the user confirmed the plan
+/// (ADR-0094).
+///
+/// The backend resolves the plan again from the same folder right before it
+/// writes, so the import follows exactly the rules the preview showed.
+#[tauri::command]
+pub async fn apply_external_bot(
+    state: Session,
+    folder: String,
+) -> Result<cowbot_core::external_bot::ExternalBotImportResult, String> {
+    let folder = folder.trim();
+    if folder.is_empty() {
+        return Err("Choose a folder to import from.".to_string());
+    }
+    local(&state)?
+        .apply_external_bot(folder)
+        .await
+        .map_err(|error| error.to_string())
+}
+
 /// Export the current workspace as a `.cowpkg` package.
 #[tauri::command]
 pub async fn export_workspace(state: Session, path: String) -> Result<String, String> {

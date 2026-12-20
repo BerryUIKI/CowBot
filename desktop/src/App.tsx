@@ -5559,6 +5559,11 @@ export default function App() {
             onAddProject={handleAddProject}
             onRemoveProject={handleRemoveProject}
             onUpdateProjectWorktreeConfig={handleUpdateProjectWorktreeConfig}
+            onExternalBotImported={() => {
+              refreshAgents().catch((err) => setError(errorMessage(err)));
+              refreshChannels().catch((err) => setError(errorMessage(err)));
+              refreshTasks().catch((err) => setError(errorMessage(err)));
+            }}
             onOpenLanguage={() => setLanguageOpen(true)}
           />
         )}

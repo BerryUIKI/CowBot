@@ -170,7 +170,7 @@ Accepted for a planned Phase 4 (sequenced in [P4](plans/P4-orca-patterns.md)):
 - **Connector authorization and attribution** — a per-connector **who can ask** list, `asked by <name> via <connector>`, and the enforced-versus-told distinction (P4.2).
 - **Worktree environment preparation** — shared dependency directories, `.worktreeinclude` copies, setup/archive scripts, and a status comment (P4.3). The launch default that pre-applies full-autonomy flags is **not** copied: a worktree isolates and parallelizes work, while the permission mode is the user's separate choice for the session.
 - **Session lifecycle as a UI first-class** — one derived status per session (working, needs you, done, idle, blocked), status glyphs, a board, and an unread bell (P4.4).
-- **Import from another bot application** — a read-only reader, a grouped review plan confirmed by the user, imported automations paused, key and session files skipped (P4.5).
+- **Import from another bot application** — a read-only reader, a grouped review plan confirmed by the user, imported automations paused, key and session files skipped (P4.5, ADR-0094).
 - **Source ratchets** — per-file line caps and a pinned count of type suppressions, with a split refactor of the largest files (P4.6). Only the source-budget and suppression ratchets are copied, not Orca's full set of custom lint rules.
 
 What not to copy:
@@ -207,5 +207,5 @@ What not to copy:
 | Per-connector who-can-ask list and attribution | Orca | P4.2 | Adopt (server-side, no relay) |
 | Worktree shared dirs, include files, setup/archive scripts, status comment | Orca | P4.3 | Adopt; not the skip-approval launch default |
 | Session status glyphs, board, unread bell, per-workspace mute | Orca | P4.4 | Adopt the states; derive from existing events |
-| External bot import reader with grouped review plan | Orca | P4.5 | Adopt; imported automations paused |
+| External bot import reader with grouped review plan | Orca | P4.5 ✅ (ADR-0094) | Adopt; imported automations paused |
 | Per-file line caps and suppression ratchets | Orca | P4.6 | Adopt with split refactor |

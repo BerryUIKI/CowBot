@@ -11,6 +11,7 @@ pub mod conversation;
 pub mod credit;
 pub mod error;
 pub mod event;
+pub mod external_bot;
 pub mod identity;
 pub mod integration;
 pub mod memory;
