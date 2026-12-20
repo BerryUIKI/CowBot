@@ -8,11 +8,13 @@ import type {
   AgentProfile,
   Approval,
   ApprovalRisk,
+  SessionStatusView,
   Task,
   TaskOverviewEntry,
   ToolCallDetail,
 } from "./types";
 import { isActiveOverviewStatus } from "./types";
+import SessionStatusGlyph from "./SessionStatus";
 
 export type InspectorTab = "approvals" | "background" | "task" | "context";
 
@@ -37,6 +39,7 @@ interface InspectorProps {
     approved: boolean,
     forSession?: boolean,
   ) => void;
+  sessionStatus?: { name: string; view: SessionStatusView | null } | null;
 }
 
 const baseTabs: { id: InspectorTab; labelKey: TranslationKey }[] = [
@@ -65,6 +68,7 @@ export default function Inspector({
   risks,
   decidingId,
   onDecide,
+  sessionStatus = null,
 }: InspectorProps) {
   const t = useT();
   const activeCount = overview.filter((entry) =>
@@ -113,6 +117,29 @@ export default function Inspector({
           ×
         </button>
       </header>
+
+      {sessionStatus?.view ? (
+        <div className="inspector-session-status">
+          <span className="inspector-session-name">{sessionStatus.name}</span>
+          <SessionStatusGlyph
+            status={sessionStatus.view.status}
+            showLabel
+            className={
+              sessionStatus.view.status === "needs_you" ? "is-needs-you" : ""
+            }
+          />
+          {sessionStatus.view.unread ? (
+            <span className="session-unread-bell" title={t("sessionStatus.unread")}>
+              {t("sessionStatus.unread")}
+            </span>
+          ) : null}
+          {sessionStatus.view.muted ? (
+            <span className="session-muted-mark" title={t("sessionStatus.muted")}>
+              {t("sessionStatus.muted")}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className="inspector-body">
         <div

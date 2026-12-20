@@ -20,6 +20,7 @@ pub mod prompt;
 pub mod prompt_snapshot;
 pub mod risk;
 pub mod run;
+pub mod session_status;
 pub mod task;
 pub mod template;
 pub mod tool;
@@ -104,6 +105,12 @@ pub use prompt_snapshot::{
 };
 pub use risk::RiskLevel;
 pub use run::{Run, RunId, RunStatus, ToolCallRecord};
+pub use session_status::{
+    count_assignment, derive_session_status, effective_muted, event_channel, is_agent_sender,
+    message_marks_unread, status_after_event, turn_channel, turn_is_for, unread_turn_key,
+    SessionFlags, SessionRead, SessionStatus, SessionStatusInput, SESSION_DONE_GRACE_SECONDS,
+    WORKSPACE_MUTE_KEY,
+};
 pub use task::{task_execution_prompt, AskerAttribution, Task, TaskId, TaskStatus};
 pub use template::{
     AgentTemplate, TaskTemplate, Template, TemplateDocument, TemplateKind, TEMPLATE_SCHEMA_VERSION,

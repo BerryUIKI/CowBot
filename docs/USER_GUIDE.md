@@ -347,13 +347,15 @@ running when its window does not.
   task or a reply is still running, the tray's Quit is refused: CowBot reopens
   the window and says so. The account menu's Quit asks first and then ends the
   run.
-- **Notifications cover the two things worth interrupting for.** While the
+- **Notifications cover the things worth interrupting for.** While the
   window is hidden or minimised, a system notification appears when a task run
-  finishes or fails, and when an approval is waiting for you. Nothing is shown
-  while you are looking at the window. Clicking the notification reopens
-  CowBot. The copy is English whatever the interface language, and channel
-  replies do not notify — those appear when you reopen the window. Switch it
-  off in **Settings → General → Notifications**.
+  finishes or fails, when an approval is waiting for you, and when an agent
+  replies in a channel. Nothing is shown while you are looking at the window.
+  Clicking the notification reopens CowBot. The copy is English whatever the
+  interface language. A muted session — or a muted workspace — never notifies.
+  Switch notifications off in **Settings → General → Notifications**, choose a
+  sound (System default, Silent, Ping, Pop, or Chime), or mute every session in
+  the workspace there (ADR-0093).
 - **Nothing else tells you while the window is closed.** The tray icon carries
   no badge or count, so replies and pending work are only visible once you
   reopen the window. Leave the window open when you are waiting on a reply.
@@ -365,6 +367,30 @@ On a Linux desktop without an AppIndicator extension the tray icon does not
 appear, and there is then no way back to a hidden window; leave the setting on
 only if your desktop shows status icons. See
 [ADR-0064](ADR/0064-desktop-background-residency.md).
+
+## Session status, unread bell, and the board
+
+Every chat and conversation in the sidebar has one derived status — **working**,
+**needs you**, **done**, **blocked**, or **idle** — computed from the turn and
+assignment activity CowBot already records, with no extra setup. Only
+**needs you** is tinted: a pending approval or a parked `needs_input` question
+is the one state that asks for you. A pulsing dot is working, a small square is
+done, a filled square is blocked, and a hollow dot is idle; a recent settle
+falls back to idle after two quiet minutes.
+
+- **Unread bell and mark-unread**: an agent reply to a session you are not
+  looking at adds a bell beside the name and a count on the board button. Open
+  the chat (with the window focused) to clear it, or use **Mark as unread** /
+  **Mark as read** from the row's context menu.
+- **Mute**: **Mute notifications** on a row silences that session's bell and
+  notifications; **Mute all notifications in this workspace** in
+  **Settings → General → Notifications** silences every session in the
+  workspace. Per-session state is stored on this device in
+  `session-state.json` beside `config.json`.
+- **Board**: the board button at the top of the sidebar (or in the title bar)
+  opens the **Session board**, grouping every session into **Needs you**,
+  **Working**, **Done**, and **Idle** columns; blocked sessions appear under
+  Done with the blocked glyph.
 
 ## Projects and worktrees
 

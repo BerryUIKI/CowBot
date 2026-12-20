@@ -262,11 +262,15 @@ tracked.
   reports that plainly), and a worktree status comment is free text — it does
   not change run status or notify anyone. A worktree is isolation and parallel
   work; it is orthogonal to permission modes and never presets one (ADR-0092).
-- **There is no derived session status or unread aggregation.** Turn, assignment,
-  and approval events exist, but the sidebar does not show one working / needs
-  you / done / idle status per session, there is no board or unread bell, and
-  notifications cover only a settled task run and a waiting approval in English
-  (ADR-0065). Planned as P4.4.
+- **Session status is device-local and derived.** One working / needs you /
+  done / blocked / idle status per sidebar session is derived from existing
+  turn, assignment, approval, and message rows, with sidebar and inspector
+  glyphs, a board view, an unread bell, mark-unread, per-session and
+  per-workspace mute, and notification coverage for agent replies plus a
+  device-local sound choice (ADR-0093). The read markers and mutes live in
+  `session-state.json` on this device and do not travel with a `.cowpkg` or to
+  another device; there is no tray badge or cross-device unread count.
+  Notifications remain English-only (ADR-0065).
 - **There is no import from another bot application.** `.cowpkg` moves a CowBot
   workspace and templates are JSON; nothing reads another bot's persona, memory,
   and schedules into a reviewable plan. Planned as P4.5.

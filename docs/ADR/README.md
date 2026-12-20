@@ -95,6 +95,7 @@ These records accompany the [architecture](../ARCHITECTURE.md). A decision descr
 | [0090](0090-scheduled-automations.md) | Scheduled automations run on the assignment tree |
 | [0091](0091-connector-authorization-and-attribution.md) | Connector authorization and attribution |
 | [0092](0092-worktree-environment-preparation.md) | Worktree environment preparation |
+| [0093](0093-session-lifecycle-status-ui.md) | Session lifecycle and status UI |
 
 For a new decision, copy [the template](TEMPLATE.md), assign the next unused four-digit number, and use a descriptive English filename. Discuss it in a linked issue/PR. Record context, alternatives, consequences, and status; do not silently rewrite an accepted decision when direction changes. Add a superseding record and link both records instead.
 

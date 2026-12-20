@@ -49,6 +49,8 @@ import {
 import TaskDetail from "./TaskDetail";
 import TaskList from "./TaskList";import type { AssignmentWithEvents, RunWithCalls } from "./TaskDetail";
 import UpdateBanner from "./UpdateBanner";
+import SessionBoard from "./SessionBoard";
+import SessionStatusGlyph, { SessionStatusHeader } from "./SessionStatus";
 import LanguageDialog from "./LanguageDialog";
 import ProfileDialog from "./ProfileDialog";
 import ProfileMenu from "./ProfileMenu";
@@ -96,7 +98,14 @@ import {
   listTemplates,
   listToolCalls,
   getModelSettings,
+  getWorkspaceMuted,
+  listSessionStatuses,
+  markSessionRead,
+  markSessionUnread,
   onCowbotEvent,
+  onSessionStatus,
+  setSessionMuted,
+  setWorkspaceMuted,
   onChannelReply,
   onRunFinished,
   onTrayQuitBlocked,
@@ -117,7 +126,7 @@ import {
   updateConversationSettings,
 } from "./api";
 import type { ChannelReplyFinished } from "./api";
-import type { TurnEvent } from "./types";
+import type { SessionStatus, SessionStatusEvent, SessionStatusView, TurnEvent } from "./types";
 import icon from "./assets/cowbot-icon.svg";
 import { errorMessage, mayBeOutOfCredit } from "./errors";
 import { dayKey, formatDayLabel, formatListTime, formatTime } from "./format";
@@ -153,7 +162,7 @@ import { approvalLevelLabel, isActiveOverviewStatus } from "./types";
 import { templateName } from "./templates";
 import { useUpdater } from "./updater";
 
-type View = "chat" | "tasks" | "settings";
+type View = "chat" | "tasks" | "board" | "settings";
 
 interface PendingReply {
   channelId: string;
@@ -493,6 +502,20 @@ export default function App() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [overview, setOverview] = useState<TaskOverviewEntry[]>([]);
   const [overviewNow, setOverviewNow] = useState(() => Date.now());
+  /** Device-local derived status, unread bell, and mute per sidebar session (ADR-0093). */
+  const [sessionStatuses, setSessionStatuses] = useState<
+    Record<string, SessionStatusView>
+  >({});
+  const [workspaceMuted, setWorkspaceMutedState] = useState(false);
+  const [sessionStatusNow, setSessionStatusNow] = useState(() => Date.now());
+  /** A session status stamped locally until the backend's next refresh agrees. */
+  const sessionStatusOverrides = useRef<
+    Record<string, {
+      status?: SessionStatus;
+      unread?: boolean;
+      muted?: boolean;
+    }>
+  >({});
   const [inspectorTab, setInspectorTab] = useState<InspectorTab | null>(() => {
     try {
       const stored = window.localStorage.getItem("cowbot.inspector-tab");
@@ -529,6 +552,8 @@ export default function App() {
   const taskDescriptionRef = useRef<HTMLTextAreaElement | null>(null);
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const overviewTimer = useRef<number | null>(null);
+  const sessionStatusTimer = useRef<number | null>(null);
+  const selectedIdRef = useRef<string | null>(null);
   const updater = useUpdater();
 
   const selectedChannel = useMemo(
@@ -709,6 +734,119 @@ export default function App() {
     return () => window.clearInterval(interval);
   }, []);
 
+  // Derived session status is computed from rows the desktop already reads, so
+  // a periodic tick re-runs it and lets a "done" session age into "idle" after
+  // the grace period (ADR-0093). The clock ticks separately so the glyph and
+  // the elapsed hint stay current without a backend round trip.
+  useEffect(() => {
+    const interval = window.setInterval(
+      () => setSessionStatusNow(Date.now()),
+      30_000,
+    );
+    return () => window.clearInterval(interval);
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (sessionStatusTimer.current !== null) {
+        window.clearTimeout(sessionStatusTimer.current);
+      }
+    },
+    [],
+  );
+
+  const refreshSessionStatuses = useCallback(async () => {
+    try {
+      const [views, muted] = await Promise.all([
+        listSessionStatuses(),
+        getWorkspaceMuted(),
+      ]);
+      setWorkspaceMutedState(muted);
+      setSessionStatuses((current) => {
+        const next: Record<string, SessionStatusView> = {};
+        for (const view of views) {
+          const override = sessionStatusOverrides.current[view.channel_id];
+          const status = override?.status ?? view.status;
+          const unread = override?.unread ?? view.unread;
+          const mutedFlag = override?.muted ?? view.muted;
+          delete sessionStatusOverrides.current[view.channel_id];
+          next[view.channel_id] = {
+            ...view,
+            status,
+            unread: mutedFlag ? false : unread,
+            muted: mutedFlag,
+          };
+        }
+        // A channel that vanished from the backend is dropped from the map.
+        // Keep an explicit local optimistic value for a new channel that is
+        // not in the response yet.
+        for (const [channelId, existing] of Object.entries(current)) {
+          if (!(channelId in next) && sessionStatusOverrides.current[channelId]) {
+            next[channelId] = existing;
+          }
+        }
+        return next;
+      });
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }, []);
+
+  const scheduleSessionStatusRefresh = useCallback(() => {
+    if (sessionStatusTimer.current !== null) {
+      window.clearTimeout(sessionStatusTimer.current);
+    }
+    sessionStatusTimer.current = window.setTimeout(() => {
+      sessionStatusTimer.current = null;
+      refreshSessionStatuses().catch((err) => setError(errorMessage(err)));
+    }, 250);
+  }, [refreshSessionStatuses]);
+
+  const applySessionStatusEvent = useCallback((event: SessionStatusEvent) => {
+    if (!event || typeof event.channel_id !== "string") return;
+    if (event.channel_id === "*") {
+      if (typeof event.muted === "boolean") {
+        setWorkspaceMutedState(event.muted);
+        if (event.muted) {
+          setSessionStatuses((current) => {
+            const next: Record<string, SessionStatusView> = {};
+            for (const [id, view] of Object.entries(current)) {
+              next[id] = { ...view, muted: true, unread: false };
+            }
+            return next;
+          });
+        } else {
+          scheduleSessionStatusRefresh();
+        }
+      }
+      return;
+    }
+    sessionStatusOverrides.current[event.channel_id] = {
+      ...sessionStatusOverrides.current[event.channel_id],
+      ...(event.status ? { status: event.status } : {}),
+      ...(typeof event.unread === "boolean" ? { unread: event.unread } : {}),
+      ...(typeof event.muted === "boolean" ? { muted: event.muted } : {}),
+    };
+    setSessionStatuses((current) => {
+      const existing = current[event.channel_id];
+      const merged: SessionStatusView = {
+        channel_id: event.channel_id,
+        status: event.status ?? existing?.status ?? "idle",
+        unread:
+          event.muted === true
+            ? false
+            : (event.unread ?? existing?.unread ?? false),
+        muted: event.muted ?? existing?.muted ?? false,
+        updated_at:
+          event.status || typeof event.unread === "boolean"
+            ? new Date().toISOString()
+            : (existing?.updated_at ?? new Date().toISOString()),
+      };
+      if (event.muted === true) merged.unread = false;
+      return { ...current, [event.channel_id]: merged };
+    });
+  }, [scheduleSessionStatusRefresh]);
+
   useEffect(() => {
     try {
       window.localStorage.setItem(
@@ -750,6 +888,8 @@ export default function App() {
           nextOverview,
           nextSummaries,
           nextAppInfo,
+          nextStatuses,
+          nextWorkspaceMuted,
         ] = await Promise.all([
           getSession(),
           ensureAgentChannels(),
@@ -762,6 +902,8 @@ export default function App() {
           listTaskOverview(),
           listConversationSummaries(),
           getAppInfo(),
+          listSessionStatuses(),
+          getWorkspaceMuted(),
         ]);
         if (cancelled) return;
         setBackend(nextAppInfo.backend);
@@ -775,6 +917,12 @@ export default function App() {
         setOnboarding(nextOnboarding);
         setProjects(nextProjects);
         setOverview(nextOverview);
+        setWorkspaceMutedState(nextWorkspaceMuted);
+        setSessionStatuses(
+          Object.fromEntries(
+            nextStatuses.map((view) => [view.channel_id, view]),
+          ),
+        );
         setConversationSummaries(
           Object.fromEntries(
             nextSummaries.map((summary) => [summary.channel.id, summary]),
@@ -796,6 +944,64 @@ export default function App() {
   useEffect(() => {
     refreshMessages(selectedId).catch((err) => setError(errorMessage(err)));
   }, [refreshMessages, selectedId]);
+
+  // A reply seen in the open chat is read (ADR-0093): clear the unread bell
+  // once its message has reached the timeline. A hidden window keeps the bell
+  // until the user actually looks at it.
+  const [windowLooking, setWindowLooking] = useState(
+    () => document.visibilityState === "visible" && document.hasFocus(),
+  );
+
+  useEffect(() => {
+    selectedIdRef.current = selectedId;
+  }, [selectedId]);
+
+  useEffect(() => {
+    const update = () =>
+      setWindowLooking(
+        document.visibilityState === "visible" && document.hasFocus(),
+      );
+    update();
+    window.addEventListener("focus", update);
+    window.addEventListener("blur", update);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      window.removeEventListener("focus", update);
+      window.removeEventListener("blur", update);
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!windowLooking || view !== "chat" || !selectedId) return;
+    const newest = messages[messages.length - 1];
+    if (!newest || newest.sender.type !== "Agent") return;
+    const current = sessionStatuses[selectedId];
+    if (!current || !current.unread) return;
+    let cancelled = false;
+    markSessionRead(selectedId)
+      .then(() => {
+        if (cancelled) return;
+        sessionStatusOverrides.current[selectedId] = {
+          ...sessionStatusOverrides.current[selectedId],
+          unread: false,
+        };
+        setSessionStatuses((statuses) => {
+          const existing = statuses[selectedId];
+          if (!existing) return statuses;
+          return {
+            ...statuses,
+            [selectedId]: { ...existing, unread: false },
+          };
+        });
+      })
+      .catch((err) => {
+        if (!cancelled) setError(errorMessage(err));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [windowLooking, view, selectedId, messages, sessionStatuses]);
 
   useEffect(() => {
     if (!selectedChannel || selectedChannel.kind !== "conversation") {
@@ -980,6 +1186,16 @@ export default function App() {
       ) {
         scheduleOverviewRefresh();
       }
+      if (
+        type === "TaskCreated" ||
+        type === "TaskUpdated" ||
+        type === "TaskAssigned" ||
+        type === "TaskCompleted" ||
+        type === "TaskFailed" ||
+        type === "AssignmentUpdated"
+      ) {
+        scheduleSessionStatusRefresh();
+      }
       if (type === "ChannelCreated") {
         const channel = event.payload.payload as Channel | undefined;
         if (channel?.agent_id) {
@@ -989,6 +1205,7 @@ export default function App() {
       }
       if (type === "ChannelUpdated" || type === "ChannelDeleted") {
         refreshChannels().catch((err) => setError(errorMessage(err)));
+        scheduleSessionStatusRefresh();
       }
       if (type === "AgentUpdated") {
         refreshAgents().catch((err) => setError(errorMessage(err)));
@@ -1045,6 +1262,7 @@ export default function App() {
         }
         setContextVersion((version) => version + 1);
         refreshMessages(selectedId).catch((err) => setError(errorMessage(err)));
+        scheduleSessionStatusRefresh();
       }
       if (type === "ChannelCleared") {
         // Another client cleared the history; the timeline must not keep
@@ -1078,6 +1296,7 @@ export default function App() {
       }
       if (type === "ApprovalRequested" || type === "ApprovalDecided") {
         refreshApprovals().catch((err) => setError(errorMessage(err)));
+        scheduleSessionStatusRefresh();
       }
       if (type === "StreamResumed") {
         // The server socket was reconnecting (ADR-0053): whatever happened in
@@ -1089,6 +1308,7 @@ export default function App() {
         refreshApprovals().catch((err) => setError(errorMessage(err)));
         refreshMessages(selectedId).catch((err) => setError(errorMessage(err)));
         scheduleOverviewRefresh();
+        scheduleSessionStatusRefresh();
         setContextVersion((version) => version + 1);
       }
       if (type === "SystemNotice") {
@@ -1119,9 +1339,31 @@ export default function App() {
     refreshTaskDetail,
     refreshTasks,
     scheduleOverviewRefresh,
+    scheduleSessionStatusRefresh,
     selectedId,
     selectedTaskId,
   ]);
+
+  // Live partial status updates from the shell's notifier (ADR-0093): a turn
+  // started, an approval asked, a reply posted, or a mute changed while the
+  // window is open.
+  useEffect(() => {
+    let cancelled = false;
+    let unlisten: (() => void) | undefined;
+    onSessionStatus((event) => applySessionStatusEvent(event))
+      .then((stop) => {
+        if (cancelled) {
+          stop();
+        } else {
+          unlisten = stop;
+        }
+      })
+      .catch((err) => setError(errorMessage(err)));
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, [applySessionStatusEvent]);
 
   // The shell owns the tray menu but not the interface language, so the labels
   // are pushed whenever the language changes (ADR-0064).
@@ -1333,6 +1575,49 @@ export default function App() {
   }, [overview]);
 
   const normalizedQuery = query.trim().toLowerCase();
+
+  const unreadSessionCount = useMemo(
+    () =>
+      Object.values(sessionStatuses).filter(
+        (status) => status.unread && !status.muted,
+      ).length,
+    [sessionStatuses],
+  );
+
+  const boardRows = useMemo(() => {
+    return channels
+      .map((channel) => {
+        const view = sessionStatuses[channel.id];
+        if (!view) return null;
+        const agent =
+          channel.kind === "direct"
+            ? agents.find((candidate) => candidate.id === channel.agent_id)
+            : null;
+        const name =
+          channel.kind === "conversation"
+            ? channel.name
+            : agent
+              ? agent.name
+              : `#${channel.name}`;
+        return { channel, name, view };
+      })
+      .filter((row): row is NonNullable<typeof row> => row !== null)
+      .sort((left, right) => {
+        const rank = (status: SessionStatus) =>
+          status === "needs_you"
+            ? 0
+            : status === "working"
+              ? 1
+              : status === "blocked"
+                ? 2
+                : status === "done"
+                  ? 3
+                  : 4;
+        const byStatus = rank(left.view.status) - rank(right.view.status);
+        if (byStatus !== 0) return byStatus;
+        return (right.view.unread ? 1 : 0) - (left.view.unread ? 1 : 0);
+      });
+  }, [agents, channels, sessionStatuses]);
 
   const chatRows = useMemo(
     () =>
@@ -1859,6 +2144,94 @@ export default function App() {
     setMenu({ kind, channel, agent, task: null, x: rect.left + 24, y: rect.bottom + 4 });
   }
 
+  async function handleMarkSessionRead(channelId: string) {
+    try {
+      await markSessionRead(channelId);
+      sessionStatusOverrides.current[channelId] = {
+        ...sessionStatusOverrides.current[channelId],
+        unread: false,
+      };
+      setSessionStatuses((current) => {
+        const existing = current[channelId];
+        if (!existing) return current;
+        return { ...current, [channelId]: { ...existing, unread: false } };
+      });
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
+
+  async function handleMarkSessionUnread(channelId: string) {
+    try {
+      await markSessionUnread(channelId);
+      const muted = workspaceMuted || (sessionStatuses[channelId]?.muted ?? false);
+      sessionStatusOverrides.current[channelId] = {
+        ...sessionStatusOverrides.current[channelId],
+        unread: !muted,
+      };
+      setSessionStatuses((current) => {
+        const existing = current[channelId];
+        if (!existing) return current;
+        return {
+          ...current,
+          [channelId]: { ...existing, unread: !muted },
+        };
+      });
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
+
+  async function handleSetSessionMuted(channelId: string, muted: boolean) {
+    try {
+      await setSessionMuted(channelId, muted);
+      sessionStatusOverrides.current[channelId] = {
+        ...sessionStatusOverrides.current[channelId],
+        muted,
+        unread: muted ? false : sessionStatusOverrides.current[channelId]?.unread,
+      };
+      setSessionStatuses((current) => {
+        const existing = current[channelId];
+        if (!existing) return current;
+        return {
+          ...current,
+          [channelId]: {
+            ...existing,
+            muted,
+            unread: muted ? false : existing.unread,
+          },
+        };
+      });
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
+
+  async function handleSetWorkspaceMuted(muted: boolean) {
+    try {
+      await setWorkspaceMuted(muted);
+      setWorkspaceMutedState(muted);
+      if (muted) {
+        setSessionStatuses((current) => {
+          const next: Record<string, SessionStatusView> = {};
+          for (const [id, view] of Object.entries(current)) {
+            next[id] = { ...view, muted: true, unread: false };
+          }
+          return next;
+        });
+      } else {
+        await refreshSessionStatuses();
+      }
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
+
+  function openBoard() {
+    setView("board");
+    void refreshSessionStatuses();
+  }
+
   async function togglePin(channel: Channel) {
     setError(null);
     try {
@@ -2369,6 +2742,9 @@ export default function App() {
       const channelId = target.kind === "conversation" ? target.channel_id : null;
       const runId = target.kind === "task" ? target.run_id : null;
       const agentId = target.agent_id;
+      if (channelId) {
+        applySessionStatusEvent({ channel_id: channelId, status: "working" });
+      }
       turnAgentsRef.current[id] = agentId;
       setStreamingTurns((current) => ({
         ...current,
@@ -2403,6 +2779,13 @@ export default function App() {
               : { ...existing, reasoning: existing.reasoning + turn.text },
         };
       });
+      return;
+    }
+    if (turn.type === "approval_required") {
+      const channelId = streamingTurnsRef.current[id]?.channelId ?? null;
+      if (channelId) {
+        applySessionStatusEvent({ channel_id: channelId, status: "needs_you" });
+      }
       return;
     }
     if (turn.type === "tool_call_started") {
@@ -2454,6 +2837,10 @@ export default function App() {
       if (finished?.channelId) {
         setContextVersion((version) => version + 1);
         refreshMessages(finished.channelId).catch((err) => setError(errorMessage(err)));
+        applySessionStatusEvent({
+          channel_id: finished.channelId,
+          status: turn.type === "turn_error" ? "blocked" : "done",
+        });
       }
       // A task turn settles into the task list and, when open, its detail.
       if (finished?.runId) {
@@ -3141,6 +3528,27 @@ export default function App() {
 
     const channel = menu.channel;
     const menuAgent = menu.agent;
+    const view = sessionStatuses[channel.id] ?? null;
+    const sessionItems: ContextMenuItem[] = [
+      {
+        label: view?.unread
+          ? t("app.menu.markRead")
+          : t("app.menu.markUnread"),
+        onSelect: () => {
+          if (view?.unread) {
+            void handleMarkSessionRead(channel.id);
+          } else {
+            void handleMarkSessionUnread(channel.id);
+          }
+        },
+      },
+      {
+        label: view?.muted
+          ? t("app.menu.unmute")
+          : t("app.menu.mute"),
+        onSelect: () => void handleSetSessionMuted(channel.id, !(view?.muted ?? false)),
+      },
+    ];
     return menu.kind === "agent"
       ? [
           ...(menuAgent
@@ -3155,6 +3563,7 @@ export default function App() {
             label: channel.pinned ? t("app.menu.unpin") : t("app.menu.pin"),
             onSelect: () => void togglePin(channel),
           },
+          ...sessionItems,
           ...(menuAgent
             ? [
                 {
@@ -3183,6 +3592,7 @@ export default function App() {
               label: t("app.menu.clearContext"),
               onSelect: () => void clearContextForChannel(channel),
             },
+            ...sessionItems,
             {
               label: t("app.menu.deleteConversation"),
               danger: true,
@@ -3198,6 +3608,7 @@ export default function App() {
               label: channel.pinned ? t("app.menu.unpin") : t("app.menu.pin"),
               onSelect: () => void togglePin(channel),
             },
+            ...sessionItems,
             {
               label: t("app.menu.deleteChannel"),
               danger: true,
@@ -3336,6 +3747,28 @@ export default function App() {
     <>
       <button
         type="button"
+        className={`inspector-trigger${view === "board" ? " is-active" : ""}`}
+        title={t("sessionStatus.boardOpen")}
+        aria-label={t("sessionStatus.boardOpen")}
+        aria-pressed={view === "board"}
+        onClick={openBoard}
+      >
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.7"
+          aria-hidden="true"
+        >
+          <rect x="3" y="4" width="7" height="16" rx="1.5" />
+          <rect x="14" y="4" width="7" height="10" rx="1.5" />
+        </svg>
+        {unreadSessionCount > 0 ? (
+          <span className="inspector-trigger-count">{unreadSessionCount}</span>
+        ) : null}
+      </button>
+      <button
+        type="button"
         className={`inspector-trigger${inspectorTab === "approvals" ? " is-active" : ""}`}
         title={t("app.inspector.approvals")}
         aria-label={t("app.inspector.approvalsPending", {
@@ -3395,6 +3828,7 @@ export default function App() {
       <aside className="sidebar" inert={onboardingOpen}>
 
         {view !== "settings" ? (
+          <div className="sidebar-tools">
           <label className="search-field">
             <svg
               className="search-icon"
@@ -3414,6 +3848,29 @@ export default function App() {
               aria-label={t("app.sidebar.searchPlaceholder")}
             />
           </label>
+          <button
+            type="button"
+            className={`icon-button sidebar-board-button${view === "board" ? " is-active" : ""}`}
+            title={t("sessionStatus.boardOpen")}
+            aria-label={t("sessionStatus.boardOpen")}
+            aria-pressed={view === "board"}
+            onClick={openBoard}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              aria-hidden="true"
+            >
+              <rect x="3" y="4" width="7" height="16" rx="1.5" />
+              <rect x="14" y="4" width="7" height="10" rx="1.5" />
+            </svg>
+            {unreadSessionCount > 0 ? (
+              <span className="inspector-trigger-count">{unreadSessionCount}</span>
+            ) : null}
+          </button>
+          </div>
         ) : null}
 
         <div className="sidebar-scroll">
@@ -3438,6 +3895,7 @@ export default function App() {
                       const preview = previews[row.channel.id] ?? null;
                       const isAgent = row.kind === "agent";
                       const name = isAgent ? row.agent.name : row.channel.name;
+                      const rowStatus = sessionStatuses[row.channel.id] ?? null;
                       return (
                         <li key={row.channel.id} className="contact-item">
                           <button
@@ -3467,6 +3925,46 @@ export default function App() {
                                   {row.channel.pinned ? <PinMark /> : null}
                                   {name}
                                   {isAgent ? <BotTag /> : null}
+                                  {rowStatus ? (
+                                    <SessionStatusGlyph status={rowStatus.status} />
+                                  ) : null}
+                                  {rowStatus?.unread ? (
+                                    <span
+                                      className="session-unread-bell"
+                                      aria-label={t("sessionStatus.unreadAria", { name })}
+                                      title={t("sessionStatus.unread")}
+                                    >
+                                      <svg
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        strokeWidth="1.8"
+                                        aria-hidden="true"
+                                      >
+                                        <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+                                        <path d="M13.7 21a2 2 0 0 1-3.4 0" />
+                                      </svg>
+                                    </span>
+                                  ) : null}
+                                  {rowStatus?.muted ? (
+                                    <span
+                                      className="session-muted-mark"
+                                      aria-label={t("sessionStatus.mutedAria", { name })}
+                                      title={t("sessionStatus.muted")}
+                                    >
+                                      <svg
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        strokeWidth="1.8"
+                                        aria-hidden="true"
+                                      >
+                                        <path d="M11 5 6 9H2v6h4l5 4V5z" />
+                                        <path d="m23 9-6 6" />
+                                        <path d="m17 9 6 6" />
+                                      </svg>
+                                    </span>
+                                  ) : null}
                                 </span>
                                 <time className="contact-time">
                                   {preview ? formatListTime(preview.created_at) : ""}
@@ -3598,6 +4096,7 @@ export default function App() {
                   <ul className="contact-list">
                     {visibleConversations.map(({ channel }) => {
                       const preview = previews[channel.id] ?? null;
+                      const rowStatus = sessionStatuses[channel.id] ?? null;
                       return (
                         <li key={channel.id} className="contact-item">
                           <button
@@ -3625,6 +4124,50 @@ export default function App() {
                                 <span className="contact-name">
                                   {channel.pinned ? <PinMark /> : null}
                                   {channel.name}
+                                  {rowStatus ? (
+                                    <SessionStatusGlyph status={rowStatus.status} />
+                                  ) : null}
+                                  {rowStatus?.unread ? (
+                                    <span
+                                      className="session-unread-bell"
+                                      aria-label={t("sessionStatus.unreadAria", {
+                                        name: channel.name,
+                                      })}
+                                      title={t("sessionStatus.unread")}
+                                    >
+                                      <svg
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        strokeWidth="1.8"
+                                        aria-hidden="true"
+                                      >
+                                        <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+                                        <path d="M13.7 21a2 2 0 0 1-3.4 0" />
+                                      </svg>
+                                    </span>
+                                  ) : null}
+                                  {rowStatus?.muted ? (
+                                    <span
+                                      className="session-muted-mark"
+                                      aria-label={t("sessionStatus.mutedAria", {
+                                        name: channel.name,
+                                      })}
+                                      title={t("sessionStatus.muted")}
+                                    >
+                                      <svg
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        strokeWidth="1.8"
+                                        aria-hidden="true"
+                                      >
+                                        <path d="M11 5 6 9H2v6h4l5 4V5z" />
+                                        <path d="m23 9-6 6" />
+                                        <path d="m17 9 6 6" />
+                                      </svg>
+                                    </span>
+                                  ) : null}
                                 </span>
                                 <time className="contact-time">
                                   {preview ? formatListTime(preview.created_at) : ""}
@@ -4130,6 +4673,10 @@ export default function App() {
                   </div>
                 </div>
                 <div className="chat-actions">
+                  <SessionStatusHeader
+                    status={selectedId ? (sessionStatuses[selectedId] ?? null) : null}
+                    channelName={selectedChannel.name}
+                  />
                   <span className="chat-kind">
                     {selectedChannel.kind === "conversation"
                       ? conversationParticipants.length > 1
@@ -4772,6 +5319,17 @@ export default function App() {
               </button>
             </div>
           )
+        ) : view === "board" ? (
+          <SessionBoard
+            rows={boardRows}
+            now={sessionStatusNow}
+            onOpenChannel={(channelId) => {
+              openChannel(channelId);
+            }}
+            onRefresh={() => void refreshSessionStatuses()}
+            onMarkRead={(channelId) => void handleMarkSessionRead(channelId)}
+            onMarkUnread={(channelId) => void handleMarkSessionUnread(channelId)}
+          />
         ) : view === "tasks" ? (
           creatingTask ? (
             <div className="task-form-view">
@@ -4992,6 +5550,8 @@ export default function App() {
             section={settingsSection}
             projects={projects}
             localRuntime={localRuntime}
+            workspaceMuted={workspaceMuted}
+            onWorkspaceMutedChange={(muted) => void handleSetWorkspaceMuted(muted)}
             onSelectTemplate={setTemplateId}
             onAddAgents={handleAddAgents}
             onEditAgent={openEditAgentDialog}
@@ -5022,6 +5582,14 @@ export default function App() {
           risks={approvalDetails}
           decidingId={busy}
           onDecide={handleDecideApproval}
+          sessionStatus={
+            selectedId
+              ? {
+                  name: selectedChannelLabel ?? selectedChannel?.name ?? selectedId,
+                  view: sessionStatuses[selectedId] ?? null,
+                }
+              : null
+          }
         />
       ) : null}
 

@@ -73,6 +73,9 @@ import type {
   CreditStatement,
   CreditView,
   SessionDecisionEntry,
+  SessionFlags,
+  SessionStatusView,
+  SessionStatusEvent,
   Task,
   TaskOverviewEntry,
   TaskWorktree,
@@ -567,6 +570,53 @@ export function listTaskOverview(): Promise<TaskOverviewEntry[]> {
   return invoke<TaskOverviewEntry[]>("list_task_overview");
 }
 
+/** Derived status, unread state, and mute of one sidebar session (ADR-0093). */
+export function getSessionStatus(channelId: string): Promise<SessionStatusView> {
+  return invoke<SessionStatusView>("get_session_status", { channelId });
+}
+
+/** Derived status for every sidebar session at once. */
+export function listSessionStatuses(): Promise<SessionStatusView[]> {
+  return invoke<SessionStatusView[]>("list_session_statuses");
+}
+
+/** Mark a session read now (when the user opens it). */
+export function markSessionRead(channelId: string): Promise<SessionFlags> {
+  return invoke<SessionFlags>("mark_session_read", { channelId });
+}
+
+/** Mark a session unread again so the bell shows without a new reply. */
+export function markSessionUnread(channelId: string): Promise<SessionFlags> {
+  return invoke<SessionFlags>("mark_session_unread", { channelId });
+}
+
+/** Mute or unmute one session's unread bell and notifications (ADR-0093). */
+export function setSessionMuted(
+  channelId: string,
+  muted: boolean,
+): Promise<SessionFlags> {
+  return invoke<SessionFlags>("set_session_muted", { channelId, muted });
+}
+
+/** Whether this device mutes every session in the current workspace (ADR-0093). */
+export function getWorkspaceMuted(): Promise<boolean> {
+  return invoke<boolean>("get_workspace_muted");
+}
+
+/** Mute or unmute every session in the current workspace (ADR-0093). */
+export function setWorkspaceMuted(muted: boolean): Promise<boolean> {
+  return invoke<boolean>("set_workspace_muted", { muted });
+}
+
+/** Live partial status updates for sidebar rows and the inspector. */
+export function onSessionStatus(
+  handler: (event: SessionStatusEvent) => void,
+): Promise<UnlistenFn> {
+  return listen<SessionStatusEvent>("cowbot-session-status", (event) =>
+    handler(event.payload),
+  );
+}
+
 export function runTask(taskId: string, approvalLevel: ApprovalLevel): Promise<void> {
   return invoke<void>("run_task", { taskId, approvalLevel });
 }
@@ -874,6 +924,17 @@ export function getNotificationsEnabled(): Promise<boolean> {
 
 export function setNotificationsEnabled(enabled: boolean): Promise<void> {
   return invoke<void>("set_notifications_enabled", { enabled });
+}
+
+/** The device-local notification sound choice (ADR-0093). */
+export type NotificationSound = "default" | "silent" | "ping" | "pop" | "chime";
+
+export function getNotificationsSound(): Promise<NotificationSound> {
+  return invoke<NotificationSound>("get_notifications_sound");
+}
+
+export function setNotificationsSound(sound: NotificationSound): Promise<void> {
+  return invoke<void>("set_notifications_sound", { sound });
 }
 
 /**
