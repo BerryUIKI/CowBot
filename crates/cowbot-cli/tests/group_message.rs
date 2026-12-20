@@ -23,6 +23,7 @@ async fn message_post_wait_answers_a_group_conversation() {
                 model: "mock-model".to_string(),
                 router_enabled: false,
                 default_responder: Some(agents[0].id.clone()),
+                worktree_project_id: None,
             })
             .await
             .unwrap();

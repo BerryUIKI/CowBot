@@ -107,6 +107,16 @@ fn tool_classes() -> Vec<(&'static str, ToolCall, RiskLevel)> {
             RiskLevel::Medium,
         ),
         (
+            "worktree status",
+            call("worktree_status", json!({ "comment": "in-progress" })),
+            RiskLevel::ReadOnly,
+        ),
+        (
+            "worktree enable",
+            call("enable_worktree", json!({ "project": "cowbot" })),
+            RiskLevel::High,
+        ),
+        (
             "unknown tool",
             call("mystery_tool", json!({ "input": "x" })),
             RiskLevel::High,

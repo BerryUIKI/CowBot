@@ -253,13 +253,15 @@ tracked.
   automation tasks from connector events, approval audit targets, and IM
   approval cards; an outbound mirrored reply carries no attribution line of its
   own.
-- **A worktree starts as a bare checkout.** It has none of the setup Orca gives
-  a new worktree: no shared `node_modules`/`.cache` directories, no
-  `.worktreeinclude` copies of ignored files such as `.env`, no setup or archive
-  script, and no status comment on the record. A worktree can also only be
-  requested per task, not turned on for a session by a user or an agent.
-  Planned as P4.3. A worktree is isolation and parallel work; it is orthogonal to
-  permission modes and never presets one.
+- **Worktree scripts are not sandboxed.** A repository's `cowbot.yaml` setup
+  and archive scripts run with the user's environment in the checkout with a
+  timeout, not through the approval sandbox, because they run before the first
+  turn or at discard. Shared directories use APFS clone/copy when available and
+  fall back to symlink; copies of large ignored trees still cost time when the
+  filesystem cannot clone. Conversation worktrees are local-only (server mode
+  reports that plainly), and a worktree status comment is free text — it does
+  not change run status or notify anyone. A worktree is isolation and parallel
+  work; it is orthogonal to permission modes and never presets one (ADR-0092).
 - **There is no derived session status or unread aggregation.** Turn, assignment,
   and approval events exist, but the sidebar does not show one working / needs
   you / done / idle status per session, there is no board or unread bell, and

@@ -54,9 +54,15 @@ export default function BackgroundTaskCard({
       <span className={`status-dot status-${entry.status}`} aria-hidden="true" />
       <span className="background-card-body">
         <span className="background-card-title">{entry.title}</span>
-        <span className="background-card-activity">
-          {taskActivity(entry.latest_tool_call)}
-        </span>
+        {entry.worktree?.status_comment ? (
+          <span className="background-card-activity background-card-comment">
+            {entry.worktree.status_comment}
+          </span>
+        ) : (
+          <span className="background-card-activity">
+            {taskActivity(entry.latest_tool_call)}
+          </span>
+        )}
         <span className="background-card-meta">
           {entry.worktree?.branch ? (
             <span

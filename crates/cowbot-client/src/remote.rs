@@ -958,6 +958,7 @@ impl Client for RemoteClient {
                     .default_responder
                     .as_ref()
                     .map(|id| id.0.clone()),
+                "worktree_project_id": conversation.worktree_project_id,
             })),
         )
         .await
@@ -1026,6 +1027,8 @@ impl Client for RemoteClient {
                 "provider_id": update.provider_id,
                 "model": update.model,
                 "model_follows_default": update.model_follows_default,
+                "worktree_enabled": update.worktree_enabled,
+                "worktree_project_id": update.worktree_project_id,
             })),
         )
         .await
@@ -1581,6 +1584,14 @@ impl Client for RemoteClient {
         _project_id: &str,
         _project_path: &str,
         _base_branch: &str,
+    ) -> CowResult<cowbot_core::worktree::TaskWorktree> {
+        Err(local_only("a git worktree"))
+    }
+
+    async fn set_worktree_status_comment(
+        &self,
+        _task_id: &TaskId,
+        _comment: &str,
     ) -> CowResult<cowbot_core::worktree::TaskWorktree> {
         Err(local_only("a git worktree"))
     }

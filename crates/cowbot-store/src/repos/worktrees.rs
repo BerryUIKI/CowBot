@@ -1,8 +1,8 @@
 use cowbot_core::error::{CowError, CowResult};
 use cowbot_core::task::TaskId;
-use cowbot_core::worktree::{TaskWorktree, WorktreeStatus};
+use cowbot_core::worktree::{TaskWorktree, WorktreeScriptRun, WorktreeStatus};
 
-use crate::error::{db, parse_datetime};
+use crate::error::{db, parse_datetime, parse_json};
 use crate::store::Store;
 
 #[derive(sqlx::FromRow)]
@@ -14,6 +14,9 @@ struct WorktreeRow {
     branch: String,
     worktree_path: String,
     status: String,
+    status_comment: Option<String>,
+    setup_script: Option<String>,
+    archive_script: Option<String>,
     created_at: String,
     updated_at: String,
 }
@@ -28,6 +31,17 @@ impl WorktreeRow {
             branch: self.branch,
             worktree_path: self.worktree_path,
             status: status_from_str(&self.status)?,
+            status_comment: self.status_comment,
+            setup: self
+                .setup_script
+                .as_deref()
+                .map(|value| parse_json(value, "task_worktrees.setup_script"))
+                .transpose()?,
+            archive: self
+                .archive_script
+                .as_deref()
+                .map(|value| parse_json(value, "task_worktrees.archive_script"))
+                .transpose()?,
             created_at: parse_datetime(&self.created_at)?,
             updated_at: parse_datetime(&self.updated_at)?,
         })
@@ -43,6 +57,14 @@ fn status_to_str(status: WorktreeStatus) -> &'static str {
     }
 }
 
+fn encode_script(script: Option<&WorktreeScriptRun>) -> CowResult<Option<String>> {
+    script
+        .map(|script| {
+            serde_json::to_string(script).map_err(|error| CowError::Storage(error.to_string()))
+        })
+        .transpose()
+}
+
 fn status_from_str(value: &str) -> CowResult<WorktreeStatus> {
     match value {
         "requested" => Ok(WorktreeStatus::Requested),
@@ -56,7 +78,7 @@ fn status_from_str(value: &str) -> CowResult<WorktreeStatus> {
 }
 
 const COLUMNS: &str = "task_id, project_id, project_path, base_branch, branch, worktree_path, \
-                       status, created_at, updated_at";
+                       status, status_comment, setup_script, archive_script, created_at, updated_at";
 
 impl Store {
     /// Insert or replace the worktree record for its task.
@@ -64,8 +86,8 @@ impl Store {
         sqlx::query(
             "INSERT INTO task_worktrees
                 (task_id, project_id, project_path, base_branch, branch, worktree_path,
-                 status, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 status, status_comment, setup_script, archive_script, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT(task_id) DO UPDATE SET
                 project_id = excluded.project_id,
                 project_path = excluded.project_path,
@@ -73,6 +95,9 @@ impl Store {
                 branch = excluded.branch,
                 worktree_path = excluded.worktree_path,
                 status = excluded.status,
+                status_comment = excluded.status_comment,
+                setup_script = excluded.setup_script,
+                archive_script = excluded.archive_script,
                 updated_at = excluded.updated_at",
         )
         .bind(&worktree.task_id.0)
@@ -82,6 +107,9 @@ impl Store {
         .bind(&worktree.branch)
         .bind(&worktree.worktree_path)
         .bind(status_to_str(worktree.status))
+        .bind(&worktree.status_comment)
+        .bind(encode_script(worktree.setup.as_ref())?)
+        .bind(encode_script(worktree.archive.as_ref())?)
         .bind(worktree.created_at.to_rfc3339())
         .bind(worktree.updated_at.to_rfc3339())
         .execute(self.pool())

@@ -41,7 +41,9 @@ use crate::prompt_snapshots::{seal_with_context, PromptSnapshotService, Snapshot
 use crate::scheduler::{AssignmentScheduler, ConversationTurnRequest, CrewRunOptions};
 use crate::session_decisions::SessionDecisions;
 use crate::turns::TurnRunner;
+use crate::worktrees::{worktree_checkout_note, WorktreeService};
 use cowbot_core::turn::TurnControl;
+use cowbot_core::worktree::{TaskWorktree, WorktreeStatus};
 
 use crate::channel_agents::WhereFrom;
 
@@ -98,6 +100,8 @@ pub struct ConversationService {
     compaction_locks: Arc<CompactionLocks>,
     /// Shared turn registry for every turn this service spawns (ADR-0041).
     turns: Arc<TurnRunner>,
+    /// Local worktree engine for conversation sessions (ADR-0092).
+    worktrees: WorktreeService,
 }
 
 /// The conversation and roster one reply works against.
@@ -116,10 +120,12 @@ struct ReplyContext<'a> {
 impl ConversationService {
     pub fn new(store: Store, bus: EventBus, workspace_id: WorkspaceId) -> Self {
         let turns = Arc::new(TurnRunner::new(store.clone(), bus.clone()));
+        let worktrees = WorktreeService::new(store.clone(), bus.clone());
         Self {
             channels: ChannelService::new(store.clone(), bus.clone()),
             memory: MemoryService::new(store.clone(), workspace_id.clone()),
             turns,
+            worktrees,
             store,
             bus,
             workspace_id,
@@ -147,6 +153,13 @@ impl ConversationService {
         self
     }
 
+    /// Share the device's worktree service, with its project and environment
+    /// resolvers (ADR-0092).
+    pub fn with_worktrees(mut self, worktrees: WorktreeService) -> Self {
+        self.worktrees = worktrees;
+        self
+    }
+
     /// Stop a running turn of this conversation service.
     pub fn cancel_turn(&self, turn: &TurnId) -> bool {
         self.turns.cancel(turn)
@@ -165,6 +178,7 @@ impl ConversationService {
             std::slice::from_ref(agent_id),
             provider_id,
             model,
+            None,
             None,
         )
         .await
@@ -188,8 +202,43 @@ impl ConversationService {
                  {MAX_GROUP_PARTICIPANTS} participants"
             )));
         }
-        self.create_with(title, agent_ids, provider_id, model, default_responder)
-            .await
+        self.create_with(
+            title,
+            agent_ids,
+            provider_id,
+            model,
+            default_responder,
+            None,
+        )
+        .await
+    }
+
+    /// Create a group conversation whose turns run in a project's worktree.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn create_group_in_worktree(
+        &self,
+        title: Option<&str>,
+        agent_ids: &[AgentId],
+        provider_id: Option<String>,
+        model: &str,
+        default_responder: Option<AgentId>,
+        worktree_project_id: Option<&str>,
+    ) -> CowResult<Channel> {
+        if !(MIN_GROUP_PARTICIPANTS..=MAX_GROUP_PARTICIPANTS).contains(&agent_ids.len()) {
+            return Err(CowError::Config(format!(
+                "a group conversation needs between {MIN_GROUP_PARTICIPANTS} and \
+                 {MAX_GROUP_PARTICIPANTS} participants"
+            )));
+        }
+        self.create_with(
+            title,
+            agent_ids,
+            provider_id,
+            model,
+            default_responder,
+            worktree_project_id,
+        )
+        .await
     }
 
     async fn create_with(
@@ -199,6 +248,7 @@ impl ConversationService {
         provider_id: Option<String>,
         model: &str,
         default_responder: Option<AgentId>,
+        worktree_project_id: Option<&str>,
     ) -> CowResult<Channel> {
         if agent_ids.is_empty() {
             return Err(CowError::Config(
@@ -266,6 +316,15 @@ impl ConversationService {
         } else {
             ConversationSettings::new(channel.id.clone(), provider_id, model.to_string())
         };
+        let mut settings = settings;
+        let worktree_project_id = worktree_project_id
+            .map(str::trim)
+            .filter(|id| !id.is_empty())
+            .map(ToString::to_string);
+        if let Some(project_id) = &worktree_project_id {
+            settings.worktree_project_id = Some(project_id.clone());
+            settings.worktree_enabled = true;
+        }
         self.store
             .create_conversation(&self.workspace_id, &channel, &settings, agent_ids)
             .await?;
@@ -361,6 +420,18 @@ impl ConversationService {
         if let Some(follows) = update.model_follows_default {
             settings.model_follows_default = follows;
         }
+        if let Some(enabled) = update.worktree_enabled {
+            settings.worktree_enabled = enabled;
+        }
+        if let Some(project_id) = &update.worktree_project_id {
+            let trimmed = project_id.trim();
+            settings.worktree_project_id = (!trimmed.is_empty()).then(|| trimmed.to_string());
+        }
+        if settings.worktree_enabled && settings.worktree_project_id.is_none() {
+            return Err(CowError::Config(
+                "A worktree conversation needs a registered project.".into(),
+            ));
+        }
         settings.updated_at = chrono::Utc::now();
         self.store.update_conversation_settings(&settings).await?;
         Ok(settings)
@@ -399,6 +470,7 @@ impl ConversationService {
         let cache_conversation =
             cache_summary(&self.store.sum_llm_usage_for_channel(channel_id).await?);
         let group = participants.len() >= MIN_GROUP_PARTICIPANTS;
+        let platform_context = self.worktree_platform_context(&settings, None).await;
 
         let mut contexts = Vec::with_capacity(participants.len());
         for agent in &participants {
@@ -413,7 +485,7 @@ impl ConversationService {
                         agent,
                         &participants,
                         default_name.as_deref(),
-                        None,
+                        platform_context.as_deref(),
                         &where_from,
                         &agents,
                     )
@@ -421,7 +493,14 @@ impl ConversationService {
                 )
             } else {
                 counter.count_message(
-                    &conversation_system_prompt(counter.as_ref(), agent, &where_from, &agents).text,
+                    &conversation_system_prompt(
+                        counter.as_ref(),
+                        agent,
+                        &where_from,
+                        &agents,
+                        platform_context.as_deref(),
+                    )
+                    .text,
                 )
             };
             let projection = project_context(counter.as_ref(), system_tokens, 0, &entries);
@@ -478,8 +557,11 @@ impl ConversationService {
         options: &ChannelTurnOptions,
     ) -> CowResult<ChannelTurnReport> {
         let channel = self.conversation_channel(channel_id).await?;
-        let settings = self.settings(channel_id).await?;
+        let mut settings = self.settings(channel_id).await?;
         let participants = self.load_participants(&channel).await?;
+        if !participants.is_empty() {
+            self.prepare_worktree(&channel, &mut settings).await?;
+        }
         let asked_by = match &message.sender {
             Sender::User(user_id) => self
                 .store
@@ -561,6 +643,9 @@ impl ConversationService {
         };
         let agents = self.store.list_agents(&self.workspace_id).await?;
         let counter = token_counter_for_model(&settings.model);
+        let platform_context = self
+            .worktree_platform_context(settings, options.platform_context.as_deref())
+            .await;
 
         // A single-participant conversation has no routing step, so nothing
         // checks the branch after routing the way the group path does. This is
@@ -587,7 +672,7 @@ impl ConversationService {
                         agent,
                         participants,
                         None,
-                        options.platform_context.as_deref(),
+                        platform_context.as_deref(),
                         &options.where_from,
                         &agents,
                         capacity.tool_tokens,
@@ -622,7 +707,7 @@ impl ConversationService {
                                     agent,
                                     participants,
                                     None,
-                                    options.platform_context.as_deref(),
+                                    platform_context.as_deref(),
                                     &options.where_from,
                                     &agents,
                                     capacity.tool_tokens,
@@ -696,6 +781,7 @@ impl ConversationService {
             agent,
             &options.where_from,
             &agents,
+            platform_context.as_deref(),
             &entries,
             memory.as_ref().map(|memory| memory.block.as_str()),
         );
@@ -728,7 +814,8 @@ impl ConversationService {
         .with_scope()
         .with_model_permissions(options.use_model_permissions)
         .with_session_decisions(self.session_decisions.clone())
-        .with_turns(self.turns.clone());
+        .with_turns(self.turns.clone())
+        .with_worktrees(Some(self.worktrees.clone()));
         scheduler.register_agent(agent.clone(), llm.clone(), tools, settings.model.clone());
 
         let mut run_options = CrewRunOptions {
@@ -958,6 +1045,10 @@ impl ConversationService {
         let default_name = resolve_default_responder(settings, participants)
             .0
             .map(|agent| agent.name.clone());
+        let platform_context = self
+            .worktree_platform_context(settings, options.platform_context.as_deref())
+            .await;
+        let platform = platform_context.as_deref();
         let capacities: HashMap<&AgentId, &ParticipantCapacity> = options
             .participant_capacity
             .iter()
@@ -980,7 +1071,7 @@ impl ConversationService {
                         agent,
                         participants,
                         default_name.as_deref(),
-                        options.platform_context.as_deref(),
+                        platform,
                         &options.where_from,
                         &agents,
                         tool_tokens,
@@ -1006,7 +1097,7 @@ impl ConversationService {
                                         agent,
                                         participants,
                                         default_name.as_deref(),
-                                        options.platform_context.as_deref(),
+                                        platform,
                                         &options.where_from,
                                         &agents,
                                         tool_tokens,
@@ -1104,7 +1195,8 @@ impl ConversationService {
         .with_scope()
         .with_model_permissions(options.use_model_permissions)
         .with_session_decisions(self.session_decisions.clone())
-        .with_turns(self.turns.clone());
+        .with_turns(self.turns.clone())
+        .with_worktrees(Some(self.worktrees.clone()));
         let run_options = CrewRunOptions {
             approval_level: options.approval_level,
             channel_id: Some(channel.id.clone()),
@@ -1113,8 +1205,6 @@ impl ConversationService {
             capture_plan_task: None,
             approval_timeout: options.approval_timeout,
         };
-        let platform = options.platform_context.as_deref();
-
         // Persist the route before the drain so the audit survives a restart
         // even when a run fails halfway through.
         self.store.insert_conversation_turn(&turn).await?;
@@ -1970,6 +2060,98 @@ impl ConversationService {
         Ok(cleared)
     }
 
+    /// Ensure the conversation's shared checkout is ready for this turn.
+    ///
+    /// The first turn creates the hidden owner task the worktree record hangs
+    /// from and stores it in the conversation settings; later turns reuse the
+    /// record. A failure posts a notice and aborts the turn so no agent runs
+    /// outside the checkout it was promised (ADR-0092).
+    async fn prepare_worktree(
+        &self,
+        channel: &Channel,
+        settings: &mut ConversationSettings,
+    ) -> CowResult<Option<TaskWorktree>> {
+        if !settings.worktree_enabled {
+            return Ok(None);
+        }
+        let project_id = settings.worktree_project_id.clone().ok_or_else(|| {
+            CowError::Config("A worktree conversation needs a registered project.".into())
+        })?;
+        let reference = self.worktrees.resolve_project(&project_id).ok_or_else(|| {
+            CowError::Config(format!(
+                "project '{project_id}' is not registered on this machine; choose a project in the conversation's worktree settings"
+            ))
+        })?;
+        let owner = match settings.worktree_task_id.clone() {
+            Some(owner) if self.store.get_task(&owner).await?.is_some() => owner,
+            _ => {
+                let task = Task::new(
+                    format!("Worktree for {}", channel.name),
+                    "Shared git worktree for this conversation's turns.",
+                )
+                .in_channel(channel.id.clone())
+                .from_source(TaskSource::ConversationWorktree);
+                let owner = task.id.clone();
+                self.store
+                    .create_task(&self.workspace_id, Some(&channel.id), &task)
+                    .await?;
+                settings.worktree_task_id = Some(owner.clone());
+                settings.updated_at = Utc::now();
+                self.store.update_conversation_settings(settings).await?;
+                owner
+            }
+        };
+        match self
+            .worktrees
+            .prepare_conversation(
+                &owner,
+                &reference.project_id,
+                &reference.path,
+                &reference.base_branch,
+            )
+            .await
+        {
+            Ok(record) => Ok(Some(record)),
+            Err(error) => {
+                self.channels
+                    .post_system_notice(
+                        &channel.id,
+                        &format!(
+                            "The worktree for this conversation could not be prepared: {error}"
+                        ),
+                    )
+                    .await?;
+                Err(error)
+            }
+        }
+    }
+
+    /// The platform context plus the checkout note when this conversation runs
+    /// in a ready worktree.
+    async fn worktree_platform_context(
+        &self,
+        settings: &ConversationSettings,
+        extra: Option<&str>,
+    ) -> Option<String> {
+        let note = match (settings.worktree_enabled, &settings.worktree_task_id) {
+            (true, Some(owner)) => self
+                .store
+                .get_worktree(owner)
+                .await
+                .ok()
+                .flatten()
+                .filter(|record| record.status == WorktreeStatus::Ready)
+                .map(|record| worktree_checkout_note(&record)),
+            _ => None,
+        };
+        match (extra, note) {
+            (Some(extra), Some(note)) => Some(format!("{extra}\n\n{note}")),
+            (Some(extra), None) => Some(extra.to_string()),
+            (None, Some(note)) => Some(note),
+            (None, None) => None,
+        }
+    }
+
     async fn conversation_channel(&self, channel_id: &ChannelId) -> CowResult<Channel> {
         let Some(channel) = self.store.get_channel(channel_id).await? else {
             return Err(CowError::Config(format!(
@@ -2430,13 +2612,20 @@ pub(crate) fn conversation_system_prompt(
     agent: &AgentProfile,
     where_from: &WhereFrom,
     agents: &[AgentProfile],
+    platform_context: Option<&str>,
 ) -> SystemPromptDraft {
     let mut writer = SlotWriter::new(counter);
     writer.push(PromptSlotName::Agent, "", agent.build_system_prompt());
     writer.push(
         PromptSlotName::Platform,
         "\n\n",
-        ChannelAgentService::platform_context(agents, agent, where_from, &Room::Direct, None),
+        ChannelAgentService::platform_context(
+            agents,
+            agent,
+            where_from,
+            &Room::Direct,
+            platform_context,
+        ),
     );
     writer.push(
         PromptSlotName::ConversationConvention,
@@ -2464,10 +2653,11 @@ pub(crate) fn assemble_conversation_messages(
     agent: &AgentProfile,
     where_from: &WhereFrom,
     agents: &[AgentProfile],
+    platform_context: Option<&str>,
     entries: &[ContextEntry],
     memory: Option<&str>,
 ) -> AssembledRequest {
-    let prompt = conversation_system_prompt(counter, agent, where_from, agents);
+    let prompt = conversation_system_prompt(counter, agent, where_from, agents, platform_context);
     let mut messages = vec![ChatMessage::system(prompt.text)];
     if let Some(memory) = memory.filter(|memory| !memory.trim().is_empty()) {
         messages.push(ChatMessage::system(memory));
@@ -2664,6 +2854,7 @@ mod tests {
             &planner,
             &WhereFrom::Desktop,
             &participants,
+            None,
         );
         assert_eq!(
             single.text,
@@ -2704,6 +2895,7 @@ mod tests {
             &agent,
             &WhereFrom::Desktop,
             std::slice::from_ref(&agent),
+            None,
             &entries,
             None,
         );
@@ -2712,6 +2904,7 @@ mod tests {
             &agent,
             &WhereFrom::Desktop,
             std::slice::from_ref(&agent),
+            None,
             &entries,
             None,
         );
@@ -2741,6 +2934,7 @@ mod tests {
             &agent,
             &WhereFrom::Desktop,
             std::slice::from_ref(&agent),
+            None,
             &entries,
             Some(cowbot_core::memory::MEMORY_BLOCK_HEADER),
         )
@@ -2757,6 +2951,7 @@ mod tests {
             &agent,
             &WhereFrom::Desktop,
             std::slice::from_ref(&agent),
+            None,
             &entries,
             Some("  "),
         )
@@ -2786,6 +2981,7 @@ mod tests {
             &agent,
             &WhereFrom::Desktop,
             std::slice::from_ref(&agent),
+            None,
             &[assistant, tool],
             None,
         )

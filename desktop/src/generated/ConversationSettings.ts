@@ -3,6 +3,7 @@ import type { AgentId } from "./AgentId";
 import type { ChannelId } from "./ChannelId";
 import type { ConversationMode } from "./ConversationMode";
 import type { RoutingMode } from "./RoutingMode";
+import type { TaskId } from "./TaskId";
 
 /**
  * Per-conversation settings stored independently from the channel row.
@@ -52,4 +53,16 @@ auto_compact: boolean,
 /**
  * Percentage of the usable window that triggers automatic compaction.
  */
-compact_threshold: number, created_at: string, updated_at: string, };
+compact_threshold: number, 
+/**
+ * Whether turns in this conversation run in a git worktree (ADR-0092).
+ */
+worktree_enabled: boolean, 
+/**
+ * Registered project the conversation's worktrees belong to.
+ */
+worktree_project_id?: string | null, 
+/**
+ * Task owning the conversation's shared worktree checkout (ADR-0092).
+ */
+worktree_task_id?: TaskId | null, created_at: string, updated_at: string, };

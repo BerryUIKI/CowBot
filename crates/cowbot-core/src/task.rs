@@ -82,6 +82,11 @@ pub enum TaskSource {
     /// Visible as work, not a turn: a scheduled run is a task the user can
     /// open, inspect, and cancel.
     Automation,
+    /// The owning row of a conversation's shared worktree (ADR-0092).
+    ///
+    /// It carries the worktree record and never runs; like a turn it is
+    /// hidden from the task list.
+    ConversationWorktree,
 }
 
 impl TaskSource {
@@ -93,6 +98,7 @@ impl TaskSource {
             Self::SideQuestion => "side_question",
             Self::Delegated => "delegated",
             Self::Automation => "automation",
+            Self::ConversationWorktree => "conversation_worktree",
         }
     }
 
@@ -106,7 +112,10 @@ impl TaskSource {
     pub fn is_turn(self) -> bool {
         matches!(
             self,
-            Self::ChannelTurn | Self::ConversationTurn | Self::SideQuestion
+            Self::ChannelTurn
+                | Self::ConversationTurn
+                | Self::SideQuestion
+                | Self::ConversationWorktree
         )
     }
 }
@@ -421,6 +430,10 @@ mod tests {
         assert_eq!(TaskSource::SideQuestion.as_str(), "side_question");
         assert_eq!(TaskSource::Delegated.as_str(), "delegated");
         assert_eq!(TaskSource::Automation.as_str(), "automation");
+        assert_eq!(
+            TaskSource::ConversationWorktree.as_str(),
+            "conversation_worktree"
+        );
     }
 
     #[test]
@@ -481,6 +494,7 @@ mod tests {
             TaskSource::ChannelTurn,
             TaskSource::ConversationTurn,
             TaskSource::SideQuestion,
+            TaskSource::ConversationWorktree,
         ] {
             assert!(source.is_turn(), "{source:?} is a turn, not a work item");
         }

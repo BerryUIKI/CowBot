@@ -115,4 +115,7 @@ pub use usage::{
     LlmCallUsage, LlmUsageRecorder, TokenCounter, TokenSource, TokenUsage, UsageDay, UsageGroupBy,
     UsageGroupRow, UsageRange, UsageReport, UsageTotals, ESTIMATE_COUNTER, MESSAGE_OVERHEAD_TOKENS,
 };
-pub use worktree::{TaskWorktree, TaskWorktreeDiff, WorktreeStatus, WORKTREE_PATCH_LIMIT};
+pub use worktree::{
+    TaskWorktree, TaskWorktreeDiff, WorktreeScriptRun, WorktreeStatus, WORKTREE_PATCH_LIMIT,
+    WORKTREE_SCRIPT_OUTPUT_LIMIT, WORKTREE_STATUS_COMMENT_LIMIT,
+};

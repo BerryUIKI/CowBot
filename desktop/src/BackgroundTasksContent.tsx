@@ -111,6 +111,11 @@ function ActiveRun({ entry, agents, now, onOpenTask }: ActiveRunProps) {
             </span>
           ) : null}
         </div>
+        {entry.worktree?.status_comment ? (
+          <p className="background-worktree-comment">
+            {entry.worktree.status_comment}
+          </p>
+        ) : null}
         {entry.assignments.length === 0 ? (
           <p className="muted">{t("background.noAssignments")}</p>
         ) : (

@@ -145,12 +145,14 @@ export function createGroupConversation(
   agentIds: string[],
   routerEnabled: boolean,
   defaultResponder: string | null,
+  worktreeProjectId: string | null = null,
 ): Promise<Channel> {
   return invoke<Channel>("create_conversation", {
     title,
     agentIds,
     routerEnabled,
     defaultResponder,
+    worktreeProjectId,
   });
 }
 
@@ -242,6 +244,8 @@ export function updateConversationSettings(
   providerId?: string | null,
   model?: string,
   modelFollowsDefault?: boolean,
+  worktreeEnabled?: boolean,
+  worktreeProjectId?: string | null,
 ): Promise<ConversationContext> {
   return invoke<ConversationContext>("update_conversation_settings", {
     channelId,
@@ -255,6 +259,8 @@ export function updateConversationSettings(
     providerId,
     model,
     modelFollowsDefault,
+    worktreeEnabled,
+    worktreeProjectId,
   });
 }
 
@@ -544,6 +550,17 @@ export function taskWorktreeDiff(taskId: string): Promise<TaskWorktreeDiff> {
 
 export function discardTaskWorktree(taskId: string): Promise<TaskWorktree> {
   return invoke<TaskWorktree>("discard_task_worktree", { taskId });
+}
+
+/** Store a free-text checkpoint on a worktree record (ADR-0092). */
+export function setTaskWorktreeStatusComment(
+  taskId: string,
+  comment: string,
+): Promise<TaskWorktree> {
+  return invoke<TaskWorktree>("set_task_worktree_status_comment", {
+    taskId,
+    comment,
+  });
 }
 
 export function listTaskOverview(): Promise<TaskOverviewEntry[]> {
@@ -1115,6 +1132,23 @@ export function removeProject(projectId: string): Promise<Project[]> {
 
 export function listProjectBranches(projectId: string): Promise<ProjectBranches> {
   return invoke<ProjectBranches>("list_project_branches", { projectId });
+}
+
+/** Save a project's worktree shared directories and setup/archive scripts. */
+export function updateProjectWorktreeConfig(
+  projectId: string,
+  worktreeSharedDirs: string[],
+  worktreeSetup: string | null,
+  worktreeArchive: string | null,
+): Promise<Project[]> {
+  return invoke<Project[]>("update_project_worktree_config", {
+    projectId,
+    config: {
+      worktree_shared_dirs: worktreeSharedDirs,
+      worktree_setup: worktreeSetup,
+      worktree_archive: worktreeArchive,
+    },
+  });
 }
 
 export function getAppInfo(): Promise<AppInfo> {

@@ -91,7 +91,7 @@ The mock provider needs no credentials, so `--dry-run` works offline but still w
 
 `cowbot-store` embeds `crates/cowbot-store/migrations/*.sql` at compile time with `sqlx::migrate!`; sqlx records each file's SHA-384 and refuses to run when an applied file changed. Therefore:
 
-- **Never edit an applied migration** — add the next numbered file (currently `0025`; next is `0026`).
+- **Never edit an applied migration** — add the next numbered file (currently `0026`; next is `0027`).
 - Migrations are forward-only; `.gitattributes` pins them to `text eol=lf` because CRLF checkouts produce different checksums (ADR-0025). Generated TypeScript is pinned the same way.
 - `Store::migrate` runs a narrow compatibility check that repairs the LF/CRLF checksum variant only after verifying the live schema matches, and refuses a database from a newer build while naming both schema versions (ADR-0025, ADR-0051).
 
@@ -145,7 +145,7 @@ Changing a boundary means changing an ADR first — read `docs/ARCHITECTURE.md` 
 - **The frontend never touches SQLite or `cowbot-service`.** All desktop access goes through Tauri commands wrapping `Client`; API keys never cross back to the frontend.
 - **The server never learns adapters by name** — it asks the registry.
 - **Tests must be deterministic**: no live APIs, no secrets. Fakes live beside the shared layer (e.g. the fake adapter in `cowbot-integrations`).
-- **A new capability lands with an ADR** (`docs/ADR/0092-...` is next, 0001–0091 exist) and updates `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, and `docs/LIMITATIONS.md` where affected.
+- **A new capability lands with an ADR** (`docs/ADR/0093-...` is next, 0001–0092 exist) and updates `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, and `docs/LIMITATIONS.md` where affected.
 
 ## Desktop App
 
@@ -168,6 +168,8 @@ Phase 1 (local MVP) is complete and Phase 2 milestones 2.1–2.5 are implemented
 
 Scheduled automations (P4.1, ADR-0090) are implemented: `cowbot-core::automation` (schedule grammar, records), migration `0024_automations.sql`, `AutomationService`/`AutomationEngine` in `cowbot-service`, server routes in `cowbot-server/src/automations_api.rs`, the `cowbot automation` CLI group, and Settings → Automations in the desktop. Automations run on the assignment tree (`TaskSource::Automation`, `AssignmentOrigin::Routine`); a precheck shell command gates scheduled attempts; run history records `ran`/`failed`/`skipped_precheck`/`skipped_budget`/`skipped_missed`. A server ticks when `COWBOT_SERVER_LLM_*` is set; a desktop local window ticks while open. Automations are not yet in `.cowpkg`.
 
+Worktree environment preparation (P4.3, ADR-0092) is implemented: migration `0026_worktree_environment_preparation.sql` adds `status_comment`, `setup_script`, and `archive_script` to `task_worktrees` and `worktree_enabled`, `worktree_project_id`, and `worktree_task_id` to `conversation_settings`; `cowbot-core::worktree` parses `cowbot.yaml` (`worktree.shared_dirs`, `setup`, `archive`, timeouts) and `.worktreeinclude`; `WorktreeService::prepare` clones/copies/symlinks shared dirs, copies included ignored files, appends nested paths to the checkout's `.git/info/exclude`, and runs setup (a failure removes the fresh checkout and leaves the record `Requested` with the failed run recorded); `discard` runs the archive script first; `set_status_comment` publishes `WorktreeUpdated`. Conversations can enable a worktree (`create_group_in_worktree`, `NewConversation.worktree_project_id`, `update_conversation_settings`, `enable_for_conversation`, or the profile-granted `enable_worktree` tool), the first turn prepares a shared checkout owned by a hidden `TaskSource::ConversationWorktree` task, roots the host tools there, and adds a checkout note to the platform context; `worktree_status` (ReadOnly) is offered while a record exists. The desktop exposes per-project worktree settings in Settings → Projects, worktree selection on new conversations and in the Context panel, the status comment editor on Task detail and background cards, and `set_task_worktree_status_comment` / `update_project_worktree_config`; the server forwards the conversation fields and keeps worktree operations local-only. Worktree setup and enabling never change permission modes.
+
 Connector authorization and attribution (P4.2, ADR-0091) are implemented: migration `0025_connector_authorization_attribution.sql` adds per-binding `integration_askers` and `tasks.asked_by`; `inbound::ingest` checks the binding's asker list (the workspace owner plus listed members) before provisioning, downloading attachments, or posting, and an outside sender releases the claim, writes an `integration.ask_refused` audit row, and receives the shared private refusal note (`Integration::deliver_private`, with a conversation fallback on every adapter). Non-owner bridge senders record `asked by <name> via <Connector>` on channel/conversation tasks, connector-event automation tasks, approval audit targets, and IM approval cards; IM approval cards and decisions require the requester to be on the binding's asker list. `ConnectorEvent` and the platform prompt carry the bridge external-content rules (also in `remember` and memory extraction). Server routes `GET/PUT .../bindings/{external}/askers` and `POST/DELETE .../askers/{member_id}` are mirrored through `cowbot-client`, Tauri commands, `IntegrationSettings.tsx`, and the new read-only Settings → Security page.
 
 **Known gaps** (do not assume these exist):
@@ -188,6 +190,6 @@ Connector authorization and attribution (P4.2, ADR-0091) are implemented: migrat
 ## Documentation Map
 
 - `docs/PRD.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, `docs/USER_GUIDE.md`, `docs/DEVELOPMENT.md`, `docs/LIMITATIONS.md`, `docs/PROVIDER_CAPABILITIES.md`, `docs/SERVER.md`, `docs/COLLABORATION.md`, `SECURITY.md`
-- `docs/ADR/` — 0001–0091, indexed in `docs/ADR/README.md`; `TEMPLATE.md` for new records. **Read the relevant ADR before changing an established boundary.**
+- `docs/ADR/` — 0001–0092, indexed in `docs/ADR/README.md`; `TEMPLATE.md` for new records. **Read the relevant ADR before changing an established boundary.**
 - `docs/plans/` — M1 usage accounting, M2 conversations and context, M3 group conversations and routing, M4 agent memory and shared notes, M6 projects and product structure, plus the IM integration and server-turn plans
 - `docs/TEMPLATE_FORMAT.md`, `docs/PACKAGE_FORMAT.md`, `docs/REFERENCES.md`, `docs/releases/`

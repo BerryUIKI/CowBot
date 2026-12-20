@@ -626,6 +626,137 @@ impl Tool for InstantiateTeamTool {
     }
 }
 
+/// Name of the profile-granted tool that enables a conversation worktree.
+pub const ENABLE_WORKTREE_TOOL_NAME: &str = "enable_worktree";
+
+/// Turn on an isolated git worktree for the calling conversation (ADR-0092).
+///
+/// The tool changes only the conversation's worktree settings; the permission
+/// mode stays the conversation's own choice. The next turn prepares the
+/// checkout in the local runtime.
+#[derive(Clone)]
+pub struct EnableWorktreeTool {
+    client: Arc<dyn Client>,
+    config_path: PathBuf,
+    channel_id: Option<cowbot_core::channel::ChannelId>,
+}
+
+impl EnableWorktreeTool {
+    pub fn new(
+        client: Arc<dyn Client>,
+        config_path: PathBuf,
+        channel_id: Option<cowbot_core::channel::ChannelId>,
+    ) -> Self {
+        Self {
+            client,
+            config_path,
+            channel_id,
+        }
+    }
+}
+
+#[async_trait]
+impl Tool for EnableWorktreeTool {
+    fn name(&self) -> &str {
+        ENABLE_WORKTREE_TOOL_NAME
+    }
+
+    fn description(&self) -> &str {
+        "Turn on an isolated git worktree for this conversation session. Choose a registered project; the next turn prepares a checkout and branch, and file and command tools run there. The conversation's permission mode does not change."
+    }
+
+    fn parameters_schema(&self) -> Value {
+        json!({
+            "type": "object",
+            "properties": {
+                "project": {
+                    "type": "string",
+                    "description": "Registered project name or id."
+                }
+            },
+            "required": ["project"],
+            "additionalProperties": false
+        })
+    }
+
+    async fn execute(&self, call: &ToolCall) -> Result<ToolResult, CowError> {
+        let Some(channel_id) = &self.channel_id else {
+            return Ok(ToolResult::failure(
+                &call.id,
+                "enable_worktree works only inside a conversation session",
+            ));
+        };
+        let Some(requested) = optional(call, "project") else {
+            return Ok(ToolResult::failure(
+                &call.id,
+                "'project' is required and must be a non-empty string",
+            ));
+        };
+        let config = config::load(&self.config_path).map_err(|error| {
+            CowError::Config(format!(
+                "the device configuration could not be read: {error}"
+            ))
+        })?;
+        let Some(project) = config.project(&requested).cloned() else {
+            let names = config
+                .projects
+                .iter()
+                .map(|project| project.name.as_str())
+                .collect::<Vec<_>>();
+            return Ok(ToolResult::failure(
+                &call.id,
+                format!(
+                    "No project matches '{requested}'. Registered projects: {}",
+                    if names.is_empty() {
+                        "(none)".to_string()
+                    } else {
+                        names.join(", ")
+                    }
+                ),
+            ));
+        };
+        let branches = config::project_branches(&project.path).map_err(|error| {
+            CowError::Config(format!(
+                "project '{}' is not available: {error}",
+                project.name
+            ))
+        })?;
+        let Some(base_branch) = branches
+            .current
+            .clone()
+            .or_else(|| branches.branches.first().cloned())
+        else {
+            return Ok(ToolResult::failure(
+                &call.id,
+                format!(
+                    "project '{}' has no local branches to base a worktree on",
+                    project.name
+                ),
+            ));
+        };
+        let update = cowbot_core::conversation::ConversationSettingsUpdate {
+            worktree_enabled: Some(true),
+            worktree_project_id: Some(project.id.clone()),
+            ..Default::default()
+        };
+        self.client
+            .update_conversation_settings(channel_id, &update)
+            .await?;
+        Ok(ToolResult::success(
+            &call.id,
+            json!({
+                "project": project.id,
+                "project_name": project.name,
+                "project_path": project.path,
+                "base_branch": base_branch,
+                "enabled": true,
+                "note": "The next turn of this conversation will run in a new worktree checkout. The permission mode is unchanged.",
+            })
+            .to_string(),
+        ))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use cowbot_client::LocalClient;
@@ -677,6 +808,9 @@ mod tests {
         git(&repo, &["init", "-b", "main"]);
         git(&repo, &["config", "user.email", "test@example.com"]);
         git(&repo, &["config", "user.name", "Test"]);
+        // Never sign: this repository is a throwaway, and a hardware-backed
+        // signing key is another machine's business.
+        git(&repo, &["config", "commit.gpgsign", "false"]);
         fs::write(repo.join("README.md"), "initial\n").unwrap();
         git(&repo, &["add", "."]);
         git(&repo, &["commit", "-m", "initial"]);
@@ -911,5 +1045,74 @@ mod tests {
             .await
             .unwrap();
         assert!(output(&templates).as_array().unwrap().len() >= 3);
+    }
+
+    #[tokio::test]
+    async fn enable_worktree_tool_turns_on_the_bound_conversation_session() {
+        let client = Arc::new(LocalClient::open_in_memory().await.unwrap());
+        client
+            .instantiate_agents("builtin-software-team")
+            .await
+            .unwrap();
+        let root = tempfile::tempdir().unwrap();
+        let repo = init_repository(root.path());
+        let config_path = root.path().join("config.json");
+        let mut config = crate::config::AppConfig::default();
+        let project = crate::config::add_project(&mut config, repo.to_str().unwrap()).unwrap();
+        crate::config::save(&config_path, &config).unwrap();
+
+        let agents = client.list_agents().await.unwrap();
+        let coder = agents
+            .iter()
+            .find(|agent| agent.name == "Coder")
+            .expect("Coder exists");
+        let planner = agents
+            .iter()
+            .find(|agent| agent.name == "Planner")
+            .expect("Planner exists");
+        let channel = client
+            .create_conversation(&cowbot_client::NewConversation {
+                title: Some("Worktree chat".to_string()),
+                agent_ids: vec![coder.id.clone(), planner.id.clone()],
+                provider_id: Some("provider-1".to_string()),
+                model: "recording-model".to_string(),
+                router_enabled: false,
+                default_responder: None,
+                worktree_project_id: None,
+            })
+            .await
+            .unwrap();
+
+        let tool = EnableWorktreeTool::new(
+            client.clone(),
+            config_path.clone(),
+            Some(channel.id.clone()),
+        );
+        let result = tool
+            .execute(&call("enable_worktree", json!({"project": project.name})))
+            .await
+            .unwrap();
+        let body = output(&result);
+        assert_eq!(body["enabled"], true);
+        assert_eq!(body["project"], project.id);
+        let settings = client.conversation_settings(&channel.id).await.unwrap();
+        assert!(settings.worktree_enabled);
+        assert_eq!(
+            settings.worktree_project_id.as_deref(),
+            Some(project.id.as_str())
+        );
+
+        // Unknown project and unbound stub are refused.
+        let refused = tool
+            .execute(&call("enable_worktree", json!({"project": "missing"})))
+            .await
+            .unwrap();
+        assert!(!refused.success);
+        let stub = EnableWorktreeTool::new(client, config_path, None);
+        let refused = stub
+            .execute(&call("enable_worktree", json!({"project": project.name})))
+            .await
+            .unwrap();
+        assert!(!refused.success);
     }
 }

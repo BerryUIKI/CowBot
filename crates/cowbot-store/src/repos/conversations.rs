@@ -46,6 +46,9 @@ struct SettingsRow {
     reply_cleanup: i64,
     auto_compact: i64,
     compact_threshold: i64,
+    worktree_enabled: i64,
+    worktree_project_id: Option<String>,
+    worktree_task_id: Option<String>,
     created_at: String,
     updated_at: String,
 }
@@ -75,6 +78,9 @@ impl SettingsRow {
             reply_cleanup: self.reply_cleanup != 0,
             auto_compact: self.auto_compact != 0,
             compact_threshold: self.compact_threshold.clamp(1, 100) as u32,
+            worktree_enabled: self.worktree_enabled != 0,
+            worktree_project_id: self.worktree_project_id,
+            worktree_task_id: self.worktree_task_id.map(TaskId),
             created_at: parse_datetime(&self.created_at)?,
             updated_at: parse_datetime(&self.updated_at)?,
         })
@@ -281,8 +287,9 @@ impl Store {
                 (channel_id, mode, provider_id, model, model_follows_default,
                  default_responder, router_enabled,
                  routing_mode, muted_participants, reply_cleanup,
-                 auto_compact, compact_threshold, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                 auto_compact, compact_threshold, worktree_enabled, worktree_project_id,
+                 worktree_task_id, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(&settings.channel_id.0)
         .bind(settings.mode.as_str())
@@ -303,6 +310,9 @@ impl Store {
         .bind(if settings.reply_cleanup { 1i64 } else { 0i64 })
         .bind(if settings.auto_compact { 1i64 } else { 0i64 })
         .bind(i64::from(settings.compact_threshold))
+        .bind(i64::from(settings.worktree_enabled))
+        .bind(&settings.worktree_project_id)
+        .bind(settings.worktree_task_id.as_ref().map(|task| &task.0))
         .bind(settings.created_at.to_rfc3339())
         .bind(settings.updated_at.to_rfc3339())
         .execute(&mut *transaction)
@@ -387,7 +397,8 @@ impl Store {
             "SELECT channel_id, mode, provider_id, model, model_follows_default,
                     default_responder, router_enabled,
                     routing_mode, muted_participants, reply_cleanup,
-                    auto_compact, compact_threshold, created_at, updated_at
+                    auto_compact, compact_threshold, worktree_enabled, worktree_project_id,
+                    worktree_task_id, created_at, updated_at
              FROM conversation_settings WHERE channel_id = ?",
         )
         .bind(&channel_id.0)
@@ -405,8 +416,8 @@ impl Store {
             "SELECT s.channel_id, s.mode, s.provider_id, s.model,
                     s.model_follows_default, s.default_responder,
                     s.router_enabled, s.routing_mode, s.muted_participants, s.reply_cleanup,
-                    s.auto_compact, s.compact_threshold, s.created_at,
-                    s.updated_at
+                    s.auto_compact, s.compact_threshold, s.worktree_enabled,
+                    s.worktree_project_id, s.worktree_task_id, s.created_at, s.updated_at
              FROM conversation_settings s
              JOIN channels c ON c.id = s.channel_id
              WHERE c.workspace_id = ?
@@ -428,7 +439,8 @@ impl Store {
              SET mode = ?, provider_id = ?, model = ?, model_follows_default = ?,
                  default_responder = ?,
                  router_enabled = ?, routing_mode = ?, muted_participants = ?,
-                 reply_cleanup = ?, auto_compact = ?, compact_threshold = ?, updated_at = ?
+                 reply_cleanup = ?, auto_compact = ?, compact_threshold = ?,
+                 worktree_enabled = ?, worktree_project_id = ?, worktree_task_id = ?, updated_at = ?
              WHERE channel_id = ?",
         )
         .bind(settings.mode.as_str())
@@ -449,6 +461,9 @@ impl Store {
         .bind(if settings.reply_cleanup { 1i64 } else { 0i64 })
         .bind(if settings.auto_compact { 1i64 } else { 0i64 })
         .bind(i64::from(settings.compact_threshold))
+        .bind(i64::from(settings.worktree_enabled))
+        .bind(&settings.worktree_project_id)
+        .bind(settings.worktree_task_id.as_ref().map(|task| &task.0))
         .bind(settings.updated_at.to_rfc3339())
         .bind(&settings.channel_id.0)
         .execute(self.pool())
@@ -467,8 +482,9 @@ impl Store {
                 (channel_id, mode, provider_id, model, model_follows_default,
                  default_responder, router_enabled,
                  routing_mode, muted_participants, reply_cleanup,
-                 auto_compact, compact_threshold, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                 auto_compact, compact_threshold, worktree_enabled, worktree_project_id,
+                 worktree_task_id, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(&settings.channel_id.0)
         .bind(settings.mode.as_str())
@@ -489,6 +505,9 @@ impl Store {
         .bind(if settings.reply_cleanup { 1i64 } else { 0i64 })
         .bind(if settings.auto_compact { 1i64 } else { 0i64 })
         .bind(i64::from(settings.compact_threshold))
+        .bind(i64::from(settings.worktree_enabled))
+        .bind(&settings.worktree_project_id)
+        .bind(settings.worktree_task_id.as_ref().map(|task| &task.0))
         .bind(settings.created_at.to_rfc3339())
         .bind(settings.updated_at.to_rfc3339())
         .execute(self.pool())

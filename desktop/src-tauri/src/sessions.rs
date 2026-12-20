@@ -267,6 +267,7 @@ pub async fn build_local_session(
             .await
             .map_err(|error| error.to_string())?,
     );
+    client.set_worktree_config_path(paths.config_path.clone());
     if let Err(error) = client.reconcile_worktrees().await {
         eprintln!("warning: failed to reconcile worktrees: {error}");
     }

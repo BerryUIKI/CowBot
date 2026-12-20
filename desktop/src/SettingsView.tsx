@@ -15,6 +15,7 @@ import IntegrationSettings from "./IntegrationSettings";
 import SecuritySettings from "./SecuritySettings";
 import ServerSettings from "./ServerSettings";
 import UpdateProgress from "./UpdateProgress";
+import ProjectWorktreeConfig from "./ProjectWorktreeConfig";
 import { templateDescription, templateKindLabel, templateName } from "./templates";
 import { errorMessage } from "./errors";
 import { formatDateTime } from "./format";
@@ -82,6 +83,12 @@ interface SettingsViewProps {
   onSessionChange: (session: ClientSession) => void;
   onAddProject: (path: string) => Promise<void>;
   onRemoveProject: (project: Project) => Promise<void>;
+  onUpdateProjectWorktreeConfig: (
+    project: Project,
+    sharedDirs: string[],
+    setup: string | null,
+    archive: string | null,
+  ) => Promise<void>;
   onOpenLanguage: () => void;
 }
 
@@ -171,6 +178,7 @@ export default function SettingsView({
   onSessionChange,
   onAddProject,
   onRemoveProject,
+  onUpdateProjectWorktreeConfig,
   onOpenLanguage,
 }: SettingsViewProps) {
   const { t, locale } = useI18n();
@@ -1193,6 +1201,13 @@ export default function SettingsView({
                       <p className="settings-card-body settings-path">
                         {project.path}
                       </p>
+                      {localRuntime ? (
+                        <ProjectWorktreeConfig
+                          project={project}
+                          busy={busy === "project-worktree-config"}
+                          onSave={onUpdateProjectWorktreeConfig}
+                        />
+                      ) : null}
                       <div className="settings-card-foot">
                         <span className="settings-meta-inline">
                           {project.available

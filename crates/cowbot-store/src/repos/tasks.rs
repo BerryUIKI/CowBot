@@ -166,6 +166,7 @@ fn task_source_from_str(value: &str) -> CowResult<TaskSource> {
         "side_question" => Ok(TaskSource::SideQuestion),
         "delegated" => Ok(TaskSource::Delegated),
         "automation" => Ok(TaskSource::Automation),
+        "conversation_worktree" => Ok(TaskSource::ConversationWorktree),
         other => Err(CowError::Storage(format!("unknown task source '{other}'"))),
     }
 }

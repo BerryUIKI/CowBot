@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState, type ReactElement } from "react";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 
 import { approvalLevelLabel, taskStatusKind, taskStatusLabel } from "./types";
@@ -14,7 +14,7 @@ import type {
   ToolCallRecord,
   WorktreeStatus,
 } from "./types";
-import { taskWorktreeDiff } from "./api";
+import { setTaskWorktreeStatusComment, taskWorktreeDiff } from "./api";
 import { errorMessage } from "./errors";
 import { formatDateTime, formatTime } from "./format";
 import { t, type TranslationKey } from "./i18n/catalog";
@@ -62,6 +62,8 @@ interface TaskDetailProps {
   answeringAssignment: string | null;
   onToggleArchive: () => void;
   archiveBusy: boolean;
+  /** Refresh the task and card after a worktree record changed. */
+  onWorktreeChanged?: () => void;
   /** False in server mode, where a crew cannot run in this process. */
   localRuntime: boolean;
   onBack?: () => void;
@@ -154,6 +156,7 @@ export default function TaskDetail({
   answeringAssignment,
   onToggleArchive,
   archiveBusy,
+  onWorktreeChanged,
   localRuntime,
   onBack,
 }: TaskDetailProps) {
@@ -180,6 +183,52 @@ export default function TaskDetail({
   const [diffError, setDiffError] = useState<string | null>(null);
   const [copiedBranch, setCopiedBranch] = useState(false);
   const [worktreeError, setWorktreeError] = useState<string | null>(null);
+  const [commentDraft, setCommentDraft] = useState(
+    worktree?.status_comment ?? "",
+  );
+  useEffect(() => {
+    setCommentDraft(worktree?.status_comment ?? "");
+  }, [worktree?.task_id, worktree?.status_comment]);
+  const [commentBusy, setCommentBusy] = useState(false);
+  const [commentSaved, setCommentSaved] = useState(false);
+
+  async function saveStatusComment() {
+    if (!worktree) return;
+    setCommentBusy(true);
+    setWorktreeError(null);
+    setCommentSaved(false);
+    try {
+      await setTaskWorktreeStatusComment(worktree.task_id, commentDraft);
+      setCommentSaved(true);
+      onWorktreeChanged?.();
+    } catch (error) {
+      setWorktreeError(errorMessage(error));
+    } finally {
+      setCommentBusy(false);
+    }
+  }
+
+  function scriptRun(run: TaskWorktree["setup"] | undefined): ReactElement | null {
+    if (!run) return null;
+    const outcome = run.success
+      ? t("tasks.detail.scriptSucceeded")
+      : run.timed_out
+        ? t("tasks.detail.scriptTimedOut")
+        : t("tasks.detail.scriptFailed");
+    return (
+      <div className="worktree-script">
+        <div className="worktree-script-head">
+          <code>{run.command}</code>
+          <span className={`settings-badge${run.success ? "" : " worktree-script-bad"}`}>
+            {outcome}
+          </span>
+        </div>
+        {run.output.trim() ? (
+          <pre className="worktree-script-output">{run.output}</pre>
+        ) : null}
+      </div>
+    );
+  }
 
   async function revealWorktree() {
     if (!worktree) return;
@@ -447,6 +496,59 @@ export default function TaskDetail({
                 <dd>{formatDateTime(worktree.created_at)}</dd>
               </div>
             </dl>
+            <div className="worktree-status-edit">
+              <label className="field">
+                <span>{t("tasks.detail.statusComment")}</span>
+                <input
+                  value={commentDraft}
+                  maxLength={280}
+                  placeholder={t("tasks.detail.statusCommentPlaceholder")}
+                  disabled={commentBusy || worktree.status === "removed"}
+                  onChange={(event) => {
+                    setCommentDraft(event.target.value);
+                    setCommentSaved(false);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      void saveStatusComment();
+                    }
+                  }}
+                />
+              </label>
+              <button
+                type="button"
+                className="ghost-button"
+                disabled={
+                  commentBusy ||
+                  worktree.status === "removed" ||
+                  commentDraft.trim() === (worktree.status_comment ?? "")
+                }
+                onClick={() => void saveStatusComment()}
+              >
+                {commentBusy
+                  ? t("tasks.detail.saving")
+                  : commentSaved
+                    ? t("tasks.detail.commentSaved")
+                    : t("tasks.detail.saveComment")}
+              </button>
+            </div>
+            {worktree.setup || worktree.archive ? (
+              <dl className="worktree-meta">
+                {worktree.setup ? (
+                  <div>
+                    <dt>{t("tasks.detail.setupScript")}</dt>
+                    <dd>{scriptRun(worktree.setup)}</dd>
+                  </div>
+                ) : null}
+                {worktree.archive ? (
+                  <div>
+                    <dt>{t("tasks.detail.archiveScript")}</dt>
+                    <dd>{scriptRun(worktree.archive)}</dd>
+                  </div>
+                ) : null}
+              </dl>
+            ) : null}
             {worktree.status === "requested" ? (
               <p className="worktree-note">
                 {t("tasks.detail.worktreeRequested")}

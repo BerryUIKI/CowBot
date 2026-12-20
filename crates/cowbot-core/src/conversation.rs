@@ -160,6 +160,15 @@ pub struct ConversationSettings {
     pub auto_compact: bool,
     /// Percentage of the usable window that triggers automatic compaction.
     pub compact_threshold: u32,
+    /// Whether turns in this conversation run in a git worktree (ADR-0092).
+    #[serde(default)]
+    pub worktree_enabled: bool,
+    /// Registered project the conversation's worktrees belong to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worktree_project_id: Option<String>,
+    /// Task owning the conversation's shared worktree checkout (ADR-0092).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worktree_task_id: Option<TaskId>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -184,6 +193,9 @@ impl ConversationSettings {
             reply_cleanup: true,
             auto_compact: false,
             compact_threshold: DEFAULT_COMPACT_THRESHOLD,
+            worktree_enabled: false,
+            worktree_project_id: None,
+            worktree_task_id: None,
             created_at: now,
             updated_at: now,
         }
@@ -232,6 +244,11 @@ pub struct ConversationSettingsUpdate {
     /// Following carries the default's provider and model in the same update,
     /// so a reader never sees the flag without the pair it refers to.
     pub model_follows_default: Option<bool>,
+    /// Turn worktree execution on or off for this conversation (ADR-0092).
+    pub worktree_enabled: Option<bool>,
+    /// Registered project id the conversation's worktrees belong to. An empty
+    /// string clears it.
+    pub worktree_project_id: Option<String>,
 }
 
 #[cfg_attr(feature = "bindings", derive(ts_rs::TS), ts(export))]

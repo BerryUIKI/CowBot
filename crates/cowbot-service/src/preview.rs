@@ -24,6 +24,7 @@ use cowbot_core::run::{Run, RunId};
 use cowbot_core::task::{task_execution_prompt, Task, TaskId};
 use cowbot_core::tool::ToolDefinition;
 use cowbot_core::usage::TokenCounter;
+use cowbot_core::worktree::WorktreeStatus;
 use cowbot_llm::token_counter_for_model;
 use cowbot_store::Store;
 
@@ -33,6 +34,7 @@ use crate::conversations::{
 };
 use crate::memory::MemoryService;
 use crate::scheduler::PLAN_MODE_INSTRUCTION;
+use crate::worktrees::worktree_checkout_note;
 
 /// What one group or conversation participant would send next.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -137,6 +139,27 @@ impl PreviewService {
         let default_name = resolve_default_responder(&settings, &participants)
             .0
             .map(|agent| agent.name.clone());
+        // A worktree conversation's next turn carries the checkout note in
+        // its platform context (ADR-0092).
+        let worktree_note = match (settings.worktree_enabled, &settings.worktree_task_id) {
+            (true, Some(owner)) => self
+                .store
+                .get_worktree(owner)
+                .await?
+                .filter(|record| record.status == WorktreeStatus::Ready)
+                .map(|record| worktree_checkout_note(&record)),
+            _ => None,
+        };
+        let platform_context = match (platform_context, worktree_note.as_deref()) {
+            (Some(extra), Some(note)) => Some(format!("{extra}\n\n{note}")),
+            (Some(extra), None) => Some(extra.to_string()),
+            (None, Some(note)) => Some(note.to_string()),
+            (None, None) => None,
+        };
+        let platform_context = platform_context.as_deref();
+        // A single-agent conversation is a private chat: the group platform
+        // extra is deliberately ignored there, as the reply path does.
+        let single_context = worktree_note.as_deref();
         let prompt = if group {
             group_system_prompt(
                 counter.as_ref(),
@@ -148,7 +171,13 @@ impl PreviewService {
                 &agents,
             )
         } else {
-            conversation_system_prompt(counter.as_ref(), &agent, where_from, &agents)
+            conversation_system_prompt(
+                counter.as_ref(),
+                &agent,
+                where_from,
+                &agents,
+                single_context,
+            )
         };
         let mut system_tokens = counter.count_message(&prompt.text);
         let mut slots = prompt.slots;
