@@ -411,7 +411,17 @@ export const zhTW: Catalog = {
       "databaseMissing": "此機器上找不到該資料夾",
       "remove": "移除",
       "removeConfirm": "從 CowBot 中移除“{name}”？資料夾及其檔案不會被改動。",
-      "registerTitle": "註冊 Git 儲存庫"
+      "registerTitle": "註冊 Git 儲存庫",
+      "worktreeConfig": "工作樹環境",
+      "sharedDirs": "共用目錄（每行一個）",
+      "sharedDirsPlaceholder": "node_modules\n.cache",
+      "setupScript": "設定指令碼",
+      "setupPlaceholder": "npm ci",
+      "archiveScript": "封存指令碼",
+      "archivePlaceholder": "echo archiving",
+      "worktreeHint": "共用目錄在存在且被 Git 忽略時，會複製或連結到新工作樹。設定指令碼在準備時於其中執行，封存指令碼在丟棄前執行。這些都不會改變對話的權限模式。",
+      "savingConfig": "儲存中…",
+      "saveConfig": "儲存工作樹設定",
     },
     "workspace": {
       "title": "工作區",
@@ -879,7 +889,9 @@ export const zhTW: Catalog = {
       "backToChat": "返回聊天",
       "settingsSections": "設定分區",
       "settings": "設定",
-      "localWorkspace": "本機工作區"
+      "localWorkspace": "本機工作區",
+      "worktree": "工作樹",
+      "worktreeNone": "不使用工作樹",
     },
     "shell": {
       "dismiss": "略過",
@@ -1443,7 +1455,16 @@ export const zhTW: Catalog = {
       "noTrackedChanges": "沒有已跟蹤的更改。",
       "confirmDiscard": "丟棄此工作樹？工作樹資料夾及其分支會被移除，未提交的更改將丟失。",
       "executionsOne": "{count} 次執行",
-      "executionsOther": "{count} 次執行"
+      "executionsOther": "{count} 次執行",
+      "scriptSucceeded": "成功",
+      "scriptTimedOut": "已逾時",
+      "scriptFailed": "失敗",
+      "statusComment": "狀態備註",
+      "statusCommentPlaceholder": "todo、in-progress、in-review、completed",
+      "commentSaved": "已儲存",
+      "saveComment": "儲存備註",
+      "setupScript": "設定指令碼",
+      "archiveScript": "封存指令碼",
     }
   },
   "context": {
@@ -1590,7 +1611,13 @@ export const zhTW: Catalog = {
       "inspect": "檢查",
       "clearBranch": "清除此分支",
       "clearContext": "清除上下文",
-      "clearAll": "全部清除"
+      "clearAll": "全部清除",
+      "worktreeTitle": "工作樹",
+      "worktreeRun": "在 Git 工作樹中執行此對話的輪次",
+      "worktreeProject": "專案",
+      "worktreeComment": "檢查點：{comment}",
+      "worktreeNoProjects": "請在 設定 → 專案 中新增 Git 專案，才能在對話的工作樹中執行。",
+      "worktreeHint": "下一輪會準備一個獨立檢出的分支。權限模式仍由對話自行決定。",
     }
   },
   "snapshot": {
@@ -1606,7 +1633,7 @@ export const zhTW: Catalog = {
     "title": "已記錄的提示",
     "close": "關閉",
     "loading": "正在載入快照…",
-    none: "此呼叫沒有儲存的快照。工作區可能已關閉提示快照，或該呼叫發生在啟用之前。",
+    "none": "此呼叫沒有儲存的快照。工作區可能已關閉提示快照，或該呼叫發生在啟用之前。",
     "kind": "型別",
     "model": "模型",
     "tokens": "Tokens",

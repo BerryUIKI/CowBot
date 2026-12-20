@@ -61,10 +61,13 @@ pub enum EventPayload {
         task_id: TaskId,
         result: ToolResult,
     },
-    /// A task's git worktree changed lifecycle state
+    /// A task's git worktree changed lifecycle state or status comment.
     WorktreeUpdated {
         task_id: TaskId,
         status: WorktreeStatus,
+        /// Present when the update changed the status comment (ADR-0092).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        status_comment: Option<String>,
     },
     /// A tool call is waiting for a human decision
     ApprovalRequested {

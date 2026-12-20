@@ -105,6 +105,7 @@ import {
   postMessage,
   quitApp,
   removeProject,
+  updateProjectWorktreeConfig,
   renameChannel,
   runTask,
   saveMemoryNote,
@@ -428,6 +429,8 @@ export default function App() {
   const [conversationDefaultResponder, setConversationDefaultResponder] =
     useState("");
   const [conversationRouter, setConversationRouter] = useState(false);
+  const [conversationWorktreeProject, setConversationWorktreeProject] =
+    useState("");
   const [conversationSummaries, setConversationSummaries] = useState<
     Record<string, ConversationSummary>
   >({});
@@ -1653,12 +1656,16 @@ export default function App() {
         participants,
         group ? conversationRouter : false,
         group ? conversationDefaultResponder || null : null,
+        localRuntime && conversationWorktreeProject
+          ? conversationWorktreeProject
+          : null,
       );
       setCreatingConversation(false);
       setConversationTitle("");
       setConversationIds([]);
       setConversationRouter(false);
       setConversationDefaultResponder("");
+      setConversationWorktreeProject("");
       await refreshChannels(channel.id);
       setContextVersion((version) => version + 1);
       listConversationSummaries()
@@ -1766,7 +1773,7 @@ export default function App() {
     await updateConversationSetting(channel, { routerEnabled });
   }
 
-  /// Change one routing setting and keep the rest as they are.
+  /// Change one routing or worktree setting and keep the rest as they are.
   async function updateConversationSetting(
     channel: Channel,
     change: {
@@ -1774,6 +1781,8 @@ export default function App() {
       routingMode?: RoutingMode;
       mutedParticipants?: string[];
       replyCleanup?: boolean;
+      worktreeEnabled?: boolean;
+      worktreeProjectId?: string | null;
     },
   ) {
     setError(null);
@@ -1787,6 +1796,11 @@ export default function App() {
         change.routingMode,
         change.mutedParticipants,
         change.replyCleanup,
+        undefined,
+        undefined,
+        undefined,
+        change.worktreeEnabled,
+        change.worktreeProjectId,
       );
       setConversationContext(context);
     } catch (err) {
@@ -2817,6 +2831,25 @@ export default function App() {
     }
   }
 
+  async function handleUpdateProjectWorktreeConfig(
+    project: Project,
+    sharedDirs: string[],
+    setup: string | null,
+    archive: string | null,
+  ) {
+    setBusy("project-worktree-config");
+    setError(null);
+    try {
+      setProjects(
+        await updateProjectWorktreeConfig(project.id, sharedDirs, setup, archive),
+      );
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(null);
+    }
+  }
+
   async function handleCompleteOnboarding() {
     const next = await completeOnboarding();
     setOnboarding(next);
@@ -3275,6 +3308,14 @@ export default function App() {
       answeringAssignment={answeringAssignment}
       onToggleArchive={() => void handleToggleArchive(selectedTask)}
       archiveBusy={busy === "archive-task"}
+      onWorktreeChanged={() => {
+        if (selectedTaskId) {
+          void refreshTaskDetail(selectedTaskId).catch((err) =>
+            setError(errorMessage(err)),
+          );
+        }
+        void refreshOverview();
+      }}
       localRuntime={localRuntime}
       onBack={() => setSelectedTaskId(null)}
     />
@@ -3609,6 +3650,20 @@ export default function App() {
                           >
                             ⋯
                           </button>
+                          {(activeOverviewByChannel.get(channel.id) ?? []).length > 0 ? (
+                            <div className="background-cards">
+                              {(activeOverviewByChannel.get(channel.id) ?? []).map(
+                                (entry) => (
+                                  <BackgroundTaskCard
+                                    key={entry.run_id}
+                                    entry={entry}
+                                    now={overviewNow}
+                                    onOpen={() => openTask(entry.run_id)}
+                                  />
+                                ),
+                              )}
+                            </div>
+                          ) : null}
                         </li>
                       );
                     })}
@@ -3702,6 +3757,24 @@ export default function App() {
                         })}
                       </ul>
                     </fieldset>
+                    {localRuntime && availableProjects.length > 0 ? (
+                      <label className="field">
+                        <span>{t("app.sidebar.worktree")}</span>
+                        <select
+                          value={conversationWorktreeProject}
+                          onChange={(event) =>
+                            setConversationWorktreeProject(event.target.value)
+                          }
+                        >
+                          <option value="">{t("app.sidebar.worktreeNone")}</option>
+                          {availableProjects.map((project) => (
+                            <option key={project.id} value={project.id}>
+                              {project.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    ) : null}
                     {conversationIds.length > 1 ? (
                       <>
                         <label className="field">
@@ -4675,6 +4748,13 @@ export default function App() {
                       setView("settings");
                     }}
                     onInspect={inspectConversationContext}
+                    projects={availableProjects}
+                    onWorktreeChange={(enabled, projectId) =>
+                      void updateConversationSetting(selectedChannel, {
+                        worktreeEnabled: enabled,
+                        worktreeProjectId: projectId,
+                      })
+                    }
                     localRuntime={localRuntime}
                   />
                 ) : null}
@@ -4918,6 +4998,7 @@ export default function App() {
             onSessionChange={setSession}
             onAddProject={handleAddProject}
             onRemoveProject={handleRemoveProject}
+            onUpdateProjectWorktreeConfig={handleUpdateProjectWorktreeConfig}
             onOpenLanguage={() => setLanguageOpen(true)}
           />
         )}

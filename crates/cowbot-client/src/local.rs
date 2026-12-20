@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -175,16 +175,22 @@ impl LocalClient {
                 .with_session_decisions(Some(session_decisions.clone()));
         approvals.reconcile_on_startup().await?;
 
+        let worktrees = WorktreeService::new(store.clone(), bus.clone()).with_repo_options(
+            Arc::new(Self::worktree_options_resolver(Default::default())),
+        );
+        worktrees.reconcile().await?;
         let channels = ChannelService::new(store.clone(), bus.clone());
         let compaction_locks = Arc::new(CompactionLocks::new());
         let channel_agents =
             ChannelAgentService::new(store.clone(), bus.clone(), context.workspace.id.clone())
                 .with_session_decisions(Some(session_decisions.clone()))
-                .with_compaction_locks(compaction_locks.clone());
+                .with_compaction_locks(compaction_locks.clone())
+                .with_worktrees(worktrees.clone());
         let conversations =
             ConversationService::new(store.clone(), bus.clone(), context.workspace.id.clone())
                 .with_session_decisions(Some(session_decisions.clone()))
-                .with_compaction_locks(compaction_locks);
+                .with_compaction_locks(compaction_locks)
+                .with_worktrees(worktrees.clone());
         let templates = TemplateService::new(store.clone(), context.workspace.id.clone());
         let tasks = TaskService::new(store.clone(), bus.clone());
         let agents = AgentService::new(store.clone(), bus.clone());
@@ -198,8 +204,6 @@ impl LocalClient {
         if let Err(error) = prompt_snapshots.sweep().await {
             warn!(error = %error, "Failed to sweep expired prompt snapshots");
         }
-        let worktrees = WorktreeService::new(store.clone(), bus.clone());
-        worktrees.reconcile().await?;
         let automations = AutomationService::new(store.clone(), bus.clone());
         // A local workspace has one person, and bootstrap writes that person as
         // its Owner, so the role is read rather than assumed. A database that
@@ -723,6 +727,38 @@ impl LocalClient {
         self.worktrees.reconcile().await
     }
 
+    /// Store a free-text checkpoint on a worktree record (ADR-0092).
+    pub async fn set_worktree_status_comment(
+        &self,
+        task_id: &TaskId,
+        comment: &str,
+    ) -> CowResult<TaskWorktree> {
+        self.worktrees.set_status_comment(task_id, comment).await
+    }
+
+    /// Build the worktree environment options for a workspace project.
+    pub fn worktree_options_resolver(
+        config_path: PathBuf,
+    ) -> impl Fn(&str, &str) -> cowbot_service::WorktreeRepoOptions + Send + Sync + 'static {
+        move |project_id, project_path| {
+            parse_worktree_options(&config_path, project_id, project_path)
+        }
+    }
+
+    /// Install the desktop configuration path whose per-project shared dirs
+    /// and scripts feed worktree preparation (ADR-0092), together with the
+    /// registered projects a conversation worktree can target.
+    pub fn set_worktree_config_path(&self, config_path: PathBuf) {
+        self.worktrees
+            .set_repo_options(Some(Arc::new(Self::worktree_options_resolver(
+                config_path.clone(),
+            ))));
+        self.worktrees
+            .set_project_resolver(Some(Arc::new(move |id_or_name| {
+                resolve_worktree_project(&config_path, id_or_name)
+            })));
+    }
+
     /// Assignments of a run, including its crew tasks.
     pub async fn list_run_assignments(&self, task_id: &TaskId) -> CowResult<Vec<Assignment>> {
         self.store.list_assignments_for_run(task_id).await
@@ -956,23 +992,43 @@ impl Client for LocalClient {
     async fn create_conversation(&self, conversation: &NewConversation) -> CowResult<Channel> {
         match conversation.agent_ids.as_slice() {
             [agent_id] => {
-                self.conversations
+                let channel = self
+                    .conversations
                     .create(
                         conversation.title.as_deref(),
                         agent_id,
                         conversation.provider_id.clone(),
                         &conversation.model,
                     )
-                    .await
+                    .await?;
+                if let Some(project_id) = conversation
+                    .worktree_project_id
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|id| !id.is_empty())
+                {
+                    self.conversations
+                        .update_settings(
+                            &channel.id,
+                            &ConversationSettingsUpdate {
+                                worktree_enabled: Some(true),
+                                worktree_project_id: Some(project_id.to_string()),
+                                ..Default::default()
+                            },
+                        )
+                        .await?;
+                }
+                Ok(channel)
             }
             _ => {
                 self.conversations
-                    .create_group(
+                    .create_group_in_worktree(
                         conversation.title.as_deref(),
                         &conversation.agent_ids,
                         conversation.provider_id.clone(),
                         &conversation.model,
                         conversation.default_responder.clone(),
+                        conversation.worktree_project_id.as_deref(),
                     )
                     .await
             }
@@ -1463,6 +1519,14 @@ impl Client for LocalClient {
             .await
     }
 
+    async fn set_worktree_status_comment(
+        &self,
+        task_id: &TaskId,
+        comment: &str,
+    ) -> CowResult<TaskWorktree> {
+        self.worktrees.set_status_comment(task_id, comment).await
+    }
+
     async fn list_agents(&self) -> CowResult<Vec<AgentProfile>> {
         self.store.list_agents(&self.session.workspace.id).await
     }
@@ -1911,6 +1975,97 @@ fn no_invites() -> CowError {
          a server workspace"
             .into(),
     )
+}
+
+fn parse_worktree_options(
+    config_path: &Path,
+    project_id: &str,
+    project_path: &str,
+) -> cowbot_service::WorktreeRepoOptions {
+    let Ok(contents) = std::fs::read_to_string(config_path) else {
+        return cowbot_service::WorktreeRepoOptions::default();
+    };
+    let Ok(config) = serde_json::from_str::<serde_json::Value>(&contents) else {
+        return cowbot_service::WorktreeRepoOptions::default();
+    };
+    let Some(project) = config
+        .get("projects")
+        .and_then(|projects| projects.as_array())
+        .and_then(|projects| {
+            projects.iter().find(|project| {
+                project.get("id").and_then(|id| id.as_str()) == Some(project_id)
+                    || project.get("path").and_then(|path| path.as_str()) == Some(project_path)
+            })
+        })
+    else {
+        return cowbot_service::WorktreeRepoOptions::default();
+    };
+    let shared_dirs = project
+        .get("worktree_shared_dirs")
+        .and_then(|dirs| dirs.as_array())
+        .map(|dirs| {
+            dirs.iter()
+                .filter_map(|dir| dir.as_str().map(ToString::to_string))
+                .collect()
+        })
+        .unwrap_or_default();
+    let setup = project
+        .get("worktree_setup")
+        .and_then(|value| value.as_str())
+        .map(ToString::to_string);
+    let archive = project
+        .get("worktree_archive")
+        .and_then(|value| value.as_str())
+        .map(ToString::to_string);
+    cowbot_service::WorktreeRepoOptions {
+        shared_dirs,
+        setup,
+        archive,
+        setup_timeout_seconds: None,
+        archive_timeout_seconds: None,
+    }
+}
+
+/// Resolve a registered project from the desktop's `config.json` for
+/// conversation worktrees (ADR-0092).
+fn resolve_worktree_project(
+    config_path: &Path,
+    id_or_name: &str,
+) -> Option<cowbot_service::WorktreeProjectRef> {
+    let contents = std::fs::read_to_string(config_path).ok()?;
+    let config = serde_json::from_str::<serde_json::Value>(&contents).ok()?;
+    let projects = config.get("projects")?.as_array()?;
+    let project = projects.iter().find(|project| {
+        let id = project.get("id").and_then(|value| value.as_str());
+        let name = project.get("name").and_then(|value| value.as_str());
+        [id, name]
+            .into_iter()
+            .flatten()
+            .any(|candidate| candidate.eq_ignore_ascii_case(id_or_name))
+    })?;
+    let id = project.get("id").and_then(|value| value.as_str())?;
+    let path = project.get("path").and_then(|value| value.as_str())?;
+    let base_branch = git_current_branch(Path::new(path))?;
+    Some(cowbot_service::WorktreeProjectRef {
+        project_id: id.to_string(),
+        path: path.to_string(),
+        base_branch,
+    })
+}
+
+/// The branch a repository currently has checked out.
+fn git_current_branch(repo: &Path) -> Option<String> {
+    let output = std::process::Command::new("git")
+        .arg("-C")
+        .arg(repo)
+        .args(["symbolic-ref", "--short", "HEAD"])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let branch = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    (!branch.is_empty()).then_some(branch)
 }
 
 #[cfg(test)]
@@ -2598,6 +2753,7 @@ mod tests {
                 model: "mock-model".to_string(),
                 router_enabled: false,
                 default_responder: Some(participants[1].clone()),
+                worktree_project_id: None,
             })
             .await
             .unwrap();
@@ -2764,5 +2920,83 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(updated.approval_level, ApprovalLevel::PlanOnly);
+    }
+
+    #[tokio::test]
+    async fn desktop_config_feeds_worktree_options_and_project_resolution() {
+        let client = LocalClient::open_in_memory().await.unwrap();
+        let root = tempfile::tempdir().unwrap();
+        let repo = root.path().join("repo");
+        std::fs::create_dir_all(&repo).unwrap();
+        let git = |args: &[&str]| {
+            let output = std::process::Command::new("git")
+                .arg("-C")
+                .arg(&repo)
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "git {args:?}: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+        };
+        git(&["init", "-b", "main"]);
+        git(&["config", "user.email", "test@example.com"]);
+        git(&["config", "user.name", "Test"]);
+        git(&["config", "commit.gpgsign", "false"]);
+        std::fs::write(repo.join("README.md"), "initial\n").unwrap();
+        git(&["add", "."]);
+        git(&["commit", "-m", "initial"]);
+        let repo = repo.canonicalize().unwrap();
+
+        let config_path = root.path().join("config.json");
+        let config = serde_json::json!({
+            "version": 1,
+            "projects": [{
+                "id": "project-1",
+                "name": "demo",
+                "path": repo.to_str().unwrap(),
+                "worktree_shared_dirs": ["node_modules"],
+                "worktree_setup": "echo setup",
+                "worktree_archive": "echo archive",
+            }],
+        });
+        std::fs::write(&config_path, serde_json::to_string(&config).unwrap()).unwrap();
+        client.set_worktree_config_path(config_path.clone());
+
+        let options = parse_worktree_options(&config_path, "project-1", repo.to_str().unwrap());
+        assert_eq!(options.shared_dirs, vec!["node_modules"]);
+        assert_eq!(options.setup.as_deref(), Some("echo setup"));
+        assert_eq!(options.archive.as_deref(), Some("echo archive"));
+        let missing = parse_worktree_options(&config_path, "other", "/tmp/elsewhere");
+        assert!(missing.shared_dirs.is_empty());
+        let resolved = client
+            .worktrees
+            .resolve_project("demo")
+            .expect("registered project resolves by name");
+        assert_eq!(resolved.project_id, "project-1");
+        assert_eq!(resolved.path, repo.to_str().unwrap());
+        assert_eq!(resolved.base_branch, "main");
+        assert!(client.worktrees.resolve_project("missing").is_none());
+
+        // The status comment setter forwards through the Client trait.
+        let workspace_id = client.session().await.unwrap().workspace.id;
+        let task = Task::new("Comment worktree", "Output");
+        client
+            .store
+            .create_task(&workspace_id, None, &task)
+            .await
+            .unwrap();
+        client
+            .request_worktree(&task.id, "project-1", repo.to_str().unwrap(), "main")
+            .await
+            .unwrap();
+        client.prepare_worktree(&task.id).await.unwrap();
+        let updated = client
+            .set_worktree_status_comment(&task.id, "in-review")
+            .await
+            .unwrap();
+        assert_eq!(updated.status_comment.as_deref(), Some("in-review"));
     }
 }

@@ -506,6 +506,11 @@ async fn a_local_only_operation_reports_server_mode_clearly() {
         .await
         .unwrap_err();
     assert!(error.to_string().contains("server mode"), "got {error}");
+    let error = client
+        .set_worktree_status_comment(&cowbot_core::task::TaskId::new("t"), "in-progress")
+        .await
+        .unwrap_err();
+    assert!(error.to_string().contains("server mode"), "got {error}");
     let _ = WorkspaceId::new(server.workspace_id);
     let _ = &server.store;
 }

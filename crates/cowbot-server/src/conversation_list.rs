@@ -44,6 +44,8 @@ pub struct CreateConversationBody {
     #[serde(default)]
     pub router_enabled: bool,
     pub default_responder: Option<String>,
+    #[serde(default)]
+    pub worktree_project_id: Option<String>,
 }
 
 /// Create a single or group conversation.
@@ -64,6 +66,11 @@ pub async fn create_conversation(
     let agent_ids: Vec<AgentId> = body.agent_ids.into_iter().map(AgentId::new).collect();
     let default_responder = body.default_responder.map(AgentId::new);
     let service = state.conversations(&workspace_id);
+    let worktree_project_id = body
+        .worktree_project_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
     let channel = if agent_ids.len() == 1 {
         service
             .create(
@@ -75,18 +82,26 @@ pub async fn create_conversation(
             .await?
     } else {
         service
-            .create_group(
+            .create_group_in_worktree(
                 body.title.as_deref(),
                 &agent_ids,
                 body.provider_id.clone(),
                 &body.model,
                 default_responder,
+                worktree_project_id,
             )
             .await?
     };
-    if body.router_enabled {
+    if body.router_enabled || (agent_ids.len() == 1 && worktree_project_id.is_some()) {
         let update = cowbot_core::conversation::ConversationSettingsUpdate {
-            router_enabled: Some(true),
+            router_enabled: body.router_enabled.then_some(true),
+            worktree_enabled: (agent_ids.len() == 1 && worktree_project_id.is_some())
+                .then_some(true),
+            worktree_project_id: if agent_ids.len() == 1 {
+                worktree_project_id.map(ToString::to_string)
+            } else {
+                None
+            },
             ..Default::default()
         };
         service.update_settings(&channel.id, &update).await?;

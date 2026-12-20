@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use std::path::Path;
 use std::sync::{Arc, Mutex as StdMutex};
 
 use async_trait::async_trait;
@@ -22,6 +23,7 @@ use cowbot_core::tool::{ToolCall, ToolCallRecorder, ToolGate, ToolResult};
 use cowbot_core::turn::TurnControl;
 use cowbot_core::turn::TurnTarget;
 use cowbot_core::usage::{LlmCallRecord, LlmCallUsage, LlmUsageRecorder};
+use cowbot_core::worktree::WorktreeStatus;
 use cowbot_llm::{ChatMessage, LlmProvider};
 use cowbot_store::Store;
 use cowbot_tools::ToolRegistry;
@@ -38,6 +40,10 @@ use crate::prompt_snapshots::{seal_with_context, PromptSnapshotService, Snapshot
 use crate::remember::{RememberTool, REMEMBER_TOOL_NAME};
 use crate::session_decisions::SessionDecisions;
 use crate::turns::{ReplyCleanup, TurnCompletion, TurnRunner, TurnSink, TurnSpec};
+use crate::worktrees::{
+    rooted_worktree_tools, EnableWorktreeTool, WorktreeService, WorktreeStatusTool,
+    ENABLE_WORKTREE_TOOL_NAME, WORKTREE_STATUS_TOOL_NAME,
+};
 
 /// Instruction prepended to a Plan-mode run. Mutating tools are denied by the
 /// approval policy; the agent is asked to finish with the plan itself.
@@ -314,6 +320,8 @@ pub struct AssignmentScheduler {
     plan_tasks: Arc<StdMutex<HashSet<TaskId>>>,
     /// One lifecycle owner for every turn this scheduler runs (ADR-0041).
     turns: Arc<TurnRunner>,
+    /// Local worktree engine, when the caller wired one (ADR-0092).
+    worktrees: Option<WorktreeService>,
 }
 
 enum Claim {
@@ -353,7 +361,15 @@ impl AssignmentScheduler {
             prepared: Arc::new(StdMutex::new(HashMap::new())),
             plan_tasks: Arc::new(StdMutex::new(HashSet::new())),
             turns,
+            worktrees: None,
         }
+    }
+
+    /// Share the local worktree service, so a turn can record checkpoints and
+    /// enable a worktree for its conversation (ADR-0092).
+    pub fn with_worktrees(mut self, worktrees: Option<WorktreeService>) -> Self {
+        self.worktrees = worktrees;
+        self
     }
 
     /// Enable model-decided Auto mode for assignments run by this scheduler.
@@ -816,6 +832,15 @@ impl AssignmentScheduler {
                 .await?;
             return Err(CowError::Agent(reason));
         };
+        // A conversation turn that runs in a worktree gets its host file and
+        // command tools rooted at that checkout. The caller's registry stays
+        // the base for the workspace tools and for every other turn (ADR-0092).
+        if let Some(record) = self.worktree_record(&task).await? {
+            if record.status == WorktreeStatus::Ready && !record.worktree_path.is_empty() {
+                executor.tools =
+                    rooted_worktree_tools(&executor.tools, Path::new(&record.worktree_path));
+            }
+        }
         // `remember` is scoped to this assignment: the entry belongs to the
         // calling agent and to the task's channel. Agents that do not list the
         // tool never see it because definitions follow the profile's tools.
@@ -869,6 +894,61 @@ impl AssignmentScheduler {
                 assignment.requester.clone(),
             )));
             offer_tool(&mut executor.profile, ASK_REQUESTER_TOOL_NAME);
+        }
+        // A turn or task that runs in a worktree can record a short status
+        // checkpoint for its sidebar card. The tool is bound to the task that
+        // owns the record and is offered only while that record exists
+        // (ADR-0092); it changes no repository state and no permission mode.
+        if let Some((owner, conversation)) = self.worktree_owner(&task).await? {
+            if self
+                .assignments
+                .store()
+                .get_worktree(&owner)
+                .await?
+                .is_some()
+            {
+                let tool = match conversation.clone() {
+                    Some(channel_id) => WorktreeStatusTool::for_conversation(
+                        self.assignments.store().clone(),
+                        self.assignments.bus().clone(),
+                        channel_id,
+                        owner,
+                    ),
+                    None => WorktreeStatusTool::new(
+                        self.assignments.store().clone(),
+                        self.assignments.bus().clone(),
+                        owner,
+                    ),
+                };
+                executor.tools.register(Arc::new(tool));
+                offer_tool(&mut executor.profile, WORKTREE_STATUS_TOOL_NAME);
+            }
+        }
+        // A conversation participant whose profile grants `enable_worktree` can
+        // turn a worktree on for its own session. The tool changes only the
+        // conversation's worktree settings; the permission mode stays the
+        // conversation's own choice (ADR-0092). A task with no conversation has
+        // nothing to enable. The shared registry entry is a catalogue stub, so
+        // this execution registers the conversation-bound one it offers.
+        if let (Some(worktrees), Some(channel_id)) = (&self.worktrees, &task.channel_id) {
+            let granted = executor
+                .profile
+                .tools
+                .iter()
+                .any(|tool| tool == ENABLE_WORKTREE_TOOL_NAME);
+            if granted
+                && self
+                    .assignments
+                    .store()
+                    .get_channel(channel_id)
+                    .await?
+                    .is_some_and(|channel| channel.is_conversation())
+            {
+                executor.tools.register(Arc::new(EnableWorktreeTool::new(
+                    worktrees.clone(),
+                    Some(channel_id.clone()),
+                )));
+            }
         }
         let context = self.context_for(&assignment, &task).await?;
         let prepared = self
@@ -1184,6 +1264,44 @@ impl AssignmentScheduler {
                 Err(error)
             }
         }
+    }
+
+    /// The task whose worktree record this assignment's turn belongs to.
+    ///
+    /// A conversation turn uses the conversation's shared checkout owner
+    /// (ADR-0092); a task run uses its run group, or itself when it is no
+    /// group's member.
+    async fn worktree_owner(&self, task: &Task) -> CowResult<Option<(TaskId, Option<ChannelId>)>> {
+        if let Some(channel_id) = &task.channel_id {
+            if let Some(channel) = self.assignments.store().get_channel(channel_id).await? {
+                if channel.is_conversation() {
+                    let settings = self
+                        .assignments
+                        .store()
+                        .get_conversation_settings(channel_id)
+                        .await?;
+                    return Ok(settings
+                        .filter(|settings| settings.worktree_enabled)
+                        .and_then(|settings| settings.worktree_task_id)
+                        .map(|owner| (owner, Some(channel_id.clone()))));
+                }
+            }
+        }
+        Ok(Some((
+            task.run_group.clone().unwrap_or_else(|| task.id.clone()),
+            None,
+        )))
+    }
+
+    /// The worktree record a conversation turn runs in, when one exists.
+    async fn worktree_record(
+        &self,
+        task: &Task,
+    ) -> CowResult<Option<cowbot_core::worktree::TaskWorktree>> {
+        let Some((owner, _)) = self.worktree_owner(task).await? else {
+            return Ok(None);
+        };
+        self.assignments.store().get_worktree(&owner).await
     }
 
     /// Park this execution instead of settling it, when the model handed work

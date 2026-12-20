@@ -7481,3 +7481,93 @@ html[data-has-background="true"] .startup {
   flex-direction: column;
   gap: 4px;
 }
+
+.background-card-comment {
+  color: var(--brass);
+}
+
+.background-worktree-comment {
+  margin: 6px 0;
+  color: var(--brass);
+  font-size: 12px;
+}
+
+.worktree-status-edit {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.worktree-status-edit .field {
+  flex: 1;
+  min-width: 0;
+}
+
+.worktree-script {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.worktree-script-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.worktree-script-bad {
+  color: var(--danger);
+  border-color: rgb(var(--danger-rgb) / 0.4);
+}
+
+.worktree-script-output {
+  max-height: 140px;
+  margin: 0;
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  background: rgb(var(--ink) / 0.5);
+  color: var(--paper-dim);
+  font-family: var(--mono);
+  font-size: 11px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.context-worktree {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--rule);
+}
+
+.context-worktree h4 {
+  margin: 0 0 8px;
+  color: var(--paper);
+  font-family: var(--serif);
+  font-size: 13px;
+}
+
+.project-worktree-config {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
+}
+
+.project-worktree-config summary {
+  margin-bottom: 8px;
+  color: var(--paper-dim);
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.project-worktree-config .field {
+  margin-bottom: 8px;
+}
+
+.project-worktree-config textarea {
+  resize: vertical;
+}

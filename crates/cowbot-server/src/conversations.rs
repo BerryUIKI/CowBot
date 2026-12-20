@@ -71,6 +71,8 @@ pub struct SettingsBody {
     pub provider_id: Option<String>,
     pub model: Option<String>,
     pub model_follows_default: Option<bool>,
+    pub worktree_enabled: Option<bool>,
+    pub worktree_project_id: Option<String>,
 }
 
 pub async fn update_settings(
@@ -102,6 +104,8 @@ pub async fn update_settings(
         provider_id: body.provider_id,
         model: body.model,
         model_follows_default: body.model_follows_default,
+        worktree_enabled: body.worktree_enabled,
+        worktree_project_id: body.worktree_project_id,
     };
     let settings = state
         .conversations(&workspace_id)

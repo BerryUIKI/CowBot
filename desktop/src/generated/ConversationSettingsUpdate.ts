@@ -40,4 +40,13 @@ model: string | null,
  * Following carries the default's provider and model in the same update,
  * so a reader never sees the flag without the pair it refers to.
  */
-model_follows_default: boolean | null, };
+model_follows_default: boolean | null, 
+/**
+ * Turn worktree execution on or off for this conversation (ADR-0092).
+ */
+worktree_enabled: boolean | null, 
+/**
+ * Registered project id the conversation's worktrees belong to. An empty
+ * string clears it.
+ */
+worktree_project_id: string | null, };

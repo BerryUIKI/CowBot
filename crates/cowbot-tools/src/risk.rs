@@ -86,6 +86,19 @@ impl StaticRiskClassifier {
                 rule_id: "memory.remember".to_string(),
                 reason: "remember writes a durable memory entry".to_string(),
             },
+            // A worktree checkpoint updates the local worktree card, not the
+            // repository; it changes no file and no permission mode (ADR-0092).
+            "worktree_status" => RiskAssessment {
+                level: RiskLevel::ReadOnly,
+                rule_id: "worktree.status".to_string(),
+                reason: "worktree_status records a checkpoint on the local worktree record"
+                    .to_string(),
+            },
+            "enable_worktree" => RiskAssessment {
+                level: RiskLevel::High,
+                rule_id: "worktree.enable".to_string(),
+                reason: "enable_worktree changes a conversation's settings and may run its project's setup script".to_string(),
+            },
             other => RiskAssessment {
                 level: RiskLevel::High,
                 rule_id: "unknown_tool".to_string(),

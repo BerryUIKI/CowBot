@@ -389,20 +389,57 @@ are never included in `.cowpkg` packages.
   tracked `.gitignore`.
 - The branch is **not merged automatically**. Inspect it with git or from the
   task detail, then merge it in your own tooling.
+- **Prepare the environment (ADR-0092)**: a repository can declare a
+  `worktree` section in `cowbot.yaml` (`shared_dirs`, `setup`, `archive`, and
+  optional timeouts in seconds). When a worktree is created, existing
+  git-ignored directories listed in `shared_dirs` (for example `node_modules`
+  or `.cache`) are cloned — APFS clone on macOS when possible, copied or
+  symlinked otherwise — into the checkout; missing and tracked paths are
+  skipped. A `.worktreeinclude` file at the repository root lists literal
+  ignored paths (for example `.env` or `.vscode/settings.json`) that are
+  **copied** into the new checkout, never linked. Comments, globs, absolute
+  paths, and escaping paths are ignored. Per-project overrides can also be set
+  under **Settings → Projects → Worktree environment**: extra shared
+  directories (one per line), a setup script, and an archive script. A
+  project override's script replaces the repository's script.
+- The **setup** script runs in the new checkout during preparation; its
+  outcome is recorded on the worktree card (succeeded, timed out, or failed,
+  with exit code and output). If it fails, the new checkout and branch are
+  removed, the failure is recorded, and the card stays **Requested** so the
+  next run can try again. The **archive** script runs in the checkout before
+  **Discard**; its outcome is recorded as well. Scripts run as your local user
+  with a timeout (default 300 s) and do not change the task's or
+  conversation's permission mode.
+- **Status comment**: edit the free-text checkpoint on the worktree card
+  (up to 280 characters) to say where the work is (`todo`, `in-progress`,
+  `in-review`, `completed`, or anything else). An agent working in the
+  worktree can update it too. The comment also shows on the sidebar
+  background card without opening the chat.
+- **Conversations in a worktree**: pick a project when creating a
+  conversation, or turn a worktree on for an existing conversation from its
+  Context panel (or let an agent with the `enable_worktree` tool turn it on).
+  The first turn prepares one shared checkout for that conversation, later
+  turns reuse it, and the agents' file, code, and command tools are rooted in
+  the checkout. Nothing about the conversation's permission mode changes.
+  Worktree preparation is local to this machine; a server connection reports
+  that plainly.
 - **Inspect a worktree** in the task detail's Worktree card: status, branch
-  (with **Copy**), base branch, project, path, and creation time.
+  (with **Copy**), base branch, project, path, creation time, the setup and
+  archive script runs, and the status comment editor.
   **Open folder** reveals the checkout; **View diff** shows `git status`, the
   diffstat, and the patch (up to 256 KiB, with a truncation notice).
-- **Discard** removes the checkout folder and the branch after a confirmation.
-  It is disabled while the task is running and loses uncommitted changes. The
-  record stays as **Removed**. A worktree whose folder disappeared shows
-  **Missing** and can be discarded to clean up its record; create a new task to
-  run in a worktree again.
+- **Discard** runs the archive script, then removes the checkout folder and
+  the branch after a confirmation. It is disabled while the task is running
+  and loses uncommitted changes. The record stays as **Removed**. A worktree
+  whose folder disappeared shows **Missing** and can be discarded to clean up
+  its record; create a new task to run in a worktree again.
 - If creating the worktree fails (not a repository, unknown base branch,
-  existing branch or path, git not installed), the run is rejected with the git
-  error and the task stays pending.
-- Worktrees are only created for tasks that requested a project. Channel turns
-  and tasks without a project keep using the shared app-data workspace.
+  existing branch or path, git not installed, invalid `cowbot.yaml`, or a
+  failed setup script), the run is rejected with the explanation and the task
+  stays pending.
+- Worktrees are only created for tasks that requested a project or for
+  conversations with a worktree enabled. Other channel turns and tasks keep
+  using the shared app-data workspace.
 
 ## Team
 
@@ -576,7 +613,9 @@ Running work is visible without leaving Chat.
 - **Sidebar cards** — under a group channel, up to two compact cards show that
   channel's active runs: status dot, title, latest activity (`Reading …`,
   `Running: …`, or the tool name), a worktree branch chip, and elapsed time.
-  Select a card to open the owning task.
+  When a worktree has a status comment, the card shows it instead of the
+  latest activity. Select a card to open the owning task; conversation
+  worktrees appear as `Worktree · <conversation>`.
 - **Background panel** — the **Background** button in the chat header shows the
   active run count and opens the **Background** tab in the right inspector. Each
   run shows its status, elapsed time, an `x/y` progress bar, expandable
@@ -995,10 +1034,12 @@ short version for the version you are running.
 - Workspace tools are available in the desktop app only; the CLI's channel
   turns do not expose them. `create_task` queues a pending task and does not run
   the assigned agent automatically.
-- Worktrees are per task run and are not merged back from CowBot: there is no
-  merge or pull-request action, and deleting a task does not delete its
-  worktree. Registered project paths and worktree records stay on one machine
-  and are not part of workspace packages.
+- Worktrees are local to the machine and are not merged back from CowBot:
+  there is no merge or pull-request action, and deleting a task does not delete
+  its worktree. Registered project paths, device-local worktree environment
+  overrides, and worktree records stay on one machine and are not part of
+  workspace packages. Setup and archive scripts are not sandboxed; they run as
+  your local user until their timeout.
 - Agents cannot be deleted from the UI; edit their name, role, or tools
   instead.
 - Sequential Planner → Coder → Reviewer crews; no hierarchical orchestration or

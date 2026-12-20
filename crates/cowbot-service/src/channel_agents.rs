@@ -26,6 +26,7 @@ use crate::memory::MemoryService;
 use crate::scheduler::{AssignmentScheduler, CrewRunOptions};
 use crate::session_decisions::SessionDecisions;
 use crate::turns::TurnRunner;
+use crate::worktrees::WorktreeService;
 use cowbot_core::turn::TurnControl;
 
 /// How many channel messages are used as conversation context for one turn.
@@ -304,6 +305,13 @@ impl ChannelAgentService {
     /// conversation service, so both paths contend on the same branch locks.
     pub fn with_compaction_locks(mut self, locks: Arc<CompactionLocks>) -> Self {
         self.conversations = self.conversations.with_compaction_locks(locks);
+        self
+    }
+
+    /// Share the device's worktree service with the conversation service
+    /// (ADR-0092).
+    pub fn with_worktrees(mut self, worktrees: WorktreeService) -> Self {
+        self.conversations = self.conversations.with_worktrees(worktrees);
         self
     }
 
@@ -1181,6 +1189,13 @@ fn workspace_capability(tool: &str) -> Option<&'static str> {
         "delete_channel" => Some(
             "delete_channel deletes a group channel and always requires human approval; agent \
              direct conversations cannot be deleted",
+        ),
+        "worktree_status" => {
+            Some("worktree_status records a short status checkpoint on the current worktree card")
+        }
+        "enable_worktree" => Some(
+            "enable_worktree turns on an isolated git worktree for a conversation session \
+             without changing its permission mode",
         ),
         _ => None,
     }

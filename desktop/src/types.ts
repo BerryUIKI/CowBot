@@ -269,7 +269,8 @@ export function isTurnSource(source: TaskSource): boolean {
   return (
     source === "channel_turn" ||
     source === "conversation_turn" ||
-    source === "side_question"
+    source === "side_question" ||
+    source === "conversation_worktree"
   );
 }
 
@@ -324,6 +325,12 @@ export interface ConversationContext {
   /// Whether group replies are stripped of speaker labels and cross-talk.
   reply_cleanup: boolean;
   default_responder: string | null;
+  /// Whether this conversation's turns run in its project worktree (ADR-0092).
+  worktree_enabled: boolean;
+  worktree_project_id: string | null;
+  worktree_task_id: string | null;
+  /// Current worktree record, when a checkout was requested or prepared.
+  worktree: TaskWorktree | null;
   cache_last_turn: CacheUsageSummary;
   cache_conversation: CacheUsageSummary;
   participants: ConversationParticipantView[];
@@ -690,6 +697,9 @@ export interface Project {
   path: string;
   current_branch: string | null;
   available: boolean;
+  worktree_shared_dirs: string[];
+  worktree_setup: string | null;
+  worktree_archive: string | null;
 }
 
 export interface ProjectBranches {

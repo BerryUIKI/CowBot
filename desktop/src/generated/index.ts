@@ -125,4 +125,5 @@ export type { UserId } from "./UserId";
 export type { Workspace } from "./Workspace";
 export type { WorkspaceId } from "./WorkspaceId";
 export type { WorkspacePolicy } from "./WorkspacePolicy";
+export type { WorktreeScriptRun } from "./WorktreeScriptRun";
 export type { WorktreeStatus } from "./WorktreeStatus";

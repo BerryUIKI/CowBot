@@ -75,6 +75,15 @@ pub struct ProjectEntry {
     pub name: String,
     /// Canonical repository root.
     pub path: String,
+    /// Shared directories cloned or linked into new worktrees (ADR-0092).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub worktree_shared_dirs: Vec<String>,
+    /// Command run inside a new worktree during preparation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worktree_setup: Option<String>,
+    /// Command run inside a worktree before it is discarded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worktree_archive: Option<String>,
 }
 
 /// A project as reported to the settings view.
@@ -85,6 +94,17 @@ pub struct ProjectView {
     pub path: String,
     pub current_branch: Option<String>,
     pub available: bool,
+    pub worktree_shared_dirs: Vec<String>,
+    pub worktree_setup: Option<String>,
+    pub worktree_archive: Option<String>,
+}
+
+/// Per-project worktree environment configuration (ADR-0092).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+pub struct ProjectWorktreeConfig {
+    pub worktree_shared_dirs: Vec<String>,
+    pub worktree_setup: Option<String>,
+    pub worktree_archive: Option<String>,
 }
 
 /// Branch listing for the worktree selector.
@@ -923,6 +943,9 @@ pub fn add_project(config: &mut AppConfig, path: &str) -> Result<ProjectEntry, S
         id: new_project_id(&config.projects),
         name: project_name(&root),
         path: canonical,
+        worktree_shared_dirs: Vec::new(),
+        worktree_setup: None,
+        worktree_archive: None,
     };
     config.projects.push(entry.clone());
     Ok(entry)
@@ -989,7 +1012,51 @@ pub fn project_view(project: &ProjectEntry) -> ProjectView {
             .then(|| project_current_branch(&project.path))
             .flatten(),
         available,
+        worktree_shared_dirs: project.worktree_shared_dirs.clone(),
+        worktree_setup: project.worktree_setup.clone(),
+        worktree_archive: project.worktree_archive.clone(),
     }
+}
+
+/// Store a project's worktree environment configuration.
+///
+/// Shared directory paths are normalized with the same rules the service uses
+/// (relative, literal, no escaping); a blank script means none.
+pub fn set_project_worktree_config(
+    config: &mut AppConfig,
+    id_or_name: &str,
+    update: ProjectWorktreeConfig,
+) -> Result<ProjectEntry, String> {
+    let index = config
+        .projects
+        .iter()
+        .position(|project| {
+            project.id.eq_ignore_ascii_case(id_or_name)
+                || project.name.eq_ignore_ascii_case(id_or_name)
+        })
+        .ok_or_else(|| format!("project '{id_or_name}' was not found"))?;
+    let mut shared_dirs = Vec::new();
+    for path in &update.worktree_shared_dirs {
+        let trimmed = path.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if let Some(normalized) = cowbot_core::worktree::normalize_worktree_relative_path(trimmed) {
+            if !shared_dirs.contains(&normalized) {
+                shared_dirs.push(normalized);
+            }
+        }
+    }
+    let script = |value: Option<String>| {
+        value
+            .map(|script| script.trim().to_string())
+            .filter(|script| !script.is_empty())
+    };
+    let project = &mut config.projects[index];
+    project.worktree_shared_dirs = shared_dirs;
+    project.worktree_setup = script(update.worktree_setup);
+    project.worktree_archive = script(update.worktree_archive);
+    Ok(project.clone())
 }
 
 /// Drop stale worktree administrative entries for a project.
@@ -1244,6 +1311,9 @@ mod tests {
                 id: "project-1".to_string(),
                 name: "cowbot".to_string(),
                 path: "/repos/cowbot".to_string(),
+                worktree_shared_dirs: vec!["node_modules".to_string()],
+                worktree_setup: Some("npm ci".to_string()),
+                worktree_archive: None,
             }],
             backend: BackendMode::Server,
             server: Some(connection()),
@@ -1812,6 +1882,7 @@ mod tests {
         run(&["init", "-b", "main"]);
         run(&["config", "user.email", "test@example.com"]);
         run(&["config", "user.name", "Test"]);
+        run(&["config", "commit.gpgsign", "false"]);
         fs::write(repo.join("README.md"), "initial\n").unwrap();
         run(&["add", "."]);
         run(&["commit", "-m", "initial"]);
@@ -1824,6 +1895,9 @@ mod tests {
             id: "project-42".to_string(),
             name: "one".to_string(),
             path: "/one".to_string(),
+            worktree_shared_dirs: Vec::new(),
+            worktree_setup: None,
+            worktree_archive: None,
         }];
         assert_eq!(project_id_for(42, &existing), "project-42-1");
         assert_eq!(project_id_for(43, &existing), "project-43");
@@ -1921,6 +1995,9 @@ mod tests {
             id: "project-missing".to_string(),
             name: "missing".to_string(),
             path: root.path().join("gone").display().to_string(),
+            worktree_shared_dirs: Vec::new(),
+            worktree_setup: None,
+            worktree_archive: None,
         };
         let view = project_view(&missing);
         assert!(!view.available);
@@ -2006,5 +2083,44 @@ mod tests {
 
         config.server = None;
         assert!(config.active_server().is_none());
+    }
+
+    #[test]
+    fn project_worktree_config_normalizes_shared_dirs_and_scripts() {
+        let root = tempfile::tempdir().unwrap();
+        let repo = init_repository(root.path());
+        let mut config = AppConfig::default();
+        let project = add_project(&mut config, repo.to_str().unwrap()).unwrap();
+        assert!(project.worktree_shared_dirs.is_empty());
+        assert!(project.worktree_setup.is_none());
+        assert!(project.worktree_archive.is_none());
+
+        let updated = set_project_worktree_config(
+            &mut config,
+            &project.id,
+            ProjectWorktreeConfig {
+                worktree_shared_dirs: vec![
+                    " node_modules ".to_string(),
+                    "./.cache".to_string(),
+                    "../escape".to_string(),
+                    "glob/*".to_string(),
+                    "".to_string(),
+                    "node_modules".to_string(),
+                ],
+                worktree_setup: Some("  npm ci  ".to_string()),
+                worktree_archive: Some("   ".to_string()),
+            },
+        )
+        .unwrap();
+        assert_eq!(updated.worktree_shared_dirs, vec!["node_modules", ".cache"]);
+        assert_eq!(updated.worktree_setup.as_deref(), Some("npm ci"));
+        assert_eq!(updated.worktree_archive, None);
+        assert!(set_project_worktree_config(
+            &mut config,
+            "missing",
+            ProjectWorktreeConfig::default(),
+        )
+        .unwrap_err()
+        .contains("not found"));
     }
 }

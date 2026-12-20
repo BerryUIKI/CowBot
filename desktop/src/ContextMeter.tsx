@@ -8,6 +8,7 @@ import type {
   CacheUsageSummary,
   ConversationContext,
   ConversationParticipantView,
+  Project,
   RoutingMode,
 } from "./types";
 
@@ -26,6 +27,9 @@ interface ContextMeterProps {
   onReplyCleanupChange: (enabled: boolean) => void;
   onMemoryChanged: () => void;
   onNewConversation: () => void;
+  /** Registered projects a conversation worktree can target (ADR-0092). */
+  projects: Project[];
+  onWorktreeChange: (enabled: boolean, projectId: string | null) => void;
   /** Open Settings → Models, where a model's context window is set. */
   onOpenModelSettings: () => void;
   /** Open the read-only prompt and recall inspector for one participant. */
@@ -165,6 +169,8 @@ export default function ContextMeter({
   onReplyCleanupChange,
   onMemoryChanged,
   onNewConversation,
+  projects,
+  onWorktreeChange,
   onOpenModelSettings,
   onInspect,
   localRuntime,
@@ -638,6 +644,61 @@ export default function ContextMeter({
                                     )}
                                   </select>
                                 </label>
+                              </div>
+                            ) : null}
+
+                            {/* Worktrees need this machine: the checkout is
+                                local, so server mode has no selector. */}
+                            {localRuntime ? (
+                              <div className="context-worktree">
+                                <h4>{t("context.meter.worktreeTitle")}</h4>
+                                <label className="context-toggle">
+                                  <input
+                                    type="checkbox"
+                                    checked={context.worktree_enabled}
+                                    disabled={busy || projects.length === 0}
+                                    onChange={(event) => {
+                                      const enabled = event.target.checked;
+                                      const projectId =
+                                        context.worktree_project_id ??
+                                        projects[0]?.id ??
+                                        null;
+                                      if (enabled && !projectId) return;
+                                      onWorktreeChange(enabled, projectId);
+                                    }}
+                                  />
+                                  <span>{t("context.meter.worktreeRun")}</span>
+                                </label>
+                                {context.worktree_enabled ? (
+                                  <label className="context-default-responder">
+                                    <span>{t("context.meter.worktreeProject")}</span>
+                                    <select
+                                      value={context.worktree_project_id ?? ""}
+                                      disabled={busy || projects.length === 0}
+                                      onChange={(event) =>
+                                        onWorktreeChange(true, event.target.value)
+                                      }
+                                    >
+                                      {projects.map((project) => (
+                                        <option key={project.id} value={project.id}>
+                                          {project.name}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </label>
+                                ) : null}
+                                {context.worktree?.status_comment ? (
+                                  <p className="context-hint">
+                                    {t("context.meter.worktreeComment", {
+                                      comment: context.worktree.status_comment,
+                                    })}
+                                  </p>
+                                ) : null}
+                                <p className="context-hint">
+                                  {projects.length === 0
+                                    ? t("context.meter.worktreeNoProjects")
+                                    : t("context.meter.worktreeHint")}
+                                </p>
                               </div>
                             ) : null}
 

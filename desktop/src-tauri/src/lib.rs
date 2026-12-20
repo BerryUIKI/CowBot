@@ -63,12 +63,15 @@ fn workspace_tools(config_path: PathBuf, client: Arc<dyn Client>) -> ToolRegistr
     )));
     tools.register(Arc::new(workspace_tools::CreateTaskTool::new(
         client.clone(),
-        config_path,
+        config_path.clone(),
     )));
     tools.register(Arc::new(workspace_tools::DeleteChannelTool::new(
         client.clone(),
     )));
+    let enable_worktree =
+        workspace_tools::EnableWorktreeTool::new(client.clone(), config_path, None);
     tools.register(Arc::new(workspace_tools::InstantiateTeamTool::new(client)));
+    tools.register(Arc::new(enable_worktree));
     tools
 }
 
@@ -228,6 +231,7 @@ pub fn run() {
             commands::get_task_worktree,
             commands::task_worktree_diff,
             commands::discard_task_worktree,
+            commands::set_task_worktree_status_comment,
             commands::list_task_overview,
             commands::cancel_task,
             commands::cancel_turn,
@@ -304,6 +308,7 @@ pub fn run() {
             commands::list_projects,
             commands::add_project,
             commands::remove_project,
+            commands::update_project_worktree_config,
             commands::list_project_branches,
             commands::export_workspace,
             commands::import_workspace,
@@ -552,6 +557,7 @@ pub(crate) async fn finish(app: &tauri::AppHandle) -> Result<(), String> {
     let client = LocalClient::open(&db_path)
         .await
         .map_err(|error| error.to_string())?;
+    client.set_worktree_config_path(config_path.clone());
     let client = Arc::new(client);
     let session = client.session().await.map_err(|error| error.to_string())?;
 

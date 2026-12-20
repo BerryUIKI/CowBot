@@ -316,6 +316,9 @@ pub struct NewConversation {
     /// Participant that answers unaddressed group messages.
     #[serde(default)]
     pub default_responder: Option<AgentId>,
+    /// Run turns in a worktree of this registered project (ADR-0092).
+    #[serde(default)]
+    pub worktree_project_id: Option<String>,
 }
 
 impl NewConversation {
@@ -333,6 +336,7 @@ impl NewConversation {
             model: model.into(),
             router_enabled: false,
             default_responder: None,
+            worktree_project_id: None,
         }
     }
 }
@@ -661,6 +665,15 @@ pub trait Client: Send + Sync {
         project_id: &str,
         project_path: &str,
         base_branch: &str,
+    ) -> CowResult<TaskWorktree>;
+    /// Store a free-text checkpoint on a worktree record (ADR-0092).
+    ///
+    /// Local mode updates the record and publishes `WorktreeUpdated`; server
+    /// mode has no worktree on this machine and reports that plainly.
+    async fn set_worktree_status_comment(
+        &self,
+        task_id: &TaskId,
+        comment: &str,
     ) -> CowResult<TaskWorktree>;
 
     async fn list_agents(&self) -> CowResult<Vec<AgentProfile>>;

@@ -1121,6 +1121,20 @@ pub async fn discard_task_worktree(
         .map_err(|error| error.to_string())
 }
 
+/// Store a free-text checkpoint on a worktree record (ADR-0092).
+#[tauri::command]
+pub async fn set_task_worktree_status_comment(
+    state: Session,
+    task_id: String,
+    comment: String,
+) -> Result<TaskWorktree, String> {
+    state
+        .client
+        .set_worktree_status_comment(&TaskId::new(task_id), &comment)
+        .await
+        .map_err(|error| error.to_string())
+}
+
 /// One run in the background overview.
 #[derive(Debug, Clone, Serialize)]
 pub struct TaskOverviewEntry {
@@ -1330,6 +1344,27 @@ pub async fn list_task_overview(state: Session) -> Result<Vec<TaskOverviewEntry>
         None => HashMap::new(),
     };
 
+    // A conversation's worktree is owned by a hidden task that never appears in
+    // the task list; it still needs a sidebar card and its status comment.
+    let mut conversation_worktrees: HashMap<String, (TaskWorktree, String)> = HashMap::new();
+    if !worktree_by_task.is_empty() {
+        if let Ok(summaries) = state.client.list_conversation_summaries().await {
+            for summary in summaries {
+                let Some(owner) = summary.settings.worktree_task_id.as_ref() else {
+                    continue;
+                };
+                if let Some(worktree) = worktree_by_task.get(&owner.0) {
+                    if worktree.status != WorktreeStatus::Removed {
+                        conversation_worktrees.insert(
+                            summary.channel.id.0.clone(),
+                            (worktree.clone(), summary.channel.name.clone()),
+                        );
+                    }
+                }
+            }
+        }
+    }
+
     let mut groups: HashMap<String, Vec<Task>> = HashMap::new();
     for task in tasks {
         let run_id = task
@@ -1350,7 +1385,7 @@ pub async fn list_task_overview(state: Session) -> Result<Vec<TaskOverviewEntry>
         let Some(owner) = group_tasks.iter().find(|task| task.id.0 == run_id) else {
             continue;
         };
-        if owner.archived {
+        if owner.archived || owner.source.is_turn() {
             continue;
         }
 
@@ -1430,6 +1465,40 @@ pub async fn list_task_overview(state: Session) -> Result<Vec<TaskOverviewEntry>
             assignments: overview_assignments,
             worktree,
             latest_tool_call,
+            started_at,
+            updated_at,
+        });
+    }
+
+    for (channel_id, (worktree, name)) in conversation_worktrees {
+        let run_id = worktree.task_id.0.clone();
+        let assignments = run_assignments(&state, &TaskId::new(run_id.clone())).await?;
+        let completed = assignments
+            .iter()
+            .filter(|assignment| assignment.status.is_terminal())
+            .count() as u32;
+        let total = assignments.len() as u32;
+        let started_at = worktree.created_at.to_rfc3339();
+        let updated_at = worktree.updated_at.to_rfc3339();
+        let mut overview_assignments = Vec::with_capacity(assignments.len());
+        for assignment in &assignments {
+            overview_assignments.push(TaskOverviewAssignment {
+                id: assignment.id.0.clone(),
+                assignee: assignment.assignee.0.clone(),
+                status: assignment.status,
+                detail: overview_detail(assignment),
+                question: None,
+            });
+        }
+        entries.push(TaskOverviewEntry {
+            run_id,
+            title: format!("Worktree · {name}"),
+            channel_id: Some(channel_id.clone()),
+            status: overview_status(&assignments).to_string(),
+            progress: TaskOverviewProgress { completed, total },
+            assignments: overview_assignments,
+            worktree: Some(worktree),
+            latest_tool_call: None,
             started_at,
             updated_at,
         });
@@ -1767,7 +1836,7 @@ fn project_platform_context(state: &WindowSession) -> Option<String> {
         return None;
     }
     let mut lines = vec![
-        "Registered git projects (create_task with project and base_branch runs the task in a worktree):"
+        "Registered git projects (create_task with project and base_branch runs the task in a worktree; enable_worktree with project turns on a worktree for this conversation):"
             .to_string(),
     ];
     for project in &config.projects {
@@ -1889,6 +1958,12 @@ pub struct ConversationContextView {
     /// Whether group replies are stripped of speaker labels and cross-talk.
     pub reply_cleanup: bool,
     pub default_responder: Option<String>,
+    /// Whether this conversation's turns run in its project worktree (ADR-0092).
+    pub worktree_enabled: bool,
+    pub worktree_project_id: Option<String>,
+    pub worktree_task_id: Option<String>,
+    /// Current worktree record, when a checkout was requested or prepared.
+    pub worktree: Option<TaskWorktree>,
     pub cache_last_turn: CacheUsageSummary,
     pub cache_conversation: CacheUsageSummary,
     /// One entry per participant; the top-level fields mirror the first.
@@ -2021,6 +2096,12 @@ async fn conversation_context_view(
     let (provider_id, model) = effective_conversation_model(state, &settings);
     view.model = model;
     view.provider_id = provider_id.clone();
+    if let (Some(client), Some(task_id)) = (state.local_client.as_deref(), &view.worktree_task_id) {
+        view.worktree = client
+            .task_worktree(&TaskId::new(task_id.clone()))
+            .await
+            .map_err(|error| error.to_string())?;
+    }
     view.provider_name = provider_id.and_then(|id| {
         load_config(state)
             .ok()
@@ -2136,6 +2217,10 @@ fn context_view_from_parts(
             .default_responder
             .as_ref()
             .map(|agent| agent.0.clone()),
+        worktree_enabled: settings.worktree_enabled,
+        worktree_project_id: settings.worktree_project_id.clone(),
+        worktree_task_id: settings.worktree_task_id.as_ref().map(|id| id.0.clone()),
+        worktree: None,
         cache_last_turn: first.cache_last_run,
         cache_conversation: first.cache_conversation,
         participants,
@@ -2435,6 +2520,7 @@ pub async fn create_conversation(
     agent_ids: Option<Vec<String>>,
     router_enabled: Option<bool>,
     default_responder: Option<String>,
+    worktree_project_id: Option<String>,
 ) -> Result<Channel, String> {
     let config = load_config(&state)?;
     let (_, model) = state.runtime_model();
@@ -2458,6 +2544,7 @@ pub async fn create_conversation(
             model,
             router_enabled: router_enabled.unwrap_or(false),
             default_responder: default_responder.map(AgentId::new),
+            worktree_project_id,
         })
         .await
         .map_err(|error| error.to_string())
@@ -2522,6 +2609,8 @@ pub async fn update_conversation_settings(
     provider_id: Option<String>,
     model: Option<String>,
     model_follows_default: Option<bool>,
+    worktree_enabled: Option<bool>,
+    worktree_project_id: Option<String>,
 ) -> Result<ConversationContextView, String> {
     let channel_id = ChannelId::new(channel_id);
     let (mut provider_id, mut model) = (provider_id, model);
@@ -2557,6 +2646,8 @@ pub async fn update_conversation_settings(
                 provider_id,
                 model,
                 model_follows_default,
+                worktree_enabled,
+                worktree_project_id,
             },
         )
         .await
@@ -4656,6 +4747,19 @@ pub fn remove_project(
     config::remove_project(&mut config, &project_id)?;
     let config = persist_config(&state, config)?;
     Ok(config.projects.iter().map(config::project_view).collect())
+}
+
+/// Save a project's worktree shared directories and setup/archive scripts.
+#[tauri::command]
+pub fn update_project_worktree_config(
+    state: Session,
+    project_id: String,
+    config: config::ProjectWorktreeConfig,
+) -> Result<Vec<config::ProjectView>, String> {
+    let mut saved = load_config(&state)?;
+    config::set_project_worktree_config(&mut saved, &project_id, config)?;
+    let saved = persist_config(&state, saved)?;
+    Ok(saved.projects.iter().map(config::project_view).collect())
 }
 
 /// Local branches of a registered project and its current branch.
