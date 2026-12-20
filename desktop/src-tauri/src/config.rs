@@ -363,6 +363,13 @@ pub struct AppConfig {
     /// closed the window that work is blocked or finished.
     #[serde(default = "notifications_default")]
     pub notifications_enabled: bool,
+    /// The device-local sound a system notification plays (ADR-0093).
+    ///
+    /// `default` uses the platform sound, `silent` sends none, and `ping`,
+    /// `pop`, or `chime` pick a system sound name. Unknown values fall back to
+    /// `default`, so an old or hand-edited file never silences notifications.
+    #[serde(default = "notifications_sound_default")]
+    pub notifications_sound: String,
     /// Absolute folder that holds the workspace databases.
     ///
     /// Missing means the app data directory. The first-run guide offers a
@@ -408,6 +415,10 @@ fn notifications_default() -> bool {
     true
 }
 
+fn notifications_sound_default() -> String {
+    "default".to_string()
+}
+
 impl Default for AppConfig {
     fn default() -> Self {
         Self {
@@ -423,6 +434,7 @@ impl Default for AppConfig {
             open_profiles_in_windows: false,
             secondary_windows: Vec::new(),
             notifications_enabled: true,
+            notifications_sound: "default".to_string(),
             database_dir: None,
             active_workspace_database: None,
             workspaces: Vec::new(),
@@ -1269,6 +1281,24 @@ mod tests {
     }
 
     #[test]
+    fn notification_sound_defaults_to_default_and_round_trips() {
+        let root = tempfile::tempdir().unwrap();
+        let path = config_path(root.path());
+        fs::write(&path, r#"{"version":1,"providers":[]}"#).unwrap();
+        let legacy = load(&path).unwrap();
+        assert_eq!(legacy.notifications_sound, "default");
+
+        let config = AppConfig {
+            notifications_sound: "ping".to_string(),
+            ..AppConfig::default()
+        };
+        save(&path, &config).unwrap();
+
+        let saved = load(&path).unwrap();
+        assert_eq!(saved.notifications_sound, "ping");
+    }
+
+    #[test]
     fn notifications_default_on_for_existing_configurations() {
         let root = tempfile::tempdir().unwrap();
         let path = config_path(root.path());
@@ -1301,6 +1331,7 @@ mod tests {
             open_profiles_in_windows: false,
             secondary_windows: Vec::new(),
             notifications_enabled: false,
+            notifications_sound: "chime".to_string(),
             database_dir: None,
             active_workspace_database: Some("workspaces/one.db".to_string()),
             workspaces: vec![WorkspaceEntry {

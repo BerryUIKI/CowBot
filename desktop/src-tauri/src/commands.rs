@@ -1,3 +1,4 @@
+use chrono::{DateTime, Utc};
 use cowbot_agent::{AgentInstance, Crew, StandardRoles};
 use cowbot_client::{
     AgentUpdate, AskerView, BindingView, Client, ConversationSummary, IntegrationView, InviteGrant,
@@ -33,6 +34,9 @@ use cowbot_core::prompt_snapshot::{
     PromptSnapshotDetail, PromptSnapshotSettings, PromptSnapshotSummary,
 };
 use cowbot_core::run::{Run, RunId, ToolCallRecord};
+use cowbot_core::session_status::{
+    derive_session_status, message_marks_unread, SessionFlags, SessionStatus, SessionStatusInput,
+};
 use cowbot_core::task::{Task, TaskId};
 use cowbot_core::template::TemplateDocument;
 use cowbot_core::tool::ToolDefinition;
@@ -1168,6 +1172,373 @@ pub struct TaskOverviewAssignment {
     /// it, so the card can show what is being asked rather than only that
     /// something is.
     pub question: Option<String>,
+}
+
+/// One sidebar session's derived status plus its unread and mute state
+/// (ADR-0093).
+///
+/// The status comes from the rows the desktop already has — pending approvals,
+/// assignment states, and the newest message or settle — and the unread and
+/// mute flags come from the device-local session state below.
+#[derive(Debug, Clone, Serialize)]
+pub struct SessionStatusView {
+    pub channel_id: String,
+    pub status: SessionStatus,
+    pub unread: bool,
+    pub muted: bool,
+    /// The newest activity in the session, so the client can show "done" until
+    /// the grace period ends and then fall back to "idle".
+    pub updated_at: String,
+}
+
+/// The inputs for one channel's derived status.
+#[derive(Debug, Clone, Default)]
+struct ChannelStatusInput {
+    pending_approvals: u32,
+    parked_assignments: u32,
+    running_assignments: u32,
+    queued_assignments: u32,
+    failed_assignments: u32,
+    completed_assignments: u32,
+    last_activity: Option<DateTime<Utc>>,
+    last_failed: bool,
+}
+
+impl ChannelStatusInput {
+    fn status(&self, now: DateTime<Utc>) -> SessionStatus {
+        derive_session_status(
+            &SessionStatusInput {
+                streaming: false,
+                pending_approvals: self.pending_approvals,
+                parked_assignments: self.parked_assignments,
+                running_assignments: self.running_assignments,
+                queued_assignments: self.queued_assignments,
+                failed_assignments: self.failed_assignments,
+                completed_assignments: self.completed_assignments,
+                last_activity: self.last_activity,
+                last_failed: self.last_failed,
+            },
+            now,
+        )
+    }
+}
+
+/// Fold a channel's tasks, assignments, approvals, and newest message into
+/// the status input.
+///
+/// A task belongs to a session through `Task.channel_id`; a hidden worktree
+/// owner is not a turn and carries no chat traffic, so it is left out. The
+/// newest activity is the max of the message, assignment, and task times.
+fn session_status_input(
+    channel_id: &ChannelId,
+    tasks: &[Task],
+    assignments: &[Assignment],
+    pending_approvals: &[Approval],
+    newest_message: Option<&ChannelMessage>,
+) -> ChannelStatusInput {
+    let task_ids: std::collections::HashSet<&TaskId> = tasks
+        .iter()
+        .filter(|task| task.channel_id.as_ref() == Some(channel_id) && !task.source.is_turn())
+        .map(|task| &task.id)
+        .collect();
+    let mut input = ChannelStatusInput::default();
+    for task in tasks
+        .iter()
+        .filter(|task| task.channel_id.as_ref() == Some(channel_id) && !task.source.is_turn())
+    {
+        let mut task_activity: Option<DateTime<Utc>> = None;
+        let mut task_failed = false;
+        for assignment in assignments
+            .iter()
+            .filter(|assignment| assignment.task_id == task.id)
+        {
+            match assignment.status {
+                AssignmentStatus::Queued => input.queued_assignments += 1,
+                AssignmentStatus::Running | AssignmentStatus::Resume => {
+                    input.running_assignments += 1
+                }
+                AssignmentStatus::Waiting | AssignmentStatus::NeedsInput => {
+                    input.parked_assignments += 1
+                }
+                AssignmentStatus::Completed => input.completed_assignments += 1,
+                AssignmentStatus::Failed | AssignmentStatus::Cancelled => {
+                    input.failed_assignments += 1;
+                    task_failed = true;
+                }
+            }
+            if task_activity.is_none_or(|at| assignment.updated_at > at) {
+                task_activity = Some(assignment.updated_at);
+            }
+        }
+        if pending_approvals
+            .iter()
+            .any(|approval| task_ids.contains(&approval.task_id) && approval.task_id == task.id)
+        {
+            input.pending_approvals += 1;
+        }
+        if task_activity.is_some_and(|at| input.last_activity.is_none_or(|current| at > current)) {
+            input.last_activity = task_activity;
+            input.last_failed = task_failed;
+        }
+    }
+    if let Some(message) = newest_message {
+        if input.last_activity.is_none_or(|at| message.created_at > at) {
+            input.last_activity = Some(message.created_at);
+            input.last_failed = false;
+        }
+    }
+    input
+}
+
+/// Where the device keeps per-session read markers and mutes (ADR-0093).
+///
+/// A JSON file beside `config.json`, keyed by workspace database, so the state
+/// is local to this device and survives a restart without a migration. A
+/// server workspace keys by its workspace id, so two servers do not share a
+/// read marker.
+fn session_state_path_from(config_path: &Path) -> PathBuf {
+    config_path.with_file_name("session-state.json")
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+struct SessionStateFile {
+    /// `"<scope>/<channel_id>"` -> flags.
+    #[serde(default)]
+    sessions: HashMap<String, SessionFlags>,
+}
+
+fn session_scope(state: &WindowSession) -> String {
+    format!("{}/{}", state.backend_scope(), state.active_database)
+}
+
+fn load_session_state(config_path: &Path) -> SessionStateFile {
+    std::fs::read_to_string(session_state_path_from(config_path))
+        .ok()
+        .and_then(|contents| serde_json::from_str(&contents).ok())
+        .unwrap_or_default()
+}
+
+fn save_session_state(config_path: &Path, file: &SessionStateFile) -> Result<(), String> {
+    let path = session_state_path_from(config_path);
+    let contents = serde_json::to_string_pretty(file)
+        .map_err(|error| format!("failed to encode session state: {error}"))?;
+    std::fs::write(&path, contents)
+        .map_err(|error| format!("failed to write {}: {error}", path.display()))
+}
+
+fn session_flags(config_path: &Path, scope: &str, channel_id: &ChannelId) -> SessionFlags {
+    let key = format!("{scope}/{}", channel_id.0);
+    load_session_state(config_path)
+        .sessions
+        .get(&key)
+        .cloned()
+        .unwrap_or_default()
+}
+
+fn update_session_flags(
+    config_path: &Path,
+    scope: &str,
+    channel_id: &ChannelId,
+    update: impl FnOnce(&mut SessionFlags),
+) -> Result<SessionFlags, String> {
+    let key = format!("{scope}/{}", channel_id.0);
+    let mut file = load_session_state(config_path);
+    let entry = file.sessions.entry(key).or_default();
+    entry.channel_id = channel_id.0.clone();
+    update(entry);
+    let saved = entry.clone();
+    save_session_state(config_path, &file)?;
+    Ok(saved)
+}
+
+/// The derived status, unread state, and mute of one sidebar session.
+#[tauri::command]
+pub async fn get_session_status(
+    state: Session,
+    channel_id: String,
+) -> Result<SessionStatusView, String> {
+    let channel_id = ChannelId::new(channel_id);
+    let snapshot = status_snapshot(&state, std::slice::from_ref(&channel_id)).await?;
+    snapshot
+        .into_iter()
+        .next()
+        .ok_or_else(|| format!("session '{}' was not found", channel_id.0))
+}
+
+/// Derived status for every sidebar session at once, so a reload or a board
+/// view has the whole picture in one read.
+#[tauri::command]
+pub async fn list_session_statuses(state: Session) -> Result<Vec<SessionStatusView>, String> {
+    let channels = state
+        .client
+        .list_channels()
+        .await
+        .map_err(|error| error.to_string())?;
+    let ids: Vec<ChannelId> = channels.into_iter().map(|channel| channel.id).collect();
+    status_snapshot(&state, &ids).await
+}
+
+async fn status_snapshot(
+    state: &WindowSession,
+    channel_ids: &[ChannelId],
+) -> Result<Vec<SessionStatusView>, String> {
+    let tasks = state
+        .client
+        .list_tasks()
+        .await
+        .map_err(|error| error.to_string())?;
+    let approvals = state
+        .client
+        .pending_approvals()
+        .await
+        .map_err(|error| error.to_string())?;
+    let mut assignments = Vec::new();
+    for task in &tasks {
+        if task.channel_id.is_some() && !task.source.is_turn() {
+            assignments.extend(
+                state
+                    .client
+                    .list_assignments(&task.id)
+                    .await
+                    .map_err(|error| error.to_string())?,
+            );
+        }
+    }
+    let now = Utc::now();
+    let scope = session_scope(state);
+    let whole_workspace_muted = workspace_muted(&state.config_path, &scope);
+    let mut views = Vec::with_capacity(channel_ids.len());
+    for channel_id in channel_ids {
+        let newest = state
+            .client
+            .list_messages(channel_id, 1)
+            .await
+            .ok()
+            .and_then(|messages| messages.into_iter().last());
+        let input = session_status_input(
+            channel_id,
+            &tasks,
+            &assignments,
+            &approvals,
+            newest.as_ref(),
+        );
+        let flags = session_flags(&state.config_path, &scope, channel_id);
+        let muted = whole_workspace_muted || flags.muted;
+        let status = input.status(now);
+        let unread = !muted
+            && newest.as_ref().is_some_and(|message| {
+                message_marks_unread(message) && flags.is_unread_at(message.created_at)
+            });
+        views.push(SessionStatusView {
+            channel_id: channel_id.0.clone(),
+            status,
+            unread,
+            muted,
+            updated_at: input.last_activity.unwrap_or(now).to_rfc3339(),
+        });
+    }
+    Ok(views)
+}
+
+/// Mark a session read now (when the user opens it).
+#[tauri::command]
+pub fn mark_session_read(state: Session, channel_id: String) -> Result<SessionFlags, String> {
+    let channel_id = ChannelId::new(channel_id);
+    let flags = update_session_flags(
+        &state.config_path,
+        &session_scope(&state),
+        &channel_id,
+        |flags| {
+            flags.last_read_at = Some(Utc::now());
+        },
+    )?;
+    let _ = state.window().emit(
+        "cowbot-session-status",
+        serde_json::json!({ "channel_id": channel_id.0, "unread": false }),
+    );
+    Ok(flags)
+}
+
+/// Mark a session unread again, so the bell shows it without a new reply.
+#[tauri::command]
+pub fn mark_session_unread(state: Session, channel_id: String) -> Result<SessionFlags, String> {
+    let channel_id = ChannelId::new(channel_id);
+    let scope = session_scope(&state);
+    let flags = update_session_flags(&state.config_path, &scope, &channel_id, |flags| {
+        flags.last_read_at = None;
+    })?;
+    let muted = channel_is_muted(&state.config_path, &scope, &channel_id);
+    let _ = state.window().emit(
+        "cowbot-session-status",
+        serde_json::json!({ "channel_id": channel_id.0, "unread": !muted }),
+    );
+    Ok(flags)
+}
+
+/// Mute or unmute one session's unread bell and notifications (ADR-0093).
+#[tauri::command]
+pub fn set_session_muted(
+    state: Session,
+    channel_id: String,
+    muted: bool,
+) -> Result<SessionFlags, String> {
+    let channel_id = ChannelId::new(channel_id);
+    let flags = update_session_flags(
+        &state.config_path,
+        &session_scope(&state),
+        &channel_id,
+        |flags| {
+            flags.muted = muted;
+        },
+    )?;
+    let _ = state.window().emit(
+        "cowbot-session-status",
+        serde_json::json!({
+            "channel_id": channel_id.0,
+            "muted": muted,
+            "unread": if muted { false } else { flags.last_read_at.is_none() },
+        }),
+    );
+    Ok(flags)
+}
+
+/// Whether an entire workspace is muted for this device (ADR-0093).
+///
+/// A workspace mute is stored under a wildcard channel key in the same file,
+/// so turning it on silences every session without changing their own flags.
+fn workspace_muted(config_path: &Path, scope: &str) -> bool {
+    session_flags(config_path, scope, &ChannelId::new("*")).muted
+}
+
+/// Whether a channel is muted for this device (ADR-0093), so the notifier can
+/// skip it. The notifier knows the config path rather than a `WindowSession`,
+/// so it reads the same file by path and scope.
+pub fn channel_is_muted(config_path: &Path, scope: &str, channel_id: &ChannelId) -> bool {
+    workspace_muted(config_path, scope) || session_flags(config_path, scope, channel_id).muted
+}
+
+/// Whether this device currently mutes the whole workspace (ADR-0093).
+#[tauri::command]
+pub fn get_workspace_muted(state: Session) -> Result<bool, String> {
+    Ok(workspace_muted(&state.config_path, &session_scope(&state)))
+}
+
+/// Mute or unmute every session in this workspace (ADR-0093).
+#[tauri::command]
+pub fn set_workspace_muted(state: Session, muted: bool) -> Result<bool, String> {
+    update_session_flags(
+        &state.config_path,
+        &session_scope(&state),
+        &ChannelId::new("*"),
+        |flags| {
+            flags.muted = muted;
+        },
+    )?;
+    let _ = state.window().emit(
+        "cowbot-session-status",
+        serde_json::json!({ "channel_id": "*", "muted": muted }),
+    );
+    Ok(muted)
 }
 
 /// Display status for a run, derived from its assignments.
@@ -3721,6 +4092,29 @@ pub fn set_notifications_enabled(state: Session, enabled: bool) -> Result<(), St
         .map_err(|error| format!("failed to write {}: {error}", state.config_path.display()))
 }
 
+/// The device-local notification sound (ADR-0093): `default`, `silent`,
+/// `ping`, `pop`, or `chime`.
+#[tauri::command]
+pub fn get_notifications_sound(state: Session) -> Result<String, String> {
+    Ok(load_config(&state)?.notifications_sound)
+}
+
+/// Persist the notification sound choice.
+#[tauri::command]
+pub fn set_notifications_sound(state: Session, sound: String) -> Result<(), String> {
+    let trimmed = sound.trim().to_ascii_lowercase();
+    if !matches!(
+        trimmed.as_str(),
+        "default" | "silent" | "ping" | "pop" | "chime"
+    ) {
+        return Err(format!("unknown notification sound '{sound}'"));
+    }
+    let mut config = load_config(&state)?;
+    config.notifications_sound = trimmed;
+    config::save(&state.config_path, &config)
+        .map_err(|error| format!("failed to write {}: {error}", state.config_path.display()))
+}
+
 /// Point the app at another folder for workspace databases and restart.
 #[tauri::command]
 pub fn set_database_directory(
@@ -5938,6 +6332,119 @@ mod tests {
         assert_eq!(unknown.percent_used, None);
         assert_eq!(unknown.state, ContextUsageState::Unknown);
         assert!(!unknown.over_budget);
+    }
+
+    fn test_task(channel_id: &ChannelId) -> Task {
+        Task::new("Do the work", "A result")
+            .with_channel(channel_id.clone())
+            .assign_to(cowbot_core::agent::AgentId::new("agent-1"))
+    }
+
+    fn test_assignment(task: &Task, status: AssignmentStatus) -> Assignment {
+        let mut assignment = Assignment::new_root(
+            task.id.clone(),
+            AssignmentOrigin::User,
+            AssignmentRequester::User("user-1".to_string()),
+            cowbot_core::agent::AgentId::new("agent-1"),
+            AssignmentMode::Work,
+            ReplyMode::None,
+            ApprovalLevel::Ask,
+        );
+        assignment.status = status;
+        assignment
+    }
+
+    #[test]
+    fn session_status_folds_channel_tasks_and_newest_message() {
+        let channel_id = ChannelId::new("channel-1");
+        let task = test_task(&channel_id);
+        let other_channel = ChannelId::new("channel-2");
+        let other_task = test_task(&other_channel);
+        let turn_task = {
+            let mut task = test_task(&channel_id);
+            task.source = cowbot_core::task::TaskSource::ChannelTurn;
+            task
+        };
+        let assignments = vec![
+            test_assignment(&task, AssignmentStatus::Running),
+            test_assignment(&other_task, AssignmentStatus::Failed),
+        ];
+        let input = session_status_input(
+            &channel_id,
+            &[task.clone(), other_task, turn_task],
+            &assignments,
+            &[],
+            None,
+        );
+        assert_eq!(input.running_assignments, 1);
+        assert_eq!(input.failed_assignments, 0);
+        assert_eq!(input.status(Utc::now()), SessionStatus::Working);
+
+        let parked = vec![test_assignment(&task, AssignmentStatus::NeedsInput)];
+        let input =
+            session_status_input(&channel_id, std::slice::from_ref(&task), &parked, &[], None);
+        assert_eq!(input.status(Utc::now()), SessionStatus::NeedsYou);
+
+        let completed = vec![test_assignment(&task, AssignmentStatus::Completed)];
+        let reply = ChannelMessage::new(
+            channel_id.clone(),
+            cowbot_core::channel::Sender::Agent(cowbot_core::agent::AgentId::new("agent-1")),
+            "all done",
+        );
+        let input = session_status_input(&channel_id, &[task], &completed, &[], Some(&reply));
+        assert!(message_marks_unread(&reply));
+        assert_eq!(input.status(Utc::now()), SessionStatus::Done);
+        assert_eq!(input.last_activity, Some(reply.created_at));
+    }
+
+    #[test]
+    fn session_state_file_round_trips_read_and_mute_flags() {
+        let root = tempfile::tempdir().unwrap();
+        let config_path = root.path().join("config.json");
+        let channel_id = ChannelId::new("channel-1");
+        let scope = "local/cowbot.db";
+
+        assert!(!channel_is_muted(&config_path, scope, &channel_id));
+        let flags = update_session_flags(&config_path, scope, &channel_id, |flags| {
+            flags.muted = true;
+            flags.last_read_at = Some(Utc::now());
+        })
+        .unwrap();
+        assert!(flags.muted);
+        assert!(channel_is_muted(&config_path, scope, &channel_id));
+        // The scope is part of the key: another workspace does not see the mute.
+        assert!(!channel_is_muted(&config_path, "server/ws-2", &channel_id));
+        assert_eq!(
+            session_state_path_from(&config_path),
+            root.path().join("session-state.json")
+        );
+
+        let read_at = Utc::now();
+        update_session_flags(&config_path, scope, &channel_id, |flags| {
+            flags.muted = false;
+            flags.last_read_at = Some(read_at);
+        })
+        .unwrap();
+        let flags = session_flags(&config_path, scope, &channel_id);
+        assert_eq!(flags.last_read_at, Some(read_at));
+        assert!(!flags.is_unread_at(read_at));
+        assert!(flags.is_unread_at(read_at + chrono::Duration::seconds(1)));
+    }
+
+    #[test]
+    fn notification_sound_accepts_only_known_choices() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("config.json");
+        let config = config::AppConfig {
+            notifications_sound: "chime".to_string(),
+            ..Default::default()
+        };
+        config::save(&path, &config).unwrap();
+        assert_eq!(config::load(&path).unwrap().notifications_sound, "chime");
+        assert_eq!(
+            crate::notify::sound_for(&config::load(&path).unwrap().notifications_sound),
+            crate::notify::NotificationSound::Named("Chime")
+        );
     }
 
     #[test]

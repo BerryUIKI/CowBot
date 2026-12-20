@@ -89,6 +89,15 @@ impl WindowSession {
         runtime.remote = remote;
     }
 
+    /// A prefix that keeps device-local session state apart per backend and
+    /// workspace (ADR-0093): `"local"` or `"server"`.
+    pub fn backend_scope(&self) -> &'static str {
+        match self.backend {
+            config::BackendMode::Local => "local",
+            config::BackendMode::Server => "server",
+        }
+    }
+
     /// Whether a crew run or channel turn is still executing in this window.
     pub fn work_in_flight(&self) -> bool {
         !self.running.lock().is_empty() || !self.replies.lock().is_empty()

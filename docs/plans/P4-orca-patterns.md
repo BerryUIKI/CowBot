@@ -1,6 +1,6 @@
 # P4 — Orca-derived patterns
 
-- Status: In progress (P4.1 implemented, ADR-0090; P4.2 implemented, ADR-0091; P4.3 implemented, ADR-0092)
+- Status: In progress (P4.1 implemented, ADR-0090; P4.2 implemented, ADR-0091; P4.3 implemented, ADR-0092; P4.4 implemented, ADR-0093)
 - Date: 2026-12-15
 - Related: [ADR-0031](../ADR/0031-task-worktrees-and-background-cards.md),
   [ADR-0056](../ADR/0056-im-integrations.md),
@@ -43,7 +43,7 @@ deliberately not copied.
 | P4.1 ✅ | Scheduled automations with prechecks | Phase 1.4 / 2.5 | A prompt runs on a schedule or connector event as an assignment-backed task |
 | P4.2 ✅ | Connector authorization and attribution | P4.1 (for event triggers), ADR-0056 / 0060 | Every inbound request is checked against an asker list and attributed to who asked |
 | P4.3 ✅ | Worktree environment preparation | ADR-0031 / ADR-0092 | A worktree starts ready to work: shared dependency dirs, included ignored files, setup and status |
-| P4.4 | Session lifecycle and status UI | ADR-0041 / 0065 | One derived status (working, needs you, done, idle, blocked) across sidebar, inspector, and notifications |
+| P4.4 ✅ | Session lifecycle and status UI | ADR-0041 / 0065 / 0093 | One derived status (working, needs you, done, idle, blocked) across sidebar, inspector, and notifications |
 | P4.5 | Import an external bot | P4.1, P4.2 | A read-only reader proposes a grouped plan; the user confirms before anything is created |
 | P4.6 | Source ratchets and split refactor | — (lands with P4.1's first PR) | CI fails on a file past its line cap or a new suppression; hot files are split under the cap |
 

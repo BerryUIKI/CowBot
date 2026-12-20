@@ -26,6 +26,7 @@ import type {
   PromptPlan,
   Role,
   RuleDecision,
+  SessionStatus,
   TaskWorktree,
   TokenSource,
   ToolCallRecord,
@@ -131,6 +132,9 @@ export type {
   RunId,
   RunStatus,
   Sender,
+  SessionFlags,
+  SessionRead,
+  SessionStatus,
   SnapshotMessage,
   SnapshotToolCall,
   Task,
@@ -742,6 +746,23 @@ export interface TaskOverviewEntry {
   latest_tool_call: ToolCallRecord | null;
   started_at: string;
   updated_at: string;
+}
+
+/** One sidebar session's derived status plus its unread and mute state (ADR-0093). */
+export interface SessionStatusView {
+  channel_id: string;
+  status: SessionStatus;
+  unread: boolean;
+  muted: boolean;
+  updated_at: string;
+}
+
+/** A partial live update emitted as `cowbot-session-status` (ADR-0093). */
+export interface SessionStatusEvent {
+  channel_id: string;
+  status?: SessionStatus;
+  unread?: boolean;
+  muted?: boolean;
 }
 
 export interface AppInfo {

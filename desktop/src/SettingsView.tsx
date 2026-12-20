@@ -37,6 +37,7 @@ import {
   listOpenProfileWindows,
   openProfileWindow,
   getNotificationsEnabled,
+  getNotificationsSound,
   getSessionDecisions,
   getWorkspacePolicy,
   importWorkspace,
@@ -46,10 +47,12 @@ import {
   setCloseToTray as saveCloseToTray,
   setOpenProfilesInWindows as saveOpenProfilesInWindows,
   setNotificationsEnabled as saveNotificationsEnabled,
+  setNotificationsSound as saveNotificationsSound,
   setPermissionRuleEnabled,
   switchWorkspace,
   updateUserProfile,
 } from "./api";
+import type { NotificationSound } from "./api";
 import type {
   AgentProfile,
   AuditEvent,
@@ -77,6 +80,9 @@ interface SettingsViewProps {
   projects: Project[];
   /** False in server mode, where local worktrees and packages do not apply. */
   localRuntime: boolean;
+  /** Whether the whole workspace is muted on this device (ADR-0093). */
+  workspaceMuted?: boolean;
+  onWorkspaceMutedChange?: (muted: boolean) => void;
   onSelectTemplate: (templateId: string) => void;
   onAddAgents: () => void;
   onEditAgent: (agent: AgentProfile) => void;
@@ -172,6 +178,8 @@ export default function SettingsView({
   section,
   projects,
   localRuntime,
+  workspaceMuted = false,
+  onWorkspaceMutedChange,
   onSelectTemplate,
   onAddAgents,
   onEditAgent,
@@ -188,6 +196,8 @@ export default function SettingsView({
   const [closeToTrayError, setCloseToTrayError] = useState<string | null>(null);
   const [notificationsEnabled, setNotificationsEnabled] = useState<boolean | null>(null);
   const [notificationsError, setNotificationsError] = useState<string | null>(null);
+  const [notificationsSound, setNotificationsSound] = useState<NotificationSound>("default");
+  const [notificationsSoundError, setNotificationsSoundError] = useState<string | null>(null);
   const [workspaces, setWorkspaces] = useState<WorkspaceSummary[]>([]);
   /** Whether another profile may open in its own window on this device. */
   const [profilesInWindows, setProfilesInWindows] = useState<boolean | null>(null);
@@ -270,6 +280,13 @@ export default function SettingsView({
       })
       .catch((error) => {
         if (!cancelled) setNotificationsError(errorMessage(error));
+      });
+    getNotificationsSound()
+      .then((stored) => {
+        if (!cancelled) setNotificationsSound(stored);
+      })
+      .catch((error) => {
+        if (!cancelled) setNotificationsSoundError(errorMessage(error));
       });
     return () => {
       cancelled = true;
@@ -744,6 +761,62 @@ export default function SettingsView({
                   {notificationsError}
                 </p>
               ) : null}
+              <div className="settings-language">
+                <div>
+                  <span className="settings-card-title">
+                    {t("settings.general.notificationsSoundLabel")}
+                  </span>
+                  <p className="settings-hint">
+                    {t("settings.general.notificationsSoundHint")}
+                  </p>
+                </div>
+                <select
+                  className="settings-select"
+                  value={notificationsSound}
+                  aria-label={t("settings.general.notificationsSoundLabel")}
+                  onChange={(event) => {
+                    const next = event.target.value as NotificationSound;
+                    const previous = notificationsSound;
+                    setNotificationsSoundError(null);
+                    setNotificationsSound(next);
+                    saveNotificationsSound(next).catch((error) => {
+                      setNotificationsSound(previous);
+                      setNotificationsSoundError(errorMessage(error));
+                    });
+                  }}
+                >
+                  <option value="default">{t("settings.general.soundDefault")}</option>
+                  <option value="silent">{t("settings.general.soundSilent")}</option>
+                  <option value="ping">{t("settings.general.soundPing")}</option>
+                  <option value="pop">{t("settings.general.soundPop")}</option>
+                  <option value="chime">{t("settings.general.soundChime")}</option>
+                </select>
+              </div>
+              {notificationsSoundError ? (
+                <p className="settings-status is-error" role="alert">
+                  {notificationsSoundError}
+                </p>
+              ) : null}
+              <div className="settings-language">
+                <div>
+                  <span className="settings-card-title">
+                    {t("settings.general.workspaceMuteTitle")}
+                  </span>
+                  <p className="settings-hint">
+                    {t("settings.general.workspaceMuteHint")}
+                  </p>
+                </div>
+                <label className="settings-checkbox">
+                  <input
+                    type="checkbox"
+                    checked={workspaceMuted}
+                    onChange={(event) =>
+                      onWorkspaceMutedChange?.(event.target.checked)
+                    }
+                  />
+                  {t("settings.general.workspaceMuteToggle")}
+                </label>
+              </div>
             </section>
           ) : null}
 

@@ -7571,3 +7571,324 @@ html[data-has-background="true"] .startup {
 .project-worktree-config textarea {
   resize: vertical;
 }
+
+/* Session status (ADR-0093). One derived status per session, glyphs that keep
+   their meaning without colour, and the unread bell. Only `needs_you` is
+   tinted: colour means "look here". */
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.session-glyph {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  color: var(--paper-faint);
+  font-size: 11px;
+  line-height: 1;
+}
+
+.session-glyph-dot {
+  display: inline-block;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--paper-faint);
+}
+
+.session-glyph-dot.status-working {
+  background: var(--paper-dim);
+  animation: session-work-pulse 1.6s ease-in-out infinite;
+}
+
+.session-glyph-dot.status-needs_you {
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--brass);
+  background: var(--brass-soft);
+  box-shadow: 0 0 0 3px var(--brass-soft);
+}
+
+.session-glyph-dot.status-done {
+  border-radius: 2px;
+  background: var(--paper-dim);
+}
+
+.session-glyph-dot.status-blocked {
+  width: 8px;
+  height: 8px;
+  border-radius: 1px;
+  background: var(--paper-faint);
+}
+
+.session-glyph-dot.status-idle {
+  border: 1px solid var(--rule-strong);
+  background: transparent;
+}
+
+.session-glyph.is-needs-you,
+.session-glyph[data-status="needs_you"] .session-glyph-label {
+  color: var(--brass);
+  font-weight: 600;
+}
+
+@keyframes session-work-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.session-unread-bell,
+.session-muted-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  color: var(--paper-dim);
+}
+
+.session-unread-bell svg,
+.session-muted-mark svg {
+  width: 12px;
+  height: 12px;
+}
+
+.session-muted-mark {
+  color: var(--paper-faint);
+}
+
+.contact-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.chat-session-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 8px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-pill);
+  color: var(--paper-faint);
+}
+
+.chat-session-status.is-needs-you {
+  border-color: rgb(var(--brass-rgb) / 0.45);
+  background: var(--brass-soft);
+  color: var(--brass);
+}
+
+.chat-session-status.is-muted .session-glyph-label {
+  color: var(--paper-faint);
+}
+
+.sidebar-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sidebar-tools .search-field {
+  flex: 1;
+  min-width: 0;
+}
+
+.sidebar-board-button {
+  position: relative;
+  flex: none;
+  border-radius: var(--radius-sm);
+}
+
+.sidebar-board-button svg {
+  width: 16px;
+  height: 16px;
+}
+
+.inspector-session-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--rule);
+  color: var(--paper-faint);
+  font-size: 12px;
+}
+
+.inspector-session-name {
+  flex: 1;
+  overflow: hidden;
+  color: var(--paper-dim);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-select {
+  min-width: 160px;
+  padding: 6px 8px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-sm);
+  background: var(--ink-panel);
+  color: var(--paper);
+  font-size: 13px;
+}
+
+.settings-select:focus-visible {
+  outline: 2px solid var(--brass);
+  outline-offset: 2px;
+}
+
+/* Session board (ADR-0093): Needs you / Working / Done / Idle. */
+.board-view {
+  flex: 1;
+  padding: 32px 40px 48px;
+  overflow-y: auto;
+}
+
+.board-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.board-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+}
+
+.board-updated {
+  font-size: 12px;
+}
+
+.board-columns {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+.board-column {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-lg);
+  background: rgb(var(--ink-rgb) / 0.25);
+}
+
+.board-column-needs_you {
+  border-color: rgb(var(--brass-rgb) / 0.35);
+}
+
+.board-column-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.board-column-count {
+  color: var(--paper-faint);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.board-empty,
+.board-footnote {
+  margin: 0;
+  color: var(--paper-faint);
+  font-size: 12px;
+}
+
+.board-footnote {
+  margin-top: 2px;
+}
+
+.board-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.board-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-md);
+  background: var(--ink-panel);
+}
+
+.board-card.is-unread {
+  border-color: rgb(var(--brass-rgb) / 0.4);
+}
+
+.board-card-open {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--paper);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.board-card-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.board-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.board-card-time {
+  color: var(--paper-faint);
+  font-size: 11px;
+}
+
+@media (max-width: 960px) {
+  .board-columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .board-columns {
+    grid-template-columns: 1fr;
+  }
+}
