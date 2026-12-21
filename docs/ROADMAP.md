@@ -29,7 +29,7 @@ This roadmap sequences the work from the current foundation to a self-hosted, ch
 | **Phase 3** | Extensibility and Ecosystem | Docker sandbox, knowledge bases, integrations, plugins/MCP, marketplace, enterprise features |
 | **Phase 4** | Orca-derived Patterns | Scheduled automations, connector authorization, worktree environment preparation, session status UI, external bot import, source ratchets |
 
-No calendar dates are committed; a phase ships when its exit criteria are met. Phase 0 and Phase 1 are complete. Phase 2 is in progress: milestones 2.1–2.5 are implemented, and the open items are tracked in the section below. Phase 4 (section 6.3) is in progress: milestones 4.1–4.5 are implemented; 4.6 is planned.
+No calendar dates are committed; a phase ships when its exit criteria are met. Phase 0 and Phase 1 are complete. Phase 2 is in progress: milestones 2.1–2.5 are implemented, and the open items are tracked in the section below. Phase 4 (section 6.3) is complete: milestones 4.1–4.6 are implemented (ADR-0090 through ADR-0095).
 
 ---
 
@@ -334,9 +334,9 @@ The patterns accepted from reviewing [stablyai/orca](https://github.com/stablyai
 | 4.3 ✅ | Worktree environment preparation | Shared dependency directories, `.worktreeinclude` copies, setup/archive scripts from repo config, worktree status comment; user or agent enables a worktree for one session manually or automatically | ADR-0031, ADR-0092 |
 | 4.4 ✅ | Session lifecycle and status UI | Derived session status (working, needs you, done, idle, blocked), status glyphs on sidebar and inspector, small board, unread bell and per-workspace mute, notifications beyond two events | ADR-0041, ADR-0065, ADR-0093 |
 | 4.5 ✅ | External bot import | Read-only reader for another bot's folder, grouped review plan (Comes over / Changes / Stays behind), imported automations paused, update mode, key and session files skipped | 4.1, 4.2, ADR-0094 |
-| 4.6 | Source ratchets and split refactor | CI check for per-file line caps and a pinned count of type suppressions; split `commands.rs`, `App.tsx`, and the largest service and client files under the cap | Rides with the first 4.1 PR |
+| 4.6 ✅ | Source ratchets and split refactor | CI check for per-file line caps and a pinned count of type suppressions; split `commands.rs`, `App.tsx`, and the largest service and client files under the cap | ADR-0095 |
 
-Order: 4.1 first; then 4.2 → 4.3 → 4.4 → 4.5 (all landed). 4.6 is small, lands with the first 4.1 change, and its split refactor runs in this stream before later streams enlarge those files.
+Order: 4.1 first; then 4.2 → 4.3 → 4.4 → 4.5 → 4.6 (all landed; ADR-0095).
 
 Two definitions the plan fixes:
 
@@ -388,7 +388,7 @@ Phase 3 workstreams (parallel, prioritized with users)
 
 Phase 4 (Orca-derived patterns, [P4 plan](plans/P4-orca-patterns.md)):
 4.1 Automations (first) --> 4.2 Connector authorization --> 4.3 Worktree prep --> 4.4 Session status --> 4.5 External bot import
-4.6 Source ratchets + split refactor (with the first 4.1 PR)
+4.6 Source ratchets + split refactor (ADR-0095)
 ```
 
 Critical path: `cowbot-store` → identity/workspace → orchestration → approvals → desktop UI → packaging. Delaying persistence or approvals blocks most later work.

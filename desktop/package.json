@@ -13,7 +13,8 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "generate:types": "bash scripts/generate-types.sh",
-    "check:types": "node scripts/check-types.mjs"
+    "check:types": "node scripts/check-types.mjs",
+    "check:ratchets": "node scripts/check-ratchets.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",

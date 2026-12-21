@@ -282,9 +282,17 @@ tracked.
   user edits through a per-workspace manifest (`external_bot_imports`, not
   exported in `.cowpkg`). The import is local-only; a server-mode device shows
   the local-runtime note.
-- **No source-size ratchets.** There is no CI check for per-file line caps or
-  for type suppressions, so `commands.rs` (≈5.7k lines) and `App.tsx` (≈5.2k)
-  grew unchecked. Planned as P4.6 with a split refactor.
+- **Source ratchets cover the largest files only in lowering their caps.**
+  `desktop/scripts/check-ratchets.mjs` fails CI when a tracked source file
+  exceeds its `ratchets.json` cap (1,000 lines by default) or when a
+  TypeScript suppression, explicit `any`, or Rust `#[allow(...)]` moves away
+  from its pinned count (ADR-0095). Files such as `styles.css` (≈7.9k lines),
+  `App.tsx` (≈3.7k), `commands.rs` (≈100 lines root plus 18 domain modules),
+  `crates/cowbot-core/src/conversation.rs` (≈1.7k), and `SettingsView.tsx`
+  (≈1.8k) still carry individual caps set to their pre-split sizes; raising
+  one is allowed only as a visible change to `ratchets.json` and they are
+  lowered as later work splits them. Custom lint rules and performance audits
+  are not part of the ratchet.
 
 ### Isolation and security
 
