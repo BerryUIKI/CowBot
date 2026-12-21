@@ -16,6 +16,7 @@ mod conversations;
 mod credit;
 mod crew_runner;
 mod delegate;
+mod external_bot;
 mod memory;
 mod permissions;
 mod permissions_rules;
@@ -54,6 +55,7 @@ pub use credit::{
 };
 pub use crew_runner::CrewRunner;
 pub use delegate::{DelegateTool, DELEGATE_TOOL_NAME};
+pub use external_bot::ExternalBotService;
 pub use memory::{
     parse_extraction_response, ExtractionCandidate, MemoryFilter, MemorySave, MemoryService,
     MemorySettingsUpdate, MemoryUpdate, NewMemory, NoteSave, RecalledMemory,

@@ -90,10 +90,10 @@ pub fn latest_database_schema_version() -> i64 {
 
 use crate::{
     AgentUpdate, AskerView, BindingView, Client, ClientSession, ClientUser, ConversationSummary,
-    CreditStatement, CreditView, EventStream, IntegrationView, InviteGrant, InviteView, MemberView,
-    MemoryFilter, MemoryNotes, MemorySave, MemorySettingsUpdate, MemoryUpdate, NewBinding,
-    NewConversation, NewIntegrationRequest, NewMemory, NewTask, NoteSave, RecalledMemory,
-    RemoteWorkspace, SessionDecisionView, WorkspaceImport,
+    CreditStatement, CreditView, EventStream, ExternalBotImport, IntegrationView, InviteGrant,
+    InviteView, MemberView, MemoryFilter, MemoryNotes, MemorySave, MemorySettingsUpdate,
+    MemoryUpdate, NewBinding, NewConversation, NewIntegrationRequest, NewMemory, NewTask, NoteSave,
+    RecalledMemory, RemoteWorkspace, SessionDecisionView, WorkspaceImport,
 };
 
 /// The model provider and tool registry a local automation run uses.
@@ -388,11 +388,63 @@ impl LocalClient {
         )
     }
 
+    /// Read another bot application's folder and return a grouped review
+    /// plan without writing anything (ADR-0094).
+    pub async fn preview_external_bot(
+        &self,
+        folder: impl AsRef<Path>,
+    ) -> CowResult<cowbot_core::external_bot::ExternalBotPlan> {
+        let service = cowbot_service::ExternalBotService::new(
+            self.store.clone(),
+            self.bus.clone(),
+            self.session.workspace.id.clone(),
+        );
+        service.plan(folder.as_ref()).await
+    }
+
+    /// Apply a reviewed external bot import, keeping user edits and creating
+    /// automations paused (ADR-0094).
+    pub async fn apply_external_bot(
+        &self,
+        folder: impl AsRef<Path>,
+    ) -> CowResult<cowbot_core::external_bot::ExternalBotImportResult> {
+        let service = cowbot_service::ExternalBotService::new(
+            self.store.clone(),
+            self.bus.clone(),
+            self.session.workspace.id.clone(),
+        );
+        service
+            .apply(folder.as_ref(), &self.session.user.id.0)
+            .await
+    }
+
     /// Export the current workspace as a `.cowpkg` archive.
     pub async fn export_workspace(&self) -> CowResult<Vec<u8>> {
         cowbot_package::export_workspace(&self.store, &self.session.workspace.id)
             .await
             .map_err(|error| CowError::Package(error.to_string()))
+    }
+
+    /// Import another bot application's folder into this workspace after the
+    /// user confirmed the plan (ADR-0094).
+    ///
+    /// Returns the review plan and the import outcome. Nothing is written when
+    /// the plan has nothing to create or change, apart from the refresh of
+    /// bookkeeping fingerprints for unchanged items.
+    pub async fn import_external_bot(
+        &self,
+        folder: impl AsRef<Path>,
+    ) -> CowResult<ExternalBotImport> {
+        let service = cowbot_service::ExternalBotService::new(
+            self.store.clone(),
+            self.bus.clone(),
+            self.session.workspace.id.clone(),
+        );
+        let plan = service.plan(folder.as_ref()).await?;
+        let result = service
+            .apply(folder.as_ref(), &self.session.user.id.0)
+            .await?;
+        Ok(ExternalBotImport { plan, result })
     }
 
     /// Create a new local database from a `.cowpkg` archive.

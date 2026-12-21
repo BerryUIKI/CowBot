@@ -11,6 +11,7 @@ use cowbot_core::automation::{
 };
 use cowbot_core::channel::{ChannelId, ChannelMessage, Sender};
 use cowbot_core::event::EventPayload;
+use cowbot_core::external_bot::{ExternalBotPlan, ExternalBotPlanItem, ExternalBotReconnectItem};
 use cowbot_core::memory::{MemoryKind, MemoryStatus};
 use cowbot_core::task::Task;
 use cowbot_llm::{LlmProvider, MockLlmProvider, OpenAiCompatibleProvider};
@@ -113,6 +114,19 @@ enum Commands {
         #[arg(short, long)]
         input: PathBuf,
 
+        /// SQLite database path
+        #[arg(long, env = "COWBOT_DB")]
+        db: Option<PathBuf>,
+    },
+
+    /// Review and import another bot application's folder (ADR-0094)
+    ImportBot {
+        /// Folder to scan (read-only)
+        #[arg(long)]
+        folder: PathBuf,
+        /// Write the planned items; without this flag the plan is only shown
+        #[arg(long)]
+        apply: bool,
         /// SQLite database path
         #[arg(long, env = "COWBOT_DB")]
         db: Option<PathBuf>,
@@ -390,6 +404,104 @@ async fn import_package(input: PathBuf, settings: &Settings) -> anyhow::Result<(
     Ok(())
 }
 
+fn print_external_bot_item(item: &ExternalBotPlanItem) {
+    let mut line = format!("  [{}] {} ({})", item.kind.as_str(), item.name, item.source);
+    if let Some(count) = item.count {
+        line.push_str(&format!(" x{count}"));
+    }
+    if let Some(reason) = item.reason {
+        line.push_str(&format!(" - {}", reason.as_str()));
+    }
+    if !item.summary.is_empty() {
+        line.push_str(&format!(": {}", item.summary));
+    }
+    println!("{line}");
+}
+
+fn print_external_bot_group(label: &str, items: &[ExternalBotPlanItem]) {
+    println!("\n{label}:");
+    if items.is_empty() {
+        println!("  (none)");
+        return;
+    }
+    for item in items {
+        print_external_bot_item(item);
+    }
+}
+
+fn print_external_bot_reconnect(items: &[ExternalBotReconnectItem]) {
+    if items.is_empty() {
+        return;
+    }
+    println!("\nReconnect:");
+    for item in items {
+        let platform = item
+            .platform
+            .map(|platform| format!(" [{}]", platform.as_str()))
+            .unwrap_or_default();
+        let requires = if item.requires.is_empty() {
+            String::new()
+        } else {
+            format!(" needs {}", item.requires.join(", "))
+        };
+        let detail = if item.detail.is_empty() {
+            String::new()
+        } else {
+            format!(": {}", item.detail)
+        };
+        println!(
+            "  - {}{platform}{requires}{detail} ({})",
+            item.name, item.source
+        );
+    }
+}
+
+fn print_external_bot_plan(plan: &ExternalBotPlan) {
+    println!("Plan for {} ({})", plan.bot_name, plan.folder);
+    println!(
+        "  scanned {} file(s); {} secret-looking line(s) dropped{}",
+        plan.files_scanned,
+        plan.secret_lines_dropped,
+        if plan.existing_import {
+            "; this folder was imported before (update)"
+        } else {
+            ""
+        }
+    );
+    for warning in &plan.warnings {
+        println!("  warning: {warning}");
+    }
+    print_external_bot_group("Comes over", &plan.comes_over);
+    print_external_bot_group("Changes", &plan.changes);
+    print_external_bot_group("Stays behind", &plan.stays_behind);
+    print_external_bot_reconnect(&plan.reconnect);
+}
+
+async fn import_external_bot(
+    folder: PathBuf,
+    apply: bool,
+    settings: &Settings,
+) -> anyhow::Result<()> {
+    let client = LocalClient::open(&settings.db).await?;
+    let plan = client.preview_external_bot(&folder).await?;
+    print_external_bot_plan(&plan);
+    if !apply {
+        println!("\nNothing was written. Re-run with --apply to import this plan.");
+        return Ok(());
+    }
+    let result = client.apply_external_bot(&folder).await?;
+    println!(
+        "\nImported: {} created, {} updated, {} kept, {} automation(s) paused, {} secret-looking line(s) dropped.",
+        result.created,
+        result.updated,
+        result.kept,
+        result.automations_paused,
+        result.secret_lines_dropped
+    );
+    print_external_bot_reconnect(&result.reconnect);
+    Ok(())
+}
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
@@ -464,6 +576,16 @@ async fn main() -> anyhow::Result<()> {
                 file,
             );
             import_package(input, &settings).await?;
+        }
+        Commands::ImportBot { folder, apply, db } => {
+            let settings = config::resolve(
+                Overrides {
+                    db,
+                    ..Overrides::default()
+                },
+                file,
+            );
+            import_external_bot(folder, apply, &settings).await?;
         }
         Commands::Channel { command } => {
             let settings = config::resolve(Overrides::default(), file);

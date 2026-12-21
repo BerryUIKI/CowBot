@@ -3,4 +3,4 @@
 /**
  * Who wrote an entry.
  */
-export type MemorySource = "user" | "agent" | "extraction" | "compaction";
+export type MemorySource = "user" | "agent" | "extraction" | "compaction" | "imported";

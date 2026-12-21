@@ -68,6 +68,8 @@ pub struct NewMemory {
     pub channel_id: Option<ChannelId>,
     pub pinned: bool,
     pub source: MemorySource,
+    /// Stable provenance for importers, for example an external bot item key.
+    pub source_ref: Option<String>,
 }
 
 impl NewMemory {
@@ -80,6 +82,7 @@ impl NewMemory {
             channel_id: None,
             pinned: false,
             source: MemorySource::User,
+            source_ref: None,
         }
     }
 
@@ -101,6 +104,11 @@ impl NewMemory {
 
     pub fn with_source(mut self, source: MemorySource) -> Self {
         self.source = source;
+        self
+    }
+
+    pub fn with_source_ref(mut self, source_ref: impl Into<String>) -> Self {
+        self.source_ref = Some(source_ref.into());
         self
     }
 }
@@ -296,6 +304,7 @@ impl MemoryService {
             new.source,
         );
         entry.pinned = new.pinned;
+        entry.source_ref = new.source_ref;
         entry.recount();
         self.store.insert_memory_entry(&entry).await?;
         Ok(MemorySave {

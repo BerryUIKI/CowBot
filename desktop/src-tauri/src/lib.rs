@@ -321,6 +321,8 @@ pub fn run() {
             commands::list_project_branches,
             commands::export_workspace,
             commands::import_workspace,
+            commands::preview_external_bot,
+            commands::apply_external_bot,
             commands::list_commands,
             commands::parse_command,
             commands::ask_side_question,

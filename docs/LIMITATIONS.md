@@ -271,9 +271,17 @@ tracked.
   `session-state.json` on this device and do not travel with a `.cowpkg` or to
   another device; there is no tray badge or cross-device unread count.
   Notifications remain English-only (ADR-0065).
-- **There is no import from another bot application.** `.cowpkg` moves a CowBot
-  workspace and templates are JSON; nothing reads another bot's persona, memory,
-  and schedules into a reviewable plan. Planned as P4.5.
+- **Importing another bot application is best effort.** Settings → Team and
+  `cowbot import-bot` read a folder's persona, memory notes, skills, and
+  schedules through recognised conventions only (ADR-0094). Key, login, session,
+  database, configuration, and history files are never opened, secret-looking
+  lines are dropped as a best effort (the plan shows the count), and unknown
+  file shapes stay behind. Credentials are never imported: abilities and
+  connector platforms are listed for reconnect. Imported automations arrive
+  paused, and a re-run updates only new or changed source items while keeping
+  user edits through a per-workspace manifest (`external_bot_imports`, not
+  exported in `.cowpkg`). The import is local-only; a server-mode device shows
+  the local-runtime note.
 - **No source-size ratchets.** There is no CI check for per-file line caps or
   for type suppressions, so `commands.rs` (≈5.7k lines) and `App.tsx` (≈5.2k)
   grew unchecked. Planned as P4.6 with a split refactor.

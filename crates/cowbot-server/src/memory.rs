@@ -258,6 +258,7 @@ pub async fn add_memory_entry(
             channel_id: body.channel_id.map(ChannelId::new),
             pinned: body.pinned,
             source: cowbot_core::memory::MemorySource::User,
+            source_ref: None,
         })
         .await?;
     Ok((StatusCode::CREATED, Json(save)))
