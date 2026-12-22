@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 
 import {
@@ -9,13 +9,31 @@ import {
   listAutomationRuns,
   listAutomations,
   listChannels,
-  runAutomationNow,
   updateAutomation,
 } from "./api";
+import {
+  retryAutomationDelivery,
+  runAutomationNow,
+  testAutomationPrecheck,
+} from "./apiAutomations";
+import {
+  PLATFORMS,
+  PLATFORM_LABEL,
+  PRESETS,
+  PRESET_LABEL,
+  WEEKDAYS,
+  WEEKDAY_KEYS,
+  blankForm,
+  formFromAutomation,
+  newAutomationFromForm,
+  updateFromForm,
+} from "./automationForm";
+import type { FormState, ScheduleMode } from "./automationForm";
 import { errorMessage } from "./errors";
 import { formatDateTime } from "./format";
 import { useI18n } from "./i18n";
 import type { TranslationKey } from "./i18n/catalog";
+import { AutomationRunHistory } from "./AutomationRunHistory";
 import SelectMenu from "./SelectMenu";
 import { approvalLevelLabel, approvalModes } from "./types";
 import type {
@@ -24,15 +42,11 @@ import type {
   Automation,
   AutomationEventKind,
   AutomationRun,
-  AutomationRunOutcome,
-  AutomationRunTrigger,
   AutomationSchedulePreset,
-  AutomationUpdate,
   Channel,
-  NewAutomation,
+  PrecheckOutcome,
   PresetFields,
 } from "./types";
-import type { IntegrationKind } from "./generated/index";
 
 /**
  * Settings → Automations (ADR-0090).
@@ -41,245 +55,6 @@ import type { IntegrationKind } from "./generated/index";
  * a connector event, or the Run now button. Every run is a root assignment
  * on the assignment tree, so budgets, approvals and history match other work.
  */
-
-type ScheduleMode = "none" | "preset" | "custom";
-
-const PRESETS: AutomationSchedulePreset[] = [
-  "hourly",
-  "daily",
-  "weekdays",
-  "weekly",
-];
-
-const PRESET_LABEL: Record<AutomationSchedulePreset, TranslationKey> = {
-  hourly: "settings.automations.presetHourly",
-  daily: "settings.automations.presetDaily",
-  weekdays: "settings.automations.presetWeekdays",
-  weekly: "settings.automations.presetWeekly",
-};
-
-const WEEKDAYS = [
-  "SU",
-  "MO",
-  "TU",
-  "WE",
-  "TH",
-  "FR",
-  "SA",
-] as const;
-
-const WEEKDAY_KEYS: TranslationKey[] = [
-  "settings.automations.weekdaySun",
-  "settings.automations.weekdayMon",
-  "settings.automations.weekdayTue",
-  "settings.automations.weekdayWed",
-  "settings.automations.weekdayThu",
-  "settings.automations.weekdayFri",
-  "settings.automations.weekdaySat",
-];
-
-const PLATFORMS: IntegrationKind[] = [
-  "mattermost",
-  "telegram",
-  "slack",
-  "feishu",
-];
-
-const PLATFORM_LABEL: Record<IntegrationKind, string> = {
-  mattermost: "Mattermost",
-  telegram: "Telegram",
-  slack: "Slack",
-  feishu: "Feishu",
-};
-
-const OUTCOME_KEYS: Record<AutomationRunOutcome, TranslationKey> = {
-  running: "settings.automations.outcomeRunning",
-  ran: "settings.automations.outcomeRan",
-  failed: "settings.automations.outcomeFailed",
-  skipped_precheck: "settings.automations.outcomeSkippedPrecheck",
-  skipped_budget: "settings.automations.outcomeSkippedBudget",
-  skipped_missed: "settings.automations.outcomeSkippedMissed",
-};
-
-const TRIGGER_KEYS: Record<AutomationRunTrigger, TranslationKey> = {
-  scheduled: "settings.automations.triggerScheduled",
-  event: "settings.automations.triggerEvent",
-  manual: "settings.automations.triggerManual",
-};
-
-/** Build the canonical RRULE for one preset, matching `preset_rrule` in core. */
-function presetExpression(
-  preset: AutomationSchedulePreset,
-  hour: number,
-  minute: number,
-  dayOfWeek: number,
-): string {
-  const h = Math.min(23, Math.max(0, hour));
-  const m = Math.min(59, Math.max(0, minute));
-  switch (preset) {
-    case "hourly":
-      return `FREQ=HOURLY;BYMINUTE=${m}`;
-    case "daily":
-      return `FREQ=DAILY;BYHOUR=${h};BYMINUTE=${m}`;
-    case "weekdays":
-      return `FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;BYHOUR=${h};BYMINUTE=${m}`;
-    case "weekly":
-      return `FREQ=WEEKLY;BYDAY=${WEEKDAYS[Math.min(6, Math.max(0, dayOfWeek))]};BYHOUR=${h};BYMINUTE=${m}`;
-  }
-}
-
-function defaultTimezone(): string {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-  } catch {
-    return "UTC";
-  }
-}
-
-interface FormState {
-  name: string;
-  prompt: string;
-  assignee: string;
-  channelId: string;
-  approvalLevel: ApprovalLevel;
-  scheduleMode: ScheduleMode;
-  preset: AutomationSchedulePreset;
-  hour: number;
-  minute: number;
-  dayOfWeek: number;
-  customExpression: string;
-  timezone: string;
-  eventEnabled: boolean;
-  eventKind: AutomationEventKind;
-  eventPlatform: string;
-  precheckEnabled: boolean;
-  precheckCommand: string;
-  precheckTimeout: number;
-  graceMinutes: number;
-  enabled: boolean;
-}
-
-function blankForm(agentId: string): FormState {
-  return {
-    name: "",
-    prompt: "",
-    assignee: agentId,
-    channelId: "",
-    approvalLevel: "ask",
-    scheduleMode: "preset",
-    preset: "daily",
-    hour: 9,
-    minute: 0,
-    dayOfWeek: 1,
-    customExpression: "",
-    timezone: defaultTimezone(),
-    eventEnabled: false,
-    eventKind: "mention",
-    eventPlatform: "",
-    precheckEnabled: false,
-    precheckCommand: "",
-    precheckTimeout: 60,
-    graceMinutes: 30,
-    enabled: true,
-  };
-}
-
-function formFromAutomation(
-  automation: Automation,
-  presetFields: PresetFields | null,
-  defaultAgent: string,
-): FormState {
-  const schedule = automation.schedule;
-  const event = automation.event ?? null;
-  const precheck = automation.precheck ?? null;
-  return {
-    name: automation.name,
-    prompt: automation.prompt,
-    assignee: automation.assignee || defaultAgent,
-    channelId: automation.channel_id ?? "",
-    approvalLevel: automation.approval_level,
-    // An expression core recognizes as a preset opens with the friendly
-    // fields; anything else opens as a custom expression so saving never
-    // rewrites what the user typed by hand.
-    scheduleMode: schedule === null || schedule === undefined
-      ? "none"
-      : presetFields
-        ? "preset"
-        : "custom",
-    preset: presetFields?.preset ?? "daily",
-    hour: presetFields?.hour ?? 9,
-    minute: presetFields?.minute ?? 0,
-    dayOfWeek: presetFields?.day_of_week ?? 1,
-    customExpression: schedule?.expression ?? "",
-    timezone: schedule?.timezone ?? defaultTimezone(),
-    eventEnabled: event !== null,
-    eventKind: event?.kind ?? "mention",
-    eventPlatform: event?.platform ?? "",
-    precheckEnabled: precheck !== null,
-    precheckCommand: precheck?.command ?? "",
-    precheckTimeout: precheck?.timeout_seconds ?? 60,
-    graceMinutes: automation.missed_run_grace_minutes,
-    enabled: automation.enabled,
-  };
-}
-
-function scheduleFromForm(form: FormState) {
-  if (form.scheduleMode === "none") return null;
-  const expression =
-    form.scheduleMode === "preset"
-      ? presetExpression(form.preset, form.hour, form.minute, form.dayOfWeek)
-      : form.customExpression.trim();
-  if (!expression) return null;
-  return { expression, timezone: form.timezone.trim() || "UTC" };
-}
-
-function eventFromForm(form: FormState) {
-  if (!form.eventEnabled) return null;
-  return {
-    kind: form.eventKind,
-    platform: form.eventPlatform
-      ? (form.eventPlatform as IntegrationKind)
-      : null,
-  };
-}
-
-function precheckFromForm(form: FormState) {
-  if (!form.precheckEnabled || !form.precheckCommand.trim()) return null;
-  return {
-    command: form.precheckCommand.trim(),
-    timeout_seconds: form.precheckTimeout,
-  };
-}
-
-function newAutomationFromForm(form: FormState): NewAutomation {
-  return {
-    name: form.name.trim(),
-    prompt: form.prompt.trim(),
-    assignee: form.assignee,
-    channel_id: form.channelId || null,
-    approval_level: form.approvalLevel,
-    schedule: scheduleFromForm(form),
-    event: eventFromForm(form),
-    precheck: precheckFromForm(form),
-    enabled: form.enabled,
-    missed_run_grace_minutes: form.graceMinutes,
-  };
-}
-
-function updateFromForm(form: FormState): AutomationUpdate {
-  return {
-    name: form.name.trim(),
-    prompt: form.prompt.trim(),
-    assignee: form.assignee,
-    channel_id: form.channelId || null,
-    approval_level: form.approvalLevel,
-    schedule: scheduleFromForm(form),
-    event: eventFromForm(form),
-    precheck: precheckFromForm(form),
-    enabled: form.enabled,
-    missed_run_grace_minutes: form.graceMinutes,
-  };
-}
 
 function scheduleSummary(
   automation: Automation,
@@ -295,10 +70,26 @@ function scheduleSummary(
   }`;
 }
 
-export default function AutomationSettings() {
+type AssigneesState =
+  | { kind: "loading" }
+  | { kind: "loaded"; agents: AgentProfile[] }
+  | { kind: "failed"; error: string };
+
+export default function AutomationSettings({
+  localRuntime,
+  onOpenTask,
+  onOpenTeam,
+}: {
+  localRuntime: boolean;
+  onOpenTask: (taskId: string) => void;
+  onOpenTeam: () => void;
+}) {
   const { t } = useI18n();
+  const windowsShell = localRuntime && /Windows/i.test(navigator.userAgent);
   const [automations, setAutomations] = useState<Automation[] | null>(null);
-  const [agents, setAgents] = useState<AgentProfile[]>([]);
+  const [assignees, setAssignees] = useState<AssigneesState>({
+    kind: "loading",
+  });
   const [channels, setChannels] = useState<Channel[]>([]);
   const [runs, setRuns] = useState<Record<string, AutomationRun[]>>({});
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -307,18 +98,38 @@ export default function AutomationSettings() {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [precheckTest, setPrecheckTest] = useState<{
+    busy: boolean;
+    result: PrecheckOutcome | null;
+    error: string | null;
+  }>({ busy: false, result: null, error: null });
+  const expandedRef = useRef(expanded);
+  expandedRef.current = expanded;
 
-  const refresh = useCallback(async () => {
-    const [listed, agentList, channelList] = await Promise.all([
+  const agents = assignees.kind === "loaded" ? assignees.agents : [];
+  const assigneesLoaded = useRef(false);
+  assigneesLoaded.current = assignees.kind === "loaded";
+
+  const loadAssignees = useCallback(async () => {
+    setAssignees({ kind: "loading" });
+    try {
+      setAssignees({ kind: "loaded", agents: await listAgents() });
+    } catch (err) {
+      setAssignees({ kind: "failed", error: errorMessage(err) });
+    }
+  }, []);
+
+  const refresh = useCallback(async (retryAssignees = false) => {
+    const [listed, channelList] = await Promise.all([
       listAutomations(),
-      listAgents().catch(() => [] as AgentProfile[]),
       listChannels().catch(() => [] as Channel[]),
     ]);
     setAutomations(listed);
-    setAgents(agentList);
     setChannels(channelList);
-    return agentList;
-  }, []);
+    if (retryAssignees || !assigneesLoaded.current) {
+      await loadAssignees();
+    }
+  }, [loadAssignees]);
 
   useEffect(() => {
     let cancelled = false;
@@ -330,17 +141,44 @@ export default function AutomationSettings() {
     };
   }, [refresh]);
 
+  // Poll the expanded history while the local run is still in flight (issue
+  // #374). The local command answers at once with a `running` row; a poll
+  // keeps the row current until a terminal outcome arrives, and the timer is
+  // cleaned up when the panel closes or unmounts.
+  useEffect(() => {
+    if (expanded === null) return;
+    const id = expanded;
+    const active = runs[id]?.some((run) => run.outcome === "running");
+    if (!active) return;
+    let cancelled = false;
+    const timer = window.setInterval(() => {
+      listAutomationRuns(id, 20)
+        .then((listed) => {
+          if (!cancelled) {
+            setRuns((current) => ({ ...current, [id]: listed }));
+          }
+        })
+        .catch(() => {});
+    }, 1500);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [expanded, runs]);
+
   const agentOptions = useMemo(
     () => agents.map((agent) => ({ value: agent.id, label: agent.name })),
     [agents],
   );
 
-  async function loadRuns(id: string) {
+  async function loadRuns(id: string, silent = false) {
     try {
       const listed = await listAutomationRuns(id, 20);
       setRuns((current) => ({ ...current, [id]: listed }));
+      return listed;
     } catch (err) {
-      setError(errorMessage(err));
+      if (!silent) setError(errorMessage(err));
+      return null;
     }
   }
 
@@ -377,10 +215,29 @@ export default function AutomationSettings() {
   function closeForm() {
     setEditingId(null);
     setForm(null);
+    setPrecheckTest({ busy: false, result: null, error: null });
   }
 
   function patch(patchValue: Partial<FormState>) {
     setForm((current) => (current ? { ...current, ...patchValue } : current));
+  }
+
+  async function testPrecheck() {
+    if (!form || !form.precheckCommand.trim()) return;
+    setPrecheckTest({ busy: true, result: null, error: null });
+    try {
+      const result = await testAutomationPrecheck({
+        command: form.precheckCommand.trim(),
+        timeout_seconds: form.precheckTimeout,
+      });
+      setPrecheckTest({ busy: false, result, error: null });
+    } catch (err) {
+      setPrecheckTest({
+        busy: false,
+        result: null,
+        error: errorMessage(err),
+      });
+    }
   }
 
   async function submitForm(event: FormEvent) {
@@ -414,9 +271,27 @@ export default function AutomationSettings() {
       await runAutomationNow(id);
       setNotice(t("settings.automations.runStarted"));
       await refresh();
-      if (expanded === id) await loadRuns(id);
+      const listed = await loadRuns(id, true);
+      if (expandedRef.current !== id && listed !== null) {
+        setExpanded(id);
+      }
     } catch (err) {
       setError(errorMessage(err));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function retryDelivery(automation: Automation, run: AutomationRun) {
+    setError(null);
+    setNotice(null);
+    setBusy(`retry:${run.id}`);
+    try {
+      await retryAutomationDelivery(automation.id, run.id);
+      await loadRuns(automation.id);
+    } catch (err) {
+      setError(errorMessage(err));
+      await loadRuns(automation.id, true);
     } finally {
       setBusy(null);
     }
@@ -649,11 +524,13 @@ export default function AutomationSettings() {
               {t("settings.automations.grace")}
               <input
                 type="number"
-                min={0}
+                min={1}
                 max={10080}
                 value={form.graceMinutes}
                 onChange={(event) =>
-                  patch({ graceMinutes: Number(event.target.value) })
+                  patch({
+                    graceMinutes: Math.max(1, Number(event.target.value) || 1),
+                  })
                 }
               />
             </label>
@@ -717,10 +594,17 @@ export default function AutomationSettings() {
         {form.precheckEnabled ? (
           <>
             <label>
-              {t("settings.automations.precheckCommand")}
+              {t("settings.automations.precheckCommand")}{" "}
+              <code>{localRuntime ? (windowsShell ? "cmd /C" : "sh -c") : `${t("settings.nav.server")} · Windows: cmd /C · Unix: sh -c`}</code>
               <input
                 value={form.precheckCommand}
-                placeholder="git status --porcelain | grep -q ."
+                placeholder={
+                  localRuntime
+                    ? windowsShell
+                      ? "git status --porcelain | findstr . >nul"
+                      : "git status --porcelain | grep -q ."
+                    : "git diff --quiet"
+                }
                 spellCheck={false}
                 onChange={(event) =>
                   patch({ precheckCommand: event.target.value })
@@ -741,6 +625,52 @@ export default function AutomationSettings() {
               />
             </label>
             <p className="settings-hint">{t("settings.automations.precheckHint")}</p>
+            <div className="automation-precheck-test">
+              <button
+                type="button"
+                className="ghost-button"
+                disabled={precheckTest.busy || !form.precheckCommand.trim()}
+                onClick={() => void testPrecheck()}
+              >
+                {precheckTest.busy
+                  ? t("settings.automations.precheckTesting")
+                  : t("settings.automations.precheckTest")}
+              </button>
+              {precheckTest.error ? (
+                <p className="settings-error">{precheckTest.error}</p>
+              ) : null}
+              {precheckTest.result ? (
+                <div className="automation-precheck-result">
+                  <p className="settings-hint">
+                    {precheckTest.result.success
+                      ? t("settings.automations.precheckTestPassed")
+                      : t("settings.automations.precheckTestFailed", {
+                          detail: precheckTest.result.detail,
+                        })}
+                  </p>
+                  <p className="settings-hint">
+                    {t("settings.automations.precheckShell", {
+                      shell: precheckTest.result.shell,
+                    })}
+                    {precheckTest.result.exit_code !== null
+                      ? ` · ${t("settings.automations.precheckExit", {
+                          code: precheckTest.result.exit_code,
+                        })}`
+                      : ""}
+                  </p>
+                  {precheckTest.result.output ? (
+                    <>
+                      <p className="settings-hint">
+                        {t("settings.automations.precheckOutput")}
+                      </p>
+                      <pre className="automation-precheck-output">
+                        {precheckTest.result.output}
+                      </pre>
+                    </>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
           </>
         ) : null}
 
@@ -788,6 +718,30 @@ export default function AutomationSettings() {
         <p className="settings-hint">{t("settings.automations.hint")}</p>
       </div>
 
+      {assignees.kind === "failed" ? (
+        <div className="automation-assignees-state">
+          <p className="settings-error" role="alert">
+            {t("settings.automations.assigneesFailed", {
+              error: assignees.error,
+            })}
+          </p>
+          <button
+            type="button"
+            className="ghost-button"
+            onClick={() => void refresh(true)}
+          >
+            {t("settings.automations.retry")}
+          </button>
+        </div>
+      ) : null}
+      {assignees.kind === "loaded" && agents.length === 0 ? (
+        <div className="automation-assignees-state">
+          <p className="settings-hint">{t("settings.automations.noAgentsHint")}</p>
+          <button type="button" className="ghost-button" onClick={onOpenTeam}>
+            {t("settings.automations.noAgentsAction")}
+          </button>
+        </div>
+      ) : null}
       {error && editingId === null ? (
         <p className="settings-error">
           {t("settings.automations.error", { error })}
@@ -888,28 +842,13 @@ export default function AutomationSettings() {
 
                 {expanded === automation.id ? (
                   <div className="integration-bindings">
-                    {automationRuns === undefined ? null : automationRuns.length ===
-                      0 ? (
-                      <p className="settings-hint">
-                        {t("settings.automations.runsEmpty")}
-                      </p>
-                    ) : (
-                      <ul className="automation-run-list">
-                        {automationRuns.map((run) => (
-                          <li key={run.id} className="automation-run">
-                            <span className={`settings-badge outcome-${run.outcome}`}>
-                              {t(OUTCOME_KEYS[run.outcome])}
-                            </span>
-                            <span className="settings-meta-inline">
-                              {t(TRIGGER_KEYS[run.trigger])} ·{" "}
-                              {formatDateTime(run.scheduled_for)}
-                              {run.task_id ? ` · ${run.task_id}` : ""}
-                              {run.detail ? ` · ${run.detail}` : ""}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
+                    <AutomationRunHistory
+                      automation={automation}
+                      runs={automationRuns}
+                      busy={busy}
+                      onOpenTask={onOpenTask}
+                      onRetry={(item, run) => void retryDelivery(item, run)}
+                    />
                   </div>
                 ) : null}
               </li>
@@ -919,14 +858,21 @@ export default function AutomationSettings() {
       )}
 
       {editingId === null ? (
-        <button
-          type="button"
-          className="primary-button automation-add-button"
-          onClick={openCreate}
-          disabled={agents.length === 0 && automations !== null}
-        >
-          {t("settings.automations.addTitle")}
-        </button>
+        <>
+          <button
+            type="button"
+            className="primary-button automation-add-button"
+            onClick={openCreate}
+            disabled={assignees.kind !== "loaded" || agents.length === 0}
+          >
+            {t("settings.automations.addTitle")}
+          </button>
+          {assignees.kind === "loading" ? (
+            <p className="settings-hint">
+              {t("settings.automations.loadingAssignees")}
+            </p>
+          ) : null}
+        </>
       ) : (
         renderForm()
       )}

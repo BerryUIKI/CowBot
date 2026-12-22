@@ -388,7 +388,7 @@ Phase 3 workstreams (parallel, prioritized with users)
 
 Phase 4 (Orca-derived patterns, [P4 plan](plans/P4-orca-patterns.md)):
 4.1 Automations (first) --> 4.2 Connector authorization --> 4.3 Worktree prep --> 4.4 Session status --> 4.5 External bot import
-4.6 Source ratchets + split refactor (ADR-0095)
+4.6 Source ratchets + split refactor (ADR-0095) --> Bug fixes #367–#378 (ADR-0096)
 ```
 
 Critical path: `cowbot-store` → identity/workspace → orchestration → approvals → desktop UI → packaging. Delaying persistence or approvals blocks most later work.

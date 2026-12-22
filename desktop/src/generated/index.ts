@@ -77,6 +77,7 @@ export type { NewAutomation } from "./NewAutomation";
 export type { Note } from "./Note";
 export type { PendingApproval } from "./PendingApproval";
 export type { PermissionRule } from "./PermissionRule";
+export type { PrecheckOutcome } from "./PrecheckOutcome";
 export type { PresetFields } from "./PresetFields";
 export type { PromptKind } from "./PromptKind";
 export type { PromptMemory } from "./PromptMemory";

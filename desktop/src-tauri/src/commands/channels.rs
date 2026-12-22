@@ -161,7 +161,7 @@ pub async fn register_server(
     });
     config::save(&state.config_path, &config)
         .map_err(|error| format!("failed to write {}: {error}", state.config_path.display()))?;
-    app.restart();
+    restart_if_idle(&app)
 }
 
 /// The signed-in account's wallet and newest ledger rows.

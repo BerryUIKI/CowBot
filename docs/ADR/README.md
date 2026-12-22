@@ -98,6 +98,7 @@ These records accompany the [architecture](../ARCHITECTURE.md). A decision descr
 | [0093](0093-session-lifecycle-status-ui.md) | Session lifecycle and status UI |
 | [0094](0094-external-bot-import.md) | Import an external bot: read-only reader, grouped review plan, paused automations, update manifest |
 | [0095](0095-source-ratchets-and-splits.md) | Source ratchets and the split refactor: per-file line caps, pinned TS suppressions and `any`, pinned Rust allows |
+| [0096](0096-automation-reliability-and-focus-guards.md) | Automation run reliability, delivery retry, precheck testing, profile guards, dialog focus, and recoverable package export |
 
 For a new decision, copy [the template](TEMPLATE.md), assign the next unused four-digit number, and use a descriptive English filename. Discuss it in a linked issue/PR. Record context, alternatives, consequences, and status; do not silently rewrite an accepted decision when direction changes. Add a superseding record and link both records instead.
 

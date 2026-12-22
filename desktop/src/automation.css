@@ -1,0 +1,43 @@
+/* Automation settings follow-up styles, split from styles.css for the source
+   ratchet (ADR-0095). */
+
+/* Views added for automation follow-ups (#374, #375, #376, #367). */
+.automation-precheck-output {
+  max-height: 160px;
+  margin: 4px 0 0;
+  padding: 8px 10px;
+  overflow: auto;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+  color: var(--paper-dim);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.automation-precheck-test,
+.automation-precheck-result,
+.automation-precheck-details,
+.automation-delivery-warning,
+.automation-assignees-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.automation-delivery-warning {
+  flex-basis: 100%;
+}
+
+.automation-run {
+  align-items: flex-start;
+}
+
+.task-link {
+  padding: 0;
+  font-size: inherit;
+}

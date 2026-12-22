@@ -13,6 +13,7 @@ import {
 import { I18nProvider } from "./i18n";
 import { UiPreferencesProvider } from "./uiPreferences";
 import "./styles.css";
+import "./automation.css";
 
 // Paint the cached skin before the first render so a restart into a light skin
 // never flashes the dark fallback. `index.html` already set the mode attributes;

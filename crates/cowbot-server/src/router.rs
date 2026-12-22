@@ -273,6 +273,14 @@ pub fn app(state: AppState) -> Router {
             "/api/v1/workspaces/{workspace_id}/automations/{automation_id}/run",
             post(automations_api::run_now),
         )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/automations/{automation_id}/runs/{run_id}/retry",
+            post(automations_api::retry_delivery),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/automations/precheck",
+            post(automations_api::test_precheck),
+        )
         .route("/api/v1/tasks/{task_id}", get(tasks::get_task))
         .route("/api/v1/tasks/{task_id}/cancel", post(tasks::cancel_task))
         .route("/api/v1/tasks/{task_id}/archive", post(tasks::archive_task))

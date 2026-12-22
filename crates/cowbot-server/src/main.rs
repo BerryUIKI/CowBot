@@ -38,6 +38,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let store = Store::connect(&config.database).await?;
     store.migrate().await?;
+    // A run row still marked `running` belongs to a process that exited before
+    // finishing it; left alone it holds the history on Running forever (#370).
+    match store.finish_interrupted_automation_runs().await {
+        Ok(0) => {}
+        Ok(failed) => tracing::info!(failed, "Marked interrupted automation runs as failed"),
+        Err(error) => tracing::warn!(%error, "Could not reconcile interrupted automation runs"),
+    }
 
     // Expire approvals a previous process left pending. The desktop does this on
     // open and the server never did, so a row whose waiting turn died stayed

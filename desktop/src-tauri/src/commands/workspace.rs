@@ -1,5 +1,6 @@
 //! Command group extracted from `commands.rs` (ADR-0095).
 
+use super::package_file::replace_package_file;
 use super::*;
 
 /// Read another bot application's folder and return its grouped review plan
@@ -43,6 +44,11 @@ pub async fn apply_external_bot(
 }
 
 /// Export the current workspace as a `.cowpkg` package.
+///
+/// The bytes land in a temporary sibling first. An existing package is moved
+/// aside (not deleted) before the rename; if that rename fails, the original
+/// bytes are restored, so a failed replacement never destroys the previous
+/// backup (issue #378).
 #[tauri::command]
 pub async fn export_workspace(state: Session, path: String) -> Result<String, String> {
     let path = package_output_path(&path)?;
@@ -50,19 +56,8 @@ pub async fn export_workspace(state: Session, path: String) -> Result<String, St
         .export_workspace()
         .await
         .map_err(|error| error.to_string())?;
-
-    let temporary = path.with_extension("cowpkg.tmp");
-    std::fs::write(&temporary, &bytes)
-        .map_err(|error| format!("failed to write {}: {error}", temporary.display()))?;
-    if path.exists() {
-        std::fs::remove_file(&path)
-            .map_err(|error| format!("failed to replace {}: {error}", path.display()))?;
-    }
-    if let Err(error) = std::fs::rename(&temporary, &path) {
-        let _ = std::fs::remove_file(&temporary);
-        return Err(format!("failed to write {}: {error}", path.display()));
-    }
-
+    replace_package_file(&path, &bytes, |from, to| std::fs::rename(from, to))
+        .map_err(|error| error.to_string())?;
     Ok(path.display().to_string())
 }
 
@@ -127,7 +122,7 @@ pub async fn import_workspace(state: Session, app: AppHandle, path: String) -> R
         return Ok(());
     }
 
-    app.restart();
+    restart_if_idle(&app)
 }
 
 /// Create a new empty workspace database and restart into it.
@@ -177,5 +172,5 @@ pub async fn create_workspace(state: Session, app: AppHandle, name: String) -> R
         return Ok(());
     }
 
-    app.restart();
+    restart_if_idle(&app)
 }

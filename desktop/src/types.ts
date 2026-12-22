@@ -32,9 +32,9 @@ import type {
   ToolCallRecord,
   Workspace,
   RoutingMode,
+  TaskSource,
 } from "./generated/index";
-
-import type { TaskSource } from "./generated/TaskSource";
+export type { PrecheckOutcome } from "./generated/index";
 import { t, type TranslationKey } from "./i18n/catalog";
 
 

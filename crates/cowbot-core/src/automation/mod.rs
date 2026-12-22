@@ -28,10 +28,27 @@ use crate::task::TaskId;
 pub const DEFAULT_PRECHECK_TIMEOUT_SECONDS: u32 = 60;
 /// Default missed-run grace, in minutes.
 pub const DEFAULT_MISSED_RUN_GRACE_MINUTES: u32 = 30;
+/// Shortest accepted missed-run grace, in minutes.
+///
+/// A ticker polls on an interval (30 s in the desktop and server), so a zero
+/// grace would record every occurrence as missed whenever a poll lands even a
+/// moment after the scheduled time (issue #373).
+pub const MIN_MISSED_RUN_GRACE_MINUTES: u32 = 1;
 /// Longest accepted missed-run grace, in minutes (seven days).
 pub const MAX_MISSED_RUN_GRACE_MINUTES: u32 = 7 * 24 * 60;
 /// Longest accepted precheck timeout, in seconds (one hour).
 pub const MAX_PRECHECK_TIMEOUT_SECONDS: u32 = 3600;
+/// The host shell a precheck runs in, as the settings screen names it.
+///
+/// Kept as one function so the engine and the interface never disagree about
+/// which shell actually executes the command (issue #367).
+pub fn precheck_shell_label() -> &'static str {
+    if cfg!(windows) {
+        "cmd /C"
+    } else {
+        "sh -c"
+    }
+}
 /// Longest accepted automation name, in characters.
 pub const MAX_AUTOMATION_NAME_CHARS: usize = 80;
 /// Longest accepted prompt, in characters.
@@ -420,6 +437,11 @@ fn validate_prompt(prompt: &str) -> CowResult<String> {
 }
 
 fn validate_grace(minutes: u32) -> CowResult<()> {
+    if minutes < MIN_MISSED_RUN_GRACE_MINUTES {
+        return Err(CowError::Config(format!(
+            "missed-run grace must be at least {MIN_MISSED_RUN_GRACE_MINUTES} minute"
+        )));
+    }
     if minutes > MAX_MISSED_RUN_GRACE_MINUTES {
         return Err(CowError::Config(format!(
             "missed-run grace is limited to {MAX_MISSED_RUN_GRACE_MINUTES} minutes"
@@ -515,6 +537,19 @@ impl AutomationRunOutcome {
 }
 
 #[cfg_attr(feature = "bindings", derive(ts_rs::TS), ts(export))]
+/// The outcome of a precheck-only test (issue #367).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PrecheckOutcome {
+    pub success: bool,
+    pub exit_code: Option<i32>,
+    pub timed_out: bool,
+    pub output: Option<String>,
+    pub detail: String,
+    /// The shell that executed the command (`cmd /C` or `sh -c`).
+    pub shell: String,
+}
+
+#[cfg_attr(feature = "bindings", derive(ts_rs::TS), ts(export))]
 /// One attempt of an automation, scheduled, event-triggered, or manual.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AutomationRun {
@@ -537,6 +572,11 @@ pub struct AutomationRun {
     /// Bounded tail of the precheck's combined output.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub precheck_output: Option<String>,
+    /// Why the post-run channel delivery failed, when executing the task
+    /// succeeded but posting its output did not (issue #375). `None` means no
+    /// channel was configured, the output was empty, or delivery succeeded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delivery_error: Option<String>,
     pub started_at: DateTime<Utc>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub finished_at: Option<DateTime<Utc>>,
@@ -559,9 +599,22 @@ impl AutomationRun {
             detail: None,
             precheck_exit_code: None,
             precheck_output: None,
+            delivery_error: None,
             started_at: now,
             finished_at: None,
         }
+    }
+
+    /// Whether execution succeeded but posting its output failed.
+    pub fn delivery_failed(&self) -> bool {
+        self.delivery_error.is_some()
+    }
+
+    /// The channel message id recorded once a retry delivered the output.
+    pub fn delivered_message_id(&self) -> Option<&str> {
+        self.detail
+            .as_deref()
+            .and_then(|detail| detail.strip_prefix("delivered to channel as message "))
     }
 
     /// Whether this run's attempt did not enqueue work.
@@ -621,6 +674,14 @@ mod tests {
         let mut huge_grace = sample();
         huge_grace.missed_run_grace_minutes = MAX_MISSED_RUN_GRACE_MINUTES + 1;
         assert!(huge_grace.validate().is_err());
+
+        let mut zero_grace = sample();
+        zero_grace.missed_run_grace_minutes = 0;
+        let error = zero_grace.validate().unwrap_err().to_string();
+        assert!(error.contains("at least 1 minute"), "{error}");
+        let mut min_grace = sample();
+        min_grace.missed_run_grace_minutes = MIN_MISSED_RUN_GRACE_MINUTES;
+        assert!(min_grace.validate().is_ok());
     }
 
     #[test]

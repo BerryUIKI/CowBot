@@ -1,4 +1,11 @@
-import { Fragment, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import {
+  Fragment,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
 
 export interface SelectOption {
   value: string;
@@ -34,6 +41,9 @@ export default function SelectMenu({
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const rootRef = useRef<HTMLDivElement>(null);
+  const activeRef = useRef<HTMLLIElement | null>(null);
+  const menuId = useId();
+  const optionId = (index: number) => `${menuId}-option-${index}`;
 
   const selected = options.find((option) => option.value === value);
 
@@ -45,6 +55,12 @@ export default function SelectMenu({
     document.addEventListener("mousedown", onPointer);
     return () => document.removeEventListener("mousedown", onPointer);
   }, [open]);
+
+  // Keep the keyboard-active option visible in the scrollable popup (#377).
+  useEffect(() => {
+    if (!open) return;
+    activeRef.current?.scrollIntoView({ block: "nearest" });
+  }, [open, active]);
 
   function openMenu() {
     const index = options.findIndex((option) => option.value === value);
@@ -73,6 +89,8 @@ export default function SelectMenu({
     if (event.key === "Escape") {
       event.preventDefault();
       setOpen(false);
+    } else if (event.key === "Tab") {
+      setOpen(false);
     } else if (event.key === "ArrowDown") {
       event.preventDefault();
       setActive((index) => Math.min(index + 1, options.length - 1));
@@ -92,12 +110,20 @@ export default function SelectMenu({
     <div
       className={`select-menu${className ? ` ${className}` : ""}`}
       ref={rootRef}
+      onBlur={(event) => {
+        // Close the popup when focus leaves the menu entirely (#377).
+        if (!rootRef.current?.contains(event.relatedTarget as Node | null)) {
+          setOpen(false);
+        }
+      }}
     >
       <button
         type="button"
         className="select-trigger"
         aria-haspopup="listbox"
         aria-expanded={open}
+        aria-controls={open ? `${menuId}-listbox` : undefined}
+        aria-activedescendant={open ? optionId(active) : undefined}
         aria-label={ariaLabel}
         disabled={disabled}
         onClick={() => (open ? setOpen(false) : openMenu())}
@@ -117,7 +143,12 @@ export default function SelectMenu({
       </button>
 
       {open ? (
-        <ul className="select-popup" role="listbox" aria-label={ariaLabel}>
+        <ul
+          className="select-popup"
+          id={`${menuId}-listbox`}
+          role="listbox"
+          aria-label={ariaLabel}
+        >
           {options.map((option, index) => {
             const heading = option.group !== lastGroup ? option.group : undefined;
             lastGroup = option.group;
@@ -130,7 +161,9 @@ export default function SelectMenu({
                 ) : null}
                 <li
                   role="option"
+                  id={optionId(index)}
                   aria-selected={option.value === value}
+                  ref={index === active ? activeRef : undefined}
                   className={`select-option${
                     index === active ? " is-active" : ""
                   }${option.value === value ? " is-selected" : ""}`}
