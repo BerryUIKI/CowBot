@@ -20,7 +20,7 @@ Start with the root [README](../README.md) for implemented functionality and a r
 | Group conversations and routing (implemented) | [M3 group conversations and routing plan](plans/M3-group-conversations-and-routing.md) and [ADR-0032](ADR/0032-group-conversations-and-routing.md) |
 | Agent memory and shared notes (implemented) | [M4 agent memory and shared notes plan](plans/M4-agent-memory-and-shared-notes.md) and [ADR-0033](ADR/0033-agent-memory-and-shared-notes.md) |
 | Planned projects and product structure | [M6 project plan](plans/M6-projects-and-product-structure.md) |
-| Planned Orca-derived patterns | [P4 plan](plans/P4-orca-patterns.md) (automations, connector authorization, worktree preparation, session status UI, external bot import, source ratchets) |
+| Orca-derived patterns | [P4 plan](plans/P4-orca-patterns.md) (automations, connector authorization, worktree preparation, session status UI, external bot import, source ratchets) |
 
 ## Reading design documents
 

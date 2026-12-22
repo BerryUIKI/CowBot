@@ -19,7 +19,7 @@ Permission modes (Auto / Manual / Accept edits / Plan / Bypass permissions) are 
 
 ## Development Commands
 
-CI (`.github/workflows/ci.yml`) runs every command below with `--locked`; match it locally.
+CI (`.github/workflows/ci.yml`) runs every command below with `--locked`; match it locally. The workspace job also runs `node desktop/scripts/check-ratchets.mjs` (source line caps and suppression pins, ADR-0095; also `pnpm run check:ratchets` from `desktop/`): CI fails when a tracked source file exceeds its cap in `ratchets.json` (1,000 lines by default), a TypeScript suppression or explicit `any` appears, or the Rust `#[allow(...)]` count changes.
 
 ### Workspace (Rust)
 
@@ -145,7 +145,7 @@ Changing a boundary means changing an ADR first — read `docs/ARCHITECTURE.md` 
 - **The frontend never touches SQLite or `cowbot-service`.** All desktop access goes through Tauri commands wrapping `Client`; API keys never cross back to the frontend.
 - **The server never learns adapters by name** — it asks the registry.
 - **Tests must be deterministic**: no live APIs, no secrets. Fakes live beside the shared layer (e.g. the fake adapter in `cowbot-integrations`).
-- **A new capability lands with an ADR** (`docs/ADR/0095-...` is next, 0001–0094 exist) and updates `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, and `docs/LIMITATIONS.md` where affected.
+- **A new capability lands with an ADR** (`docs/ADR/0096-...` is next, 0001–0095 exist) and updates `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, and `docs/LIMITATIONS.md` where affected.
 
 ## Desktop App
 
@@ -173,6 +173,8 @@ Worktree environment preparation (P4.3, ADR-0092) is implemented: migration `002
 Session lifecycle and status UI (P4.4, ADR-0093) is implemented: `cowbot-core::session_status` derives one status per session (`working`, `needs_you`, `done`, `blocked`, `idle`) from existing turn, assignment, approval, and message rows with shared event helpers; device-local read markers and per-session/per-workspace mutes live in `session-state.json` beside `config.json` (no migration; next remains `0027`) through Tauri commands (`get_session_status`, `list_session_statuses`, `mark_session_read`, `mark_session_unread`, `set_session_muted`, `get_workspace_muted`, `set_workspace_muted`). The notifier forwards partial `cowbot-session-status` events, skips muted sessions/tasks, adds agent channel replies, and honors `notifications_sound` (`default`/`silent`/`ping`/`pop`/`chime`); the desktop adds sidebar/header/inspector status glyphs (only `needs_you` tinted), an unread bell with mark-unread, mute actions, a Session board view, and Settings → General sound and workspace-mute controls across all 13 locales.
 External bot import (P4.5, ADR-0094) is implemented: `cowbot-core::external_bot` classifies paths (key, login, session, database, config, and history files are never opened), parses persona, memory notes, skills, schedules, and abilities (credential names only, never values), drops secret-looking lines from imported text, and computes source and imported fingerprints; `ExternalBotService` in `cowbot-service` scans a folder read-only (bounded, sorted, no symlink or vendor dirs), builds a plan grouped **Comes over** / **Changes** / **Stays behind** with a reconnect list, and on confirm writes the agent, memory entries (`MemorySource::Imported`), and paused automations (`enabled: false`, `Ask` approval) and records the manifest in migration `0027_external_bot_imports.sql` so a re-run offers Update that adds only new or changed items and keeps user edits. It is local-only: `LocalClient::preview_external_bot`/`apply_external_bot`, Tauri commands of the same names, `cowbot import-bot --folder <dir> [--apply]`, and Settings → Team (`ExternalBotImport.tsx`) in all 13 locales.
 
+Source ratchets and the split refactor (P4.6, ADR-0095) are implemented: `ratchets.json` pins per-file line caps (1,000 default) and counts (zero TypeScript suppressions and explicit `any` annotations, 22 Rust `#[allow(...)]`), checked by `desktop/scripts/check-ratchets.mjs` in the workspace CI job and `pnpm run check:ratchets`. The hot files were split as pure moves: Tauri `commands.rs` into 18 domain submodules plus `tests`; Tauri `config.rs` into `providers`/`projects`/`tests`; `conversations.rs` into `compact`/`prompt`/`router`/`reply`/`group`/`tests`; `tests/conversations.rs` into `.inc` parts; `cowbot-client` `local.rs` into `local/client.rs`/`local/tests.rs` and `remote.rs` into `remote/connection.rs`/`remote/wire.rs`; `App.tsx` into `AppSidebar`, `AppChatView`, `AppTasksView`, `AppOverlays`, `appShell.ts`, and `appHelpers.tsx`. The next migration is `0028`.
+
 Connector authorization and attribution (P4.2, ADR-0091) are implemented: migration `0025_connector_authorization_attribution.sql` adds per-binding `integration_askers` and `tasks.asked_by`; `inbound::ingest` checks the binding's asker list (the workspace owner plus listed members) before provisioning, downloading attachments, or posting, and an outside sender releases the claim, writes an `integration.ask_refused` audit row, and receives the shared private refusal note (`Integration::deliver_private`, with a conversation fallback on every adapter). Non-owner bridge senders record `asked by <name> via <Connector>` on channel/conversation tasks, connector-event automation tasks, approval audit targets, and IM approval cards; IM approval cards and decisions require the requester to be on the binding's asker list. `ConnectorEvent` and the platform prompt carry the bridge external-content rules (also in `remember` and memory extraction). Server routes `GET/PUT .../bindings/{external}/askers` and `POST/DELETE .../askers/{member_id}` are mirrored through `cowbot-client`, Tauri commands, `IntegrationSettings.tsx`, and the new read-only Settings → Security page.
 
 **Known gaps** (do not assume these exist):
@@ -193,6 +195,6 @@ Connector authorization and attribution (P4.2, ADR-0091) are implemented: migrat
 ## Documentation Map
 
 - `docs/PRD.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, `docs/USER_GUIDE.md`, `docs/DEVELOPMENT.md`, `docs/LIMITATIONS.md`, `docs/PROVIDER_CAPABILITIES.md`, `docs/SERVER.md`, `docs/COLLABORATION.md`, `SECURITY.md`
-- `docs/ADR/` — 0001–0094, indexed in `docs/ADR/README.md`; `TEMPLATE.md` for new records. **Read the relevant ADR before changing an established boundary.**
+- `docs/ADR/` — 0001–0095, indexed in `docs/ADR/README.md`; `TEMPLATE.md` for new records. **Read the relevant ADR before changing an established boundary.**
 - `docs/plans/` — M1 usage accounting, M2 conversations and context, M3 group conversations and routing, M4 agent memory and shared notes, M6 projects and product structure, plus the IM integration and server-turn plans
 - `docs/TEMPLATE_FORMAT.md`, `docs/PACKAGE_FORMAT.md`, `docs/REFERENCES.md`, `docs/releases/`

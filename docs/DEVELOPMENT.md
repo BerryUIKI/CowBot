@@ -33,11 +33,14 @@ Review [architecture](ARCHITECTURE.md), [ADRs](ADR/README.md), and [template for
 ## Verification
 
 ```sh
+node desktop/scripts/check-ratchets.mjs
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 cargo doc --workspace --no-deps --locked
 ```
+
+`check-ratchets.mjs` (also `pnpm run check:ratchets` from `desktop/`) reads `ratchets.json` at the repository root and fails when a tracked source file passes its line cap (1,000 lines by default) or when the count of TypeScript suppressions, explicit `any` annotations, or Rust `#[allow(...)]` attributes moves away from its pin (ADR-0095). Lower a cap after splitting a file; do not raise one to let new code in.
 
 Use focused tests such as `cargo test -p cowbot-service` while iterating; run workspace gates for code PRs. Add regression coverage for changed behavior, including persistence, approval rejection/timeouts, and reconciliation where relevant. Keep tests deterministic and free of live API dependencies and secrets. Documentation-only changes should check links, examples, status claims, and SVG rendering.
 

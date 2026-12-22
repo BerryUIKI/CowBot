@@ -1,6 +1,6 @@
 # P4 — Orca-derived patterns
 
-- Status: In progress (P4.1 implemented, ADR-0090; P4.2 implemented, ADR-0091; P4.3 implemented, ADR-0092; P4.4 implemented, ADR-0093; P4.5 implemented, ADR-0094)
+- Status: Complete (P4.1 implemented, ADR-0090; P4.2 implemented, ADR-0091; P4.3 implemented, ADR-0092; P4.4 implemented, ADR-0093; P4.5 implemented, ADR-0094; P4.6 implemented, ADR-0095)
 - Date: 2026-12-15
 - Related: [ADR-0031](../ADR/0031-task-worktrees-and-background-cards.md),
   [ADR-0056](../ADR/0056-im-integrations.md),
@@ -10,7 +10,7 @@
   [ADR-0086](../ADR/0086-delegation-runs-on-the-assignment-tree.md),
   [REFERENCES §5 (Orca)](../REFERENCES.md#5-orca),
   [ROADMAP 6.3](../ROADMAP.md#63-orca-derived-patterns-planned-not-started)
-- Follow-ups: ADR for each stream when it lands (next unused number is 0095)
+- Follow-ups: ADR for each stream when it lands (next unused number is 0096)
 
 ## Goal
 
@@ -45,10 +45,13 @@ deliberately not copied.
 | P4.3 ✅ | Worktree environment preparation | ADR-0031 / ADR-0092 | A worktree starts ready to work: shared dependency dirs, included ignored files, setup and status |
 | P4.4 ✅ | Session lifecycle and status UI | ADR-0041 / 0065 / 0093 | One derived status (working, needs you, done, idle, blocked) across sidebar, inspector, and notifications |
 | P4.5 ✅ | Import an external bot | P4.1, P4.2 | A read-only reader proposes a grouped plan; the user confirms before anything is created |
-| P4.6 | Source ratchets and split refactor | — (lands with P4.1's first PR) | CI fails on a file past its line cap or a new suppression; hot files are split under the cap |
+| P4.6 ✅ | Source ratchets and split refactor | — (landed after P4.1–P4.5) | CI fails on a file past its line cap or a new suppression; hot files are split under the cap |
 
-P4.6 is small and rides with the first P4.1 PR so every later stream starts
-under the caps.
+P4.6 landed after P4.1–P4.5 (ADR-0095): `desktop/scripts/check-ratchets.mjs`
+with `ratchets.json` runs in CI, the hot files (`commands.rs`, `App.tsx`,
+service conversations, both client implementations, Tauri `config.rs`) are
+split, and the remaining over-1,000-line files carry individual caps in
+`ratchets.json` until later splits.
 
 ---
 
@@ -217,3 +220,16 @@ and zero `any` uses in `desktop/src` today.
   with tests unchanged, then the caps are lowered to the new sizes.
 - Not copied: Orca's large set of custom lint rules and performance audits;
   only the source-budget and suppression ratchets are adopted.
+
+**Done (ADR-0095):** `desktop/scripts/check-ratchets.mjs` reads
+`ratchets.json` (default line cap 1,000, per-file caps, pins: zero
+`@ts-nocheck`/suppression comments, zero explicit `any` annotations, 22 Rust
+`#[allow(...)]`) and runs in the workspace CI job and as
+`pnpm run check:ratchets`. `commands.rs` split into 18 domain submodules plus
+`tests`; `config.rs` into `providers`/`projects`/`tests`; `conversations.rs`
+into `compact`/`prompt`/`router`/`reply`/`group`/`tests`; the conversation
+integration test into `.inc` parts; `local.rs` into `local/client.rs` and
+`local/tests.rs`; `remote.rs` into `remote/connection.rs` and
+`remote/wire.rs`; `App.tsx` extracted `AppSidebar`, `AppChatView`,
+`AppTasksView`, `AppOverlays`, `appShell.ts`, and `appHelpers.tsx`. Each split
+is a pure move with tests unchanged, and the caps are the post-split sizes.
