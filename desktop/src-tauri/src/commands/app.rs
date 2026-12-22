@@ -100,10 +100,18 @@ pub(crate) async fn open_workspace(
     }
 }
 
-/// Close the app from the startup screen.
+/// Quit the app, unless work is in flight in some window.
+///
+/// Returns `false` when a crew run, a channel reply, or an automation in any
+/// window is still running, so the frontend can confirm before forcing it.
+/// `force` skips that check and ends the process as it stands.
 #[tauri::command]
-pub fn quit_app(app: AppHandle) {
+pub fn quit_app(app: AppHandle, force: Option<bool>) -> bool {
+    if !force.unwrap_or(false) && crate::shell::work_in_flight(&app) {
+        return false;
+    }
     app.exit(0);
+    true
 }
 
 /// Set the tray menu's labels to the interface language.
@@ -201,7 +209,7 @@ pub fn set_database_directory(
     config.active_workspace_database = None;
     config::save(&state.config_path, &config)
         .map_err(|error| format!("failed to write {}: {error}", state.config_path.display()))?;
-    app.restart();
+    restart_if_idle(&app)
 }
 
 #[tauri::command]
@@ -399,81 +407,6 @@ pub fn export_skin_file(state: Session, id: String, path: String) -> Result<(), 
 
 /// Restart the app so an installed update takes effect.
 #[tauri::command]
-pub fn restart_app(app: AppHandle) {
-    app.restart();
-}
-
-/// One workspace database offered by the desktop switcher.
-#[derive(Debug, Clone, Serialize)]
-pub struct WorkspaceView {
-    pub database: String,
-    pub name: String,
-    pub active: bool,
-    pub available: bool,
-}
-
-pub(crate) fn ensure_no_running_tasks(state: &WindowSession) -> Result<(), String> {
-    let running = state.running.lock();
-    if !running.is_empty() {
-        return Err("Wait for running tasks to finish before changing workspaces.".to_string());
-    }
-    drop(running);
-
-    let replies = state.replies.lock();
-    if replies.is_empty() {
-        Ok(())
-    } else {
-        Err(
-            "Wait for agents to finish answering in channels before changing workspaces."
-                .to_string(),
-        )
-    }
-}
-
-/// A server connection as the settings view sees it.
-///
-/// The token never crosses this boundary; the view only learns which account
-/// and workspace are connected, so a screenshot or a log of the settings page
-/// cannot leak a session.
-#[derive(Debug, Clone, Serialize)]
-pub struct ServerView {
-    /// `local` or `server`: which backend this device opens.
-    pub mode: String,
-    /// Absolute origin of the saved connection, when one exists.
-    pub base_url: Option<String>,
-    /// Account that signed in, when one did.
-    pub email: Option<String>,
-    /// Workspace this device is bound to on that server.
-    pub workspace_id: Option<String>,
-    pub workspace_name: Option<String>,
-    /// The account's wallet on the connected server, so Settings → Server can
-    /// show it without a second call (ADR-0077).
-    pub credit: Option<cowbot_client::CreditView>,
-}
-
-pub(crate) fn server_view(config: &config::AppConfig) -> ServerView {
-    ServerView {
-        mode: backend_name(config.backend).to_string(),
-        base_url: config.server.as_ref().map(|saved| saved.base_url.clone()),
-        email: config.server.as_ref().map(|saved| saved.email.clone()),
-        workspace_id: config
-            .server
-            .as_ref()
-            .map(|saved| saved.workspace_id.clone()),
-        workspace_name: config
-            .server
-            .as_ref()
-            .map(|saved| saved.workspace_name.clone()),
-        // Filled by `get_server_settings` from the live client; the saved
-        // configuration holds no money figure that could go stale.
-        credit: None,
-    }
-}
-
-/// The stored name of a backend mode, as the frontend sees it.
-pub(crate) fn backend_name(backend: config::BackendMode) -> &'static str {
-    match backend {
-        config::BackendMode::Local => "local",
-        config::BackendMode::Server => "server",
-    }
+pub fn restart_app(app: AppHandle) -> Result<(), String> {
+    restart_if_idle(&app)
 }

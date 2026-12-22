@@ -116,18 +116,11 @@ pub fn run() {
             let label = window.label().to_string();
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if label != sessions::MAIN_LABEL {
-                    let busy = window
-                        .app_handle()
-                        .try_state::<sessions::Sessions>()
-                        .and_then(|sessions| sessions.get(&label))
-                        .map(|session| session.work_in_flight())
-                        .unwrap_or(false);
-                    if busy {
-                        api.prevent_close();
-                        return;
-                    }
                     if let Some(sessions) = window.app_handle().try_state::<sessions::Sessions>() {
-                        sessions.close(&label);
+                        if !sessions.close_if_idle(&label) {
+                            api.prevent_close();
+                            return;
+                        }
                         sessions::forget_secondary_window(sessions.paths(), &label);
                     }
                     return;
@@ -140,7 +133,7 @@ pub fn run() {
                     shell::CloseAction::Hide => {
                         let _ = window.hide();
                     }
-                    shell::CloseAction::Exit => window.app_handle().exit(0),
+                    shell::CloseAction::Exit => shell::quit(window.app_handle()),
                 }
             }
         })
@@ -221,6 +214,8 @@ pub fn run() {
             commands::delete_automation,
             commands::list_automation_runs,
             commands::run_automation_now,
+            commands::retry_automation_delivery,
+            commands::test_automation_precheck,
             commands::list_integrations,
             commands::create_integration,
             commands::revoke_integration,
@@ -579,6 +574,10 @@ pub(crate) async fn finish(app: &tauri::AppHandle) -> Result<(), String> {
         eprintln!("warning: failed to create the default main agent: {error}");
     }
 
+    client
+        .reconcile_automation_runs()
+        .await
+        .map_err(|error| error.to_string())?;
     // Worktrees whose folders disappeared are reported as missing, and each
     // registered project drops stale git worktree entries.
     if let Err(error) = client.reconcile_worktrees().await {
@@ -638,51 +637,37 @@ pub(crate) async fn finish(app: &tauri::AppHandle) -> Result<(), String> {
     // open one is logged rather than shown as a startup question: the main
     // workspace is open, and this launch is usable without that window.
     if config.open_profiles_in_windows {
-        open_known_profile_windows(app, &config);
+        open_known_profile_windows(app, &config).await;
     }
     Ok(())
 }
 
 /// Reopen the profile windows the previous launch recorded.
 ///
-/// Each profile is opened on a background task and its window is then created on
-/// the main thread, so a slow database never stalls the main window's first
-/// paint. `finish` runs before the event loop, and a queued main-thread call is
-/// picked up as soon as the loop starts, which is also the earliest a window can
-/// safely be created.
-///
+/// Reserve the startup labels before the frontend can request another open.
+/// Build webviews from an async task, just like interactive profile opens.
 /// A profile that cannot be opened is dropped from the remembered list: keeping
 /// it would fail the same way on every launch.
-fn open_known_profile_windows(app: &tauri::AppHandle, config: &config::AppConfig) {
+async fn open_known_profile_windows(app: &tauri::AppHandle, config: &config::AppConfig) {
     let sessions = app.state::<sessions::Sessions>();
     let remembered = sessions::restorable_secondaries(config, sessions.paths());
     if remembered.is_empty() {
         return;
     }
+    let opening = sessions.opening.clone().lock_owned().await;
     let handle = app.clone();
     tauri::async_runtime::spawn(async move {
+        let _opening = opening;
         for entry in remembered {
-            let paths = {
+            if let Err(error) =
+                commands::open_profile_locked(&handle, entry.database.clone(), Some(&entry)).await
+            {
+                eprintln!(
+                    "warning: profile window '{}' was not reopened: {error}",
+                    entry.label
+                );
                 let sessions = handle.state::<sessions::Sessions>();
-                commands::device_paths(&sessions)
-            };
-            match sessions::build_local_session(&paths, &entry.database).await {
-                Ok(session) => {
-                    let title = commands::session_title(&session, &entry.database).await;
-                    let session = handle
-                        .state::<sessions::Sessions>()
-                        .install(&entry.label, session);
-                    sessions::install_window_tasks(&handle, &entry.label, session);
-                    commands::show_profile_window(&handle, &entry, &title);
-                }
-                Err(error) => {
-                    eprintln!(
-                        "warning: profile window '{}' was not reopened: {error}",
-                        entry.label
-                    );
-                    let sessions = handle.state::<sessions::Sessions>();
-                    sessions::forget_secondary_window(sessions.paths(), &entry.label);
-                }
+                sessions::forget_secondary_window(sessions.paths(), &entry.label);
             }
         }
     });

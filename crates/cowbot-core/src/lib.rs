@@ -42,8 +42,8 @@ pub use audit::{AuditEvent, AuditSource};
 pub use automation::{
     Automation, AutomationEventKind, AutomationEventTrigger, AutomationId, AutomationPrecheck,
     AutomationRun, AutomationRunId, AutomationRunOutcome, AutomationRunTrigger, AutomationSchedule,
-    AutomationSchedulePreset, AutomationUpdate, NewAutomation, DEFAULT_MISSED_RUN_GRACE_MINUTES,
-    DEFAULT_PRECHECK_TIMEOUT_SECONDS,
+    AutomationSchedulePreset, AutomationUpdate, NewAutomation, PrecheckOutcome,
+    DEFAULT_MISSED_RUN_GRACE_MINUTES, DEFAULT_PRECHECK_TIMEOUT_SECONDS,
 };
 pub use avatar::{
     normalize_avatar, normalize_display_name, normalize_email, MAX_AVATAR_BYTES, MAX_DISPLAY_NAME,

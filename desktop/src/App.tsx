@@ -2879,6 +2879,7 @@ export default function App() {
     setView("chat");
   }
 
+  const openTeamSettings = () => setSettingsSection("team");
   function openTask(taskId: string) {
     setView("chat");
     setCreatingTask(false);
@@ -3078,13 +3079,10 @@ export default function App() {
   /// entry is the deliberate way to end it anyway. The window's × only hides
   /// CowBot (ADR-0064).
   async function handleQuit() {
-    if (
-      (runningTasks.size > 0 || pendingReply !== null) &&
-      !window.confirm(t("app.confirm.quitRunning"))
-    ) {
-      return;
+    const busy = runningTasks.size > 0 || pendingReply !== null;
+    if ((busy || !(await quitApp())) && window.confirm(t("app.confirm.quitRunning"))) {
+      await quitApp(true);
     }
-    await quitApp();
   }
 
   async function handleRunTask(
@@ -3700,6 +3698,8 @@ export default function App() {
               refreshTasks().catch((err) => setError(errorMessage(err)));
             }}
             onOpenLanguage={() => setLanguageOpen(true)}
+            onOpenTask={openTask}
+            onOpenTeam={openTeamSettings}
           />
         )}
       </main>

@@ -10,8 +10,10 @@ use cowbot_core::agent::{AgentId, AgentProfile};
 use cowbot_core::approval::{Approval, ApprovalId, ApprovalLevel, BypassCritical, WorkspacePolicy};
 use cowbot_core::assignment::{Assignment, AssignmentEvent, AssignmentId};
 use cowbot_core::audit::AuditEvent;
+pub use cowbot_core::automation::PrecheckOutcome;
 use cowbot_core::automation::{
-    Automation, AutomationId, AutomationRun, AutomationUpdate, NewAutomation,
+    Automation, AutomationId, AutomationPrecheck, AutomationRun, AutomationRunId, AutomationUpdate,
+    NewAutomation,
 };
 use cowbot_core::channel::{Channel, ChannelId, ChannelMessage};
 use cowbot_core::conversation::{
@@ -780,6 +782,18 @@ pub trait Client: Send + Sync {
     /// Local mode runs it in this process; the server runs it itself, so both
     /// transports answer with the recorded run.
     async fn run_automation_now(&self, id: &AutomationId) -> CowResult<AutomationRun>;
+    /// Retry posting a run's stored output after a failed channel delivery
+    /// (issue #375).
+    async fn retry_automation_delivery(
+        &self,
+        id: &AutomationId,
+        run_id: &AutomationRunId,
+    ) -> CowResult<AutomationRun>;
+    /// Run one precheck command without scheduling an automation (issue #367).
+    async fn test_automation_precheck(
+        &self,
+        precheck: &AutomationPrecheck,
+    ) -> CowResult<PrecheckOutcome>;
 
     /// The account's wallet and the newest ledger rows.
     ///

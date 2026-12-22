@@ -414,10 +414,6 @@ export function listAutomationRuns(
   return invoke<AutomationRun[]>("list_automation_runs", { automationId: id, limit });
 }
 
-export function runAutomationNow(id: AutomationId): Promise<AutomationRun> {
-  return invoke<AutomationRun>("run_automation_now", { automationId: id });
-}
-
 export function listIntegrations(): Promise<IntegrationView[]> {
   return invoke<IntegrationView[]>("list_integrations");
 }
@@ -901,8 +897,8 @@ export function resolveStartup(action: StartupAction): Promise<StartupStatus> {
   return invoke<StartupStatus>("resolve_startup", { action });
 }
 
-export function quitApp(): Promise<void> {
-  return invoke<void>("quit_app");
+export function quitApp(force = false): Promise<boolean> {
+  return invoke<boolean>("quit_app", { force });
 }
 
 /** Label the tray menu in the interface language; the shell cannot read it. */

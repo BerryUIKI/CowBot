@@ -26,4 +26,10 @@ detail?: string | null, precheck_exit_code?: number | null,
 /**
  * Bounded tail of the precheck's combined output.
  */
-precheck_output?: string | null, started_at: string, finished_at?: string | null, };
+precheck_output?: string | null, 
+/**
+ * Why the post-run channel delivery failed, when executing the task
+ * succeeded but posting its output did not (issue #375). `None` means no
+ * channel was configured, the output was empty, or delivery succeeded.
+ */
+delivery_error?: string | null, started_at: string, finished_at?: string | null, };

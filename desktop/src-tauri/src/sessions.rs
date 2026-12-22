@@ -98,9 +98,15 @@ impl WindowSession {
         }
     }
 
-    /// Whether a crew run or channel turn is still executing in this window.
+    /// Whether a crew run, channel turn, or automation dispatch is still
+    /// executing in this window.
     pub fn work_in_flight(&self) -> bool {
-        !self.running.lock().is_empty() || !self.replies.lock().is_empty()
+        !self.running.lock().is_empty()
+            || !self.replies.lock().is_empty()
+            || self
+                .local_client
+                .as_ref()
+                .is_some_and(|client| client.automation_work_in_flight())
     }
 }
 
@@ -116,6 +122,10 @@ pub struct DevicePaths {
 /// Every window's runtime, plus the paths that are the same for all of them.
 pub struct Sessions {
     paths: DevicePaths,
+    /// Serializes profile selection through window creation, including
+    /// restoration. Ordinary commands still use the short-lived synchronous
+    /// registry lock.
+    pub opening: Arc<tokio::sync::Mutex<()>>,
     open: Mutex<HashMap<String, Arc<WindowSession>>>,
 }
 
@@ -123,6 +133,7 @@ impl Sessions {
     pub fn new(paths: DevicePaths) -> Self {
         Self {
             paths,
+            opening: Arc::default(),
             open: Mutex::new(HashMap::new()),
         }
     }
@@ -151,6 +162,40 @@ impl Sessions {
     /// Forget a window's runtime when its window goes away.
     pub fn close(&self, label: &str) -> Option<Arc<WindowSession>> {
         self.open.lock().remove(label)
+    }
+
+    /// Labels are reused. Background tasks must also match the original
+    /// session, so an old ticker or event forwarder cannot reach a new window
+    /// that took the same label.
+    fn current(
+        &self,
+        label: &str,
+        owner: &std::sync::Weak<WindowSession>,
+    ) -> Option<Arc<WindowSession>> {
+        self.get(label)
+            .filter(|current| owner.ptr_eq(&Arc::downgrade(current)))
+    }
+
+    /// Check ownership and mark the dispatch busy under the same lock used by
+    /// close_if_idle. A close can never slip between lookup and the first await.
+    pub fn begin_dispatch(&self, label: &str, client: &Arc<LocalClient>) -> Option<impl Drop> {
+        let open = self.open.lock();
+        let current = open.get(label)?.local_client.as_ref()?;
+        Arc::ptr_eq(current, client).then(|| client.begin_automation_dispatch())
+    }
+
+    /// Close a profile window only when its own work is done. Returns true
+    /// when the label was removed, false when the window is still busy.
+    pub fn close_if_idle(&self, label: &str) -> bool {
+        let mut open = self.open.lock();
+        if open
+            .get(label)
+            .is_some_and(|session| session.work_in_flight())
+        {
+            return false;
+        }
+        open.remove(label);
+        true
     }
 
     /// The label of the window that already has `database` open.
@@ -277,6 +322,10 @@ pub async fn build_local_session(
             .map_err(|error| error.to_string())?,
     );
     client.set_worktree_config_path(paths.config_path.clone());
+    client
+        .reconcile_automation_runs()
+        .await
+        .map_err(|error| error.to_string())?;
     if let Err(error) = client.reconcile_worktrees().await {
         eprintln!("warning: failed to reconcile worktrees: {error}");
     }
@@ -310,7 +359,7 @@ pub async fn build_local_session(
 /// Events are emitted to the window, not to the app, so a message in one profile
 /// never redraws another profile's timeline.
 pub fn install_window_tasks(app: &AppHandle, label: &str, session: Arc<WindowSession>) {
-    forward_events(app, label, session.client.clone());
+    forward_events(app, label, &session);
     notify::install_for_window(app, label, session.client.clone());
     crate::commands::sync_automation_runtime(&session);
     start_automation_ticker(app, label, session);
@@ -322,9 +371,12 @@ pub fn install_window_tasks(app: &AppHandle, label: &str, session: Arc<WindowSes
 /// provider (ADR-0090); a server window does nothing here because the server
 /// owns its ticker. The loop stops once the window is gone.
 fn start_automation_ticker(app: &AppHandle, label: &str, session: Arc<WindowSession>) {
-    let Some(client) = session.local_client.clone() else {
+    let Some(client) = &session.local_client else {
         return;
     };
+    // The ticker belongs to this exact session, not just the label: a label is
+    // reused when a profile window closes and another opens.
+    let owner = Arc::downgrade(client);
     let handle = app.clone();
     let window_label = label.to_string();
     tauri::async_runtime::spawn(async move {
@@ -332,9 +384,13 @@ fn start_automation_ticker(app: &AppHandle, label: &str, session: Arc<WindowSess
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
             ticker.tick().await;
-            if handle.get_webview_window(&window_label).is_none() {
+            let Some(client) = owner.upgrade() else { break };
+            let Some(_dispatch) = handle
+                .state::<Sessions>()
+                .begin_dispatch(&window_label, &client)
+            else {
                 break;
-            }
+            };
             if let Err(error) = client.tick_automations_detached(chrono::Utc::now()).await {
                 eprintln!("warning: local automation tick failed: {error}");
             }
@@ -343,12 +399,20 @@ fn start_automation_ticker(app: &AppHandle, label: &str, session: Arc<WindowSess
 }
 
 /// Forward a client's live events to one window.
-fn forward_events(app: &AppHandle, label: &str, client: Arc<dyn Client>) {
-    let mut events: EventStream = client.subscribe();
+fn forward_events(app: &AppHandle, label: &str, session: &Arc<WindowSession>) {
+    let owner = Arc::downgrade(session);
+    let mut events: EventStream = session.client.subscribe();
     let handle = app.clone();
     let window_label = label.to_string();
     tauri::async_runtime::spawn(async move {
         while let Some(event) = events.recv().await {
+            if handle
+                .state::<Sessions>()
+                .current(&window_label, &owner)
+                .is_none()
+            {
+                break;
+            }
             let Some(window) = handle.get_webview_window(&window_label) else {
                 break;
             };
@@ -529,277 +593,4 @@ pub fn restorable_secondaries(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::config::WorkspaceEntry;
-    use std::path::Path;
-
-    fn paths(root: &Path) -> DevicePaths {
-        DevicePaths {
-            data_dir: root.to_path_buf(),
-            database_dir: root.to_path_buf(),
-            config_path: root.join("config.json"),
-            skins_path: root.join("skins.json"),
-        }
-    }
-
-    fn store_window(device: &DevicePaths, label: &str, database: &str) {
-        remember_secondary_window(device, label, database, WindowBounds::default());
-    }
-
-    async fn session(database: &str, busy: bool) -> Arc<WindowSession> {
-        let client = Arc::new(LocalClient::open_in_memory().await.unwrap());
-        let running = Arc::new(Mutex::new(HashSet::new()));
-        if busy {
-            running.lock().insert("task".to_string());
-        }
-        let resolved = config::resolve_active(&config::AppConfig::default());
-        Arc::new(WindowSession {
-            client: client.clone(),
-            local_client: Some(client),
-            server_client: None,
-            backend: config::BackendMode::Local,
-            tools: ToolRegistry::new(),
-            model: RwLock::new(ModelRuntime {
-                llm: config::build_provider(&resolved),
-                model: resolved.model,
-                remote: false,
-            }),
-            config_path: PathBuf::from("/data/config.json"),
-            skins_path: PathBuf::from("/data/skins.json"),
-            database_dir: PathBuf::from("/data"),
-            database_path: PathBuf::from(format!("/data/{database}")),
-            active_database: database.to_string(),
-            running,
-            replies: Arc::new(Mutex::new(HashSet::new())),
-        })
-    }
-
-    #[tokio::test]
-    async fn each_window_keeps_its_own_runtime() {
-        let dir = tempfile::tempdir().unwrap();
-        let sessions = Sessions::new(paths(dir.path()));
-        sessions.install(MAIN_LABEL, session("cowbot.db", false).await);
-        sessions.install("profile-1", session("workspaces/two.db", false).await);
-
-        assert_eq!(
-            sessions.get(MAIN_LABEL).unwrap().active_database,
-            "cowbot.db"
-        );
-        assert_eq!(
-            sessions.get("profile-1").unwrap().active_database,
-            "workspaces/two.db"
-        );
-        assert!(sessions.get("profile-2").is_none());
-    }
-
-    #[tokio::test]
-    async fn an_open_profile_is_found_by_its_database() {
-        let dir = tempfile::tempdir().unwrap();
-        let sessions = Sessions::new(paths(dir.path()));
-        sessions.install(MAIN_LABEL, session("cowbot.db", false).await);
-        sessions.install("profile-1", session("workspaces/two.db", false).await);
-
-        assert_eq!(
-            sessions.window_for_database("workspaces/two.db").as_deref(),
-            Some("profile-1")
-        );
-        assert!(sessions
-            .window_for_database("workspaces/three.db")
-            .is_none());
-        let mut open = sessions.open_databases();
-        open.sort();
-        assert_eq!(open, vec!["cowbot.db", "workspaces/two.db"]);
-    }
-
-    #[tokio::test]
-    async fn work_in_one_window_does_not_block_or_join_another() {
-        let dir = tempfile::tempdir().unwrap();
-        let sessions = Sessions::new(paths(dir.path()));
-        let busy = session("cowbot.db", true).await;
-        let idle = session("workspaces/two.db", false).await;
-        sessions.install(MAIN_LABEL, busy.clone());
-        sessions.install("profile-1", idle.clone());
-
-        assert!(busy.work_in_flight());
-        assert!(!idle.work_in_flight());
-        assert!(sessions.work_in_flight());
-    }
-
-    #[tokio::test]
-    async fn a_closed_window_forgets_its_profile() {
-        let dir = tempfile::tempdir().unwrap();
-        let sessions = Sessions::new(paths(dir.path()));
-        sessions.install(MAIN_LABEL, session("cowbot.db", false).await);
-        assert!(sessions.close(MAIN_LABEL).is_some());
-        assert!(sessions.get(MAIN_LABEL).is_none());
-        assert!(sessions.window_for_database("cowbot.db").is_none());
-    }
-
-    #[tokio::test]
-    async fn installing_twice_keeps_the_first_runtime() {
-        let dir = tempfile::tempdir().unwrap();
-        let sessions = Sessions::new(paths(dir.path()));
-        let first = sessions.install(MAIN_LABEL, session("cowbot.db", false).await);
-        let second = sessions.install(MAIN_LABEL, session("workspaces/two.db", false).await);
-
-        assert_eq!(first.active_database, "cowbot.db");
-        assert_eq!(second.active_database, "cowbot.db");
-    }
-
-    #[tokio::test]
-    async fn a_new_window_label_never_repeats_a_live_one() {
-        let dir = tempfile::tempdir().unwrap();
-        let sessions = Sessions::new(paths(dir.path()));
-        assert_eq!(sessions.next_profile_label(), "profile-1");
-        sessions.install("profile-1", session("workspaces/two.db", false).await);
-        assert_eq!(sessions.next_profile_label(), "profile-2");
-        sessions.close("profile-1");
-        assert_eq!(sessions.next_profile_label(), "profile-1");
-    }
-
-    /// The list is the windows that are open, and only those: the main window
-    /// opens the stored active profile by itself.
-    #[test]
-    fn a_profile_window_is_remembered_until_it_closes() {
-        let dir = tempfile::tempdir().unwrap();
-        let device = paths(dir.path());
-        let config = config::AppConfig::default();
-        config::save(&device.config_path, &config).unwrap();
-
-        store_window(&device, "profile-1", "workspaces/two.db");
-        store_window(&device, "profile-2", "workspaces/three.db");
-        forget_secondary_window(&device, "profile-1");
-
-        let config = config::load(&device.config_path).unwrap();
-        assert_eq!(config.secondary_windows.len(), 1);
-        assert_eq!(config.secondary_windows[0].label, "profile-2");
-        assert_eq!(config.secondary_windows[0].database, "workspaces/three.db");
-    }
-
-    #[test]
-    fn the_main_window_is_never_remembered_as_a_secondary() {
-        let dir = tempfile::tempdir().unwrap();
-        let device = paths(dir.path());
-        let config = config::AppConfig::default();
-        config::save(&device.config_path, &config).unwrap();
-
-        forget_secondary_window(&device, MAIN_LABEL);
-        let config = config::load(&device.config_path).unwrap();
-        assert!(config.secondary_windows.is_empty());
-    }
-
-    /// Remembering the same label twice must not list the window twice.
-    #[test]
-    fn a_window_is_remembered_once() {
-        let dir = tempfile::tempdir().unwrap();
-        let device = paths(dir.path());
-        let config = config::AppConfig::default();
-        config::save(&device.config_path, &config).unwrap();
-
-        store_window(&device, "profile-1", "workspaces/two.db");
-        store_window(&device, "profile-1", "workspaces/two.db");
-
-        assert_eq!(
-            config::load(&device.config_path)
-                .unwrap()
-                .secondary_windows
-                .len(),
-            1
-        );
-    }
-
-    #[test]
-    fn the_capability_lists_the_profile_window_pattern() {
-        let capability = include_str!("../capabilities/default.json");
-        assert!(
-            capability.contains(&format!("\"{PROFILE_WINDOW_PREFIX}*\"")),
-            "profile windows need a capability entry or their commands are refused"
-        );
-    }
-
-    /// An entry whose database file is gone must not be restored as a window:
-    /// `build_local_session` would fail and the launch would show one error
-    /// dialog per missing profile.
-    #[test]
-    fn a_remembered_profile_whose_database_disappeared_is_dropped() {
-        let dir = tempfile::tempdir().unwrap();
-        let device = paths(dir.path());
-        let mut config = config::AppConfig::default();
-        config.secondary_windows = vec![
-            config::SecondaryWindow {
-                label: "profile-1".to_string(),
-                database: "cowbot.db".to_string(),
-                width: None,
-                height: None,
-                x: None,
-                y: None,
-            },
-            config::SecondaryWindow {
-                label: "profile-2".to_string(),
-                database: "workspaces/missing.db".to_string(),
-                width: None,
-                height: None,
-                x: None,
-                y: None,
-            },
-        ];
-        std::fs::write(dir.path().join("cowbot.db"), b"").unwrap();
-        config::save(&device.config_path, &config).unwrap();
-
-        let restorable = restorable_secondaries(&config, &device);
-        assert_eq!(restorable.len(), 1);
-        assert_eq!(restorable[0].database, "cowbot.db");
-    }
-
-    #[test]
-    fn a_remembered_window_keeps_its_bounds() {
-        let dir = tempfile::tempdir().unwrap();
-        let device = paths(dir.path());
-        std::fs::write(dir.path().join("cowbot.db"), b"").unwrap();
-        let config = config::AppConfig::default();
-        config::save(&device.config_path, &config).unwrap();
-        remember_secondary_window(
-            &device,
-            "profile-1",
-            "cowbot.db",
-            WindowBounds {
-                width: Some(900.0),
-                height: Some(700.0),
-                x: Some(40.0),
-                y: Some(60.0),
-            },
-        );
-
-        let restored = restorable_secondaries(&config::load(&device.config_path).unwrap(), &device);
-        assert_eq!(restored[0].width, Some(900.0));
-        assert_eq!(restored[0].x, Some(40.0));
-    }
-
-    #[test]
-    fn a_workspace_entry_registers_and_renames_without_choosing_it() {
-        let dir = tempfile::tempdir().unwrap();
-        let device = paths(dir.path());
-        let config = config::AppConfig {
-            active_workspace_database: Some("cowbot.db".to_string()),
-            workspaces: vec![WorkspaceEntry {
-                database: "workspaces/two.db".to_string(),
-                name: "Old".to_string(),
-            }],
-            ..config::AppConfig::default()
-        };
-        config::save(&device.config_path, &config).unwrap();
-
-        remember_workspace(&device, "workspaces/two.db", "Two");
-        remember_workspace(&device, "workspaces/three.db", "Three");
-
-        let config = config::load(&device.config_path).unwrap();
-        assert_eq!(config.workspaces[0].name, "Two");
-        assert_eq!(config.workspaces[1].database, "workspaces/three.db");
-        assert_eq!(
-            config.active_workspace_database.as_deref(),
-            Some("cowbot.db"),
-            "a second window must not change which profile starts next"
-        );
-    }
-}
+mod tests;

@@ -9,7 +9,8 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::Json;
 use cowbot_core::automation::{
-    Automation, AutomationId, AutomationRun, AutomationUpdate, NewAutomation,
+    Automation, AutomationId, AutomationPrecheck, AutomationRun, AutomationRunId, AutomationUpdate,
+    NewAutomation, PrecheckOutcome,
 };
 use cowbot_core::identity::WorkspaceId;
 use cowbot_service::AutomationService;
@@ -197,4 +198,55 @@ pub async fn run_now(
     let engine = crate::automations::engine(state.store.clone(), state.bus.clone(), executor);
     let run = engine.run_now(&id).await?;
     Ok(Json(run))
+}
+
+/// Retry posting a run's stored output after a failed channel delivery
+/// (issue #375). The agent is not run again.
+pub async fn retry_delivery(
+    State(state): State<AppState>,
+    user: AuthenticatedUser,
+    Path((workspace_id, automation_id, run_id)): Path<(String, String, String)>,
+) -> Result<Json<AutomationRun>, ApiError> {
+    let workspace_id = WorkspaceId::new(workspace_id);
+    let role = require_member(&state, &user, &workspace_id).await?;
+    if !role.can_write() {
+        return Err(ApiError::forbidden(
+            "your role does not allow retrying automation delivery",
+        ));
+    }
+    let id = AutomationId::new(automation_id);
+    in_workspace(&state, &user, &workspace_id, &id).await?;
+    let run = service(&state)
+        .retry_delivery(&id, &AutomationRunId::new(run_id))
+        .await?;
+    Ok(Json(run))
+}
+
+/// Run one precheck command now without scheduling a run (issue #367).
+pub async fn test_precheck(
+    State(state): State<AppState>,
+    user: AuthenticatedUser,
+    Path(workspace_id): Path<String>,
+    Json(precheck): Json<AutomationPrecheck>,
+) -> Result<Json<PrecheckOutcome>, ApiError> {
+    let workspace_id = WorkspaceId::new(workspace_id);
+    let role = require_member(&state, &user, &workspace_id).await?;
+    if !role.can_write() {
+        return Err(ApiError::forbidden(
+            "your role does not allow testing a precheck",
+        ));
+    }
+    let dir = state
+        .turns
+        .as_ref()
+        .map(|executor| executor.workspace_root().to_path_buf());
+    let result = cowbot_service::run_precheck(&precheck, dir.as_deref()).await;
+    Ok(Json(PrecheckOutcome {
+        success: result.success,
+        exit_code: result.exit_code,
+        timed_out: result.timed_out,
+        output: result.output,
+        detail: result.detail,
+        shell: result.shell.to_string(),
+    }))
 }

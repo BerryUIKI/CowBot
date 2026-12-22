@@ -241,7 +241,15 @@ tracked.
   tick while the desktop app is open (a slept-through slot runs once or is
   recorded as `skipped_missed` within the grace); a deployment without
   `COWBOT_SERVER_LLM_*` stores automations but runs none. Automations are not
-  yet part of `.cowpkg` and have no per-automation quota.
+  yet part of `.cowpkg` and have no per-automation quota. A failed post-run
+  channel delivery is recorded on the run and retried on demand
+  (`retry_automation_delivery`), not re-delivered automatically, and the retry
+  needs the stored task output (ADR-0096).
+- **Desktop focus and export guards are covered by unit tests only.** `Modal`
+  focus containment/inert background and `SelectMenu` scroll/`aria-activedescendant`
+  are implemented (ADR-0096) but there is no browser component test runner, and
+  `replace_package_file` uses backup-then-restore rather than an atomic
+  platform replace API.
 - **Connector authorization is per binding and enforced per process.** A
   binding's asker list is checked when an inbound IM message reaches the
   pipeline, so a sender outside it cannot store a message, start a turn, or

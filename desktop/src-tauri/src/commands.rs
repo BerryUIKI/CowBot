@@ -51,36 +51,8 @@ use std::sync::Arc;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
 
-use crate::sessions::{DevicePaths, Session, WindowSession};
+use crate::sessions::{Session, WindowSession};
 use crate::{config, official, pricing, rooted_tools, sessions, skins, startup};
-
-/// Payload emitted on `cowbot-run-finished` when a crew run settles.
-#[derive(Debug, Clone, Serialize)]
-pub struct RunFinished {
-    pub task_id: String,
-    pub ok: bool,
-    pub error: Option<String>,
-}
-
-/// Payload emitted on `cowbot-channel-reply` when a channel turn settles.
-#[derive(Debug, Clone, Serialize)]
-pub struct ChannelReplyFinished {
-    pub message_id: String,
-    pub reply_count: usize,
-    pub error: Option<String>,
-    /// Group responders whose answer was posted.
-    pub replied: Vec<String>,
-    /// Group responders whose task failed.
-    pub failed: Vec<String>,
-    /// Group responders skipped because their branch was full.
-    pub skipped: Vec<String>,
-    /// Responders selected by mention, router, or default resolution.
-    pub selected: Vec<String>,
-    /// Route source of a group turn (`mention`, `router`, `default`, ...).
-    pub route: Option<String>,
-    /// Persisted group turn row.
-    pub turn_id: Option<String>,
-}
 
 /// The client as a local runtime, for operations that need files, a worktree,
 /// or an in-process crew. Server mode answers with a clear error instead of
@@ -91,12 +63,11 @@ fn local(state: &WindowSession) -> Result<&cowbot_client::LocalClient, String> {
     })
 }
 
-#[cfg(test)]
-mod tests;
-
 mod app;
+mod app_guards;
 mod approvals;
 mod audit;
+mod automations;
 mod channels;
 mod comms;
 mod conversations;
@@ -105,17 +76,22 @@ mod memory;
 mod models;
 mod official_cmds;
 mod overview;
+mod package_file;
+mod payloads;
 mod previews;
 mod projects;
 mod server;
 mod tasks;
 mod team;
+#[cfg(test)]
+mod tests;
 mod workflow;
 mod workspace;
-
 pub use app::*;
+pub use app_guards::*;
 pub use approvals::*;
 pub use audit::*;
+pub use automations::*;
 pub use channels::*;
 pub use comms::*;
 pub use conversations::*;
@@ -124,6 +100,7 @@ pub use memory::*;
 pub use models::*;
 pub use official_cmds::*;
 pub use overview::*;
+pub use payloads::*;
 pub use previews::*;
 pub use projects::*;
 pub use server::*;

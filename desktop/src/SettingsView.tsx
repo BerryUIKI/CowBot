@@ -99,6 +99,7 @@ interface SettingsViewProps {
   /** Reload the shell's lists after an external bot import (ADR-0094). */
   onExternalBotImported: () => void;
   onOpenLanguage: () => void;
+  onOpenTask: (taskId: string) => void; onOpenTeam: () => void;
 }
 
 export type SettingsSection =
@@ -191,8 +192,7 @@ export default function SettingsView({
   onRemoveProject,
   onUpdateProjectWorktreeConfig,
   onExternalBotImported,
-  onOpenLanguage,
-}: SettingsViewProps) {
+  onOpenLanguage, onOpenTask, onOpenTeam }: SettingsViewProps) {
   const { t, locale } = useI18n();
   const { showAgentBotTags, setShowAgentBotTags } = useUiPreferences();
   const [botTagError, setBotTagError] = useState<string | null>(null);
@@ -1594,7 +1594,7 @@ export default function SettingsView({
 
           {section === "integrations" ? <IntegrationSettings /> : null}
 
-          {section === "automations" ? <AutomationSettings /> : null}
+          {section === "automations" ? <AutomationSettings localRuntime={localRuntime} onOpenTask={onOpenTask} onOpenTeam={onOpenTeam} /> : null}
 
           {section === "security" ? <SecuritySettings /> : null}
 

@@ -1007,26 +1007,15 @@ impl Client for LocalClient {
     }
 
     async fn list_automations(&self) -> CowResult<Vec<Automation>> {
-        self.automations.list(&self.session.workspace.id).await
+        LocalClient::list_automations_impl(self).await
     }
 
     async fn get_automation(&self, id: &AutomationId) -> CowResult<Option<Automation>> {
-        match self.automations.get(id).await? {
-            Some(automation) if automation.workspace_id == self.session.workspace.id => {
-                Ok(Some(automation))
-            }
-            _ => Ok(None),
-        }
+        LocalClient::get_automation_impl(self, id).await
     }
 
     async fn create_automation(&self, new: &NewAutomation) -> CowResult<Automation> {
-        self.automations
-            .create(
-                &self.session.workspace.id,
-                new.clone(),
-                self.session.user.id.0.clone(),
-            )
-            .await
+        LocalClient::create_automation_impl(self, new).await
     }
 
     async fn update_automation(
@@ -1034,13 +1023,11 @@ impl Client for LocalClient {
         id: &AutomationId,
         update: &AutomationUpdate,
     ) -> CowResult<Automation> {
-        self.require_automation(id).await?;
-        self.automations.update(id, update).await
+        LocalClient::update_automation_impl(self, id, update).await
     }
 
     async fn delete_automation(&self, id: &AutomationId) -> CowResult<()> {
-        self.require_automation(id).await?;
-        self.automations.delete(id).await
+        LocalClient::delete_automation_impl(self, id).await
     }
 
     async fn list_automation_runs(
@@ -1048,13 +1035,26 @@ impl Client for LocalClient {
         id: &AutomationId,
         limit: u32,
     ) -> CowResult<Vec<AutomationRun>> {
-        self.require_automation(id).await?;
-        self.automations.runs(id, limit).await
+        LocalClient::list_automation_runs_impl(self, id, limit).await
     }
 
     async fn run_automation_now(&self, id: &AutomationId) -> CowResult<AutomationRun> {
-        self.require_automation(id).await?;
-        self.automation_engine().run_now(id).await
+        LocalClient::run_automation_now_impl(self, id).await
+    }
+
+    async fn retry_automation_delivery(
+        &self,
+        id: &AutomationId,
+        run_id: &cowbot_core::automation::AutomationRunId,
+    ) -> CowResult<AutomationRun> {
+        LocalClient::retry_automation_delivery(self, id, run_id).await
+    }
+
+    async fn test_automation_precheck(
+        &self,
+        precheck: &cowbot_core::automation::AutomationPrecheck,
+    ) -> CowResult<crate::PrecheckOutcome> {
+        self.test_automation_precheck_impl(precheck).await
     }
 
     // ---- from local/automations.rs ----

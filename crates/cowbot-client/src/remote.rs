@@ -164,6 +164,7 @@ impl ServerWorkspace {
 }
 
 mod connection;
+mod credit;
 mod wire;
 
 use connection::*;
@@ -1369,49 +1370,36 @@ impl Client for RemoteClient {
         .await
     }
 
+    async fn retry_automation_delivery(
+        &self,
+        id: &AutomationId,
+        run_id: &cowbot_core::automation::AutomationRunId,
+    ) -> CowResult<AutomationRun> {
+        self.request(
+            Method::POST,
+            self.workspace_path(&format!("/automations/{}/runs/{}/retry", id.0, run_id.0)),
+            None,
+        )
+        .await
+    }
+
+    async fn test_automation_precheck(
+        &self,
+        precheck: &cowbot_core::automation::AutomationPrecheck,
+    ) -> CowResult<crate::PrecheckOutcome> {
+        self.request(
+            Method::POST,
+            self.workspace_path("/automations/precheck"),
+            Some(serde_json::to_value(precheck)?),
+        )
+        .await
+    }
+
     async fn credit(&self, limit: u32, offset: u32) -> CowResult<CreditStatement> {
-        let body: CreditPageBody = self
-            .request(
-                Method::GET,
-                format!("/api/v1/credit?limit={limit}&offset={offset}"),
-                None,
-            )
-            .await?;
-        Ok(CreditStatement {
-            credit: body.credit,
-            total: body.ledger.total,
-            entries: body
-                .ledger
-                .data
-                .into_iter()
-                .map(|entry| LedgerEntryView {
-                    id: entry.id,
-                    amount_usd: entry.amount_usd,
-                    kind: entry.kind,
-                    note: entry.note,
-                    created_at: entry.created_at,
-                })
-                .collect(),
-        })
+        self.credit_statement(limit, offset).await
     }
 
     async fn redeem_code(&self, code: &str) -> CowResult<CreditView> {
-        let body: RedeemBody = self
-            .request(
-                Method::POST,
-                "/api/v1/credit/redeem".to_string(),
-                Some(json!({ "code": code })),
-            )
-            .await?;
-        Ok(CreditView {
-            balance_usd: body.balance_usd,
-            reserved_usd: 0.0,
-            // The server answers the balance after the credit; the hold is
-            // whatever it already reported, so a fresh read is the honest
-            // source. The redeem response is enough to tell the screen the
-            // balance moved, and the caller re-reads for the full picture.
-            available_usd: body.balance_usd,
-            can_call: body.balance_usd > 0.0,
-        })
+        self.redeem_credit_code(code).await
     }
 }
